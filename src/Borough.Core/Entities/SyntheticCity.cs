@@ -216,6 +216,12 @@ public static class SyntheticCity
             world.Rules.Water,
             key);
 
+        // The catchment is now what it will be for the life of this world, so take the fingerprint the
+        // State Hash folds in its place. CatchmentCellTable.Fold carries the argument; the short form
+        // is that this table is 262,144 rows of a constant and the fold used to walk all of them twice
+        // a Tick.
+        world.CatchmentWasLaid();
+
         // The Bins, once the bodies exist -- FitDistrictPools' rule, and the constructor cannot do it
         // because a world under construction has no Water Bodies. milestone 24 task 6b, adr/0161.
         world.FitWaterBins();
