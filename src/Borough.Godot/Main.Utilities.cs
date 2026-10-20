@@ -100,6 +100,13 @@ public partial class Main
 
             string text = $"{UtilitySentence(drawn)}\nYesterday the District's network served "
                 + $"{drawn.Received:N0} of the {drawn.Asked:N0} units asked of it.";
+            if (drawn.KeepsReserve)
+            {
+                text += $"\nDistrict reserve {drawn.ReserveLevel:N0} / {drawn.ReserveCapacity:N0} units."
+                    + $" Yesterday drawn {drawn.FromReserve:N0}, refilled {drawn.ToReserve:N0}."
+                    + " Drawn includes road loss.";
+            }
+
             if (drawn.Imported > 0)
             {
                 text += $"\nThe District imported {drawn.Imported:N0} gross units, including road loss; "

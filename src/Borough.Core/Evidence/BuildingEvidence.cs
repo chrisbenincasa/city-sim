@@ -180,9 +180,16 @@ public readonly record struct WasteEvidence(
 /// <param name="HasTariff">Whether this Utility has a tariff, including a zero price.</param>
 /// <param name="Paid">What this Building paid for this Utility yesterday.</param>
 /// <param name="Unpaid">What was waived for this Building and Utility yesterday.</param>
+/// <param name="KeepsReserve">Whether the Utility keeps stock in Building Bins.</param>
+/// <param name="ReserveLevel">Current District stock, capped at UtilityFlowTable.Bound, in detailed evidence.</param>
+/// <param name="ReserveCapacity">District capacity, capped at UtilityFlowTable.Bound, in detailed evidence.</param>
+/// <param name="FromReserve">Yesterday's reserve draw for this District, including road loss.</param>
+/// <param name="ToReserve">Yesterday's refill into this District's reserve.</param>
 public readonly record struct UtilityEvidence(
     ResourceId Utility, Ratio Delivered, long Received, long Asked, long Imported, Money ImportPaid,
-    bool HasTariff = false, long Paid = 0, long Unpaid = 0);
+    bool HasTariff = false, long Paid = 0, long Unpaid = 0,
+    bool KeepsReserve = false, long ReserveLevel = 0, long ReserveCapacity = 0,
+    long FromReserve = 0, long ToReserve = 0);
 
 /// <summary>What is stopping a Building, or serving it short.</summary>
 /// <param name="Brownout">
