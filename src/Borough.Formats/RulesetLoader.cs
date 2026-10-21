@@ -2828,6 +2828,15 @@ public static class RulesetLoader
                     + "undelivered Utility has none.");
             }
 
+            // A reserve is a delivered Utility's carry-over and nothing fills a tower Bin of an
+            // undelivered one, so the pair accepted alone is a Bin the city never reaches.
+            if (storage == UtilityStorage.Reserve && !hasLink)
+            {
+                Refuse(LineOf(table), null,
+                    "storage = \"reserve\" is a delivered Utility's reserve, so it requires "
+                    + "link_per_crossing.");
+            }
+
             _storage.Add(storage);
             _links.Add(link);
             _losses.Add(hasLink ? loss : 0);
