@@ -993,7 +993,12 @@ public partial class Main : Node3D
 
     /// <summary>Which Segment each kerb instance runs along, so a Segment appears once per side and once per cap.</summary>
     private readonly List<ulong> _kerbIds = [];
-    private readonly Dictionary<int, (ulong Id, Transform3D Where, Color What)[]> _kerbPieces = [];
+
+    // PROVISIONAL main-thread allowance for planning and writing near owners, per frame.
+    private const double PreparationMilliseconds = 4;
+
+    private readonly ScenePreparation _scene = new(verify: System.Environment.GetEnvironmentVariable("BOROUGH_RENDER_VERIFY") is not null);
+    private int _kerbComponent;
 
     /// <summary>Which vacant Lot each drawn pad is, in instance order.</summary>
     private readonly List<ulong> _plotIds = [];
@@ -1295,6 +1300,7 @@ public partial class Main : Node3D
         _travellers.DetailDistance = 3000f;
         _cars.DetailDistance = 5000f;
         _trees.Gated = _rocks.Gated = _kerbs.Gated = true;
+        _kerbComponent = _scene.Register("kerb", _kerbs, KerbOwners, Kerbs);
         DressSurfaces();
 
         Ground();
@@ -1885,6 +1891,7 @@ public partial class Main : Node3D
 
         Cursor();
         Regate();
+        _scene.Spend(PreparationMilliseconds);
         FlushInstances();
 
         ulong tick = _world.Tick.Raw;

@@ -1400,49 +1400,61 @@ public partial class Main
     /// The band stops at each junction on the pavement's <see cref="Mitre"/>, one step nearer the road,
     /// so it never runs across the junction it ends at.
     /// </remarks>
-    private System.Collections.Generic.IEnumerable<(ulong Id, Transform3D Where, Color What)>
-        Kerbs()
+    private PreparedPiece[] Kerbs(long owner)
     {
-        if (_kerbs.Ground() is { } reached && !reached.HasArea()) yield break;
-        RoadSegmentTable segments = _world.Roads.Segments;
-        RoadNodeTable nodes = _world.Roads.Nodes;
+        int slot = (int)owner;
+        if (!KerbRun(slot, out int a, out int b, out Run run, out float carriageway)) return [];
 
-        for (int slot = 0; slot < segments.Rows.SlotCount; slot++)
+        var pieces = new List<PreparedPiece>();
+        foreach ((ulong id, Transform3D where, Color what) in SegmentKerbs(slot, a, b, run, carriageway))
         {
-            if (!segments.Rows.IsLive(slot)
-                || !nodes.Rows.TryResolve(segments.NodeA[slot], out int a)
-                || !nodes.Rows.TryResolve(segments.NodeB[slot], out int b))
-            {
-                continue;
-            }
+            pieces.Add(new PreparedPiece(id, where, what));
+        }
+        return [.. pieces];
+    }
 
-            if ((Modes(segments, slot) & (TravelMode.Foot | TravelMode.Car))
-                != (TravelMode.Foot | TravelMode.Car))
-            {
-                continue;
-            }
-
-            var run = new Run(segments.Centerline[slot], NodeAt(nodes, a), NodeAt(nodes, b));
-
-            float carriageway = (RoadKind)segments.Kind[slot] == RoadKind.Arterial
-                ? ArterialWidthMetres
-                : CarriagewayWidthMetres;
-
-            float length = run.Length;
+    /// <summary>Each served kerbed Segment, with a cube that holds all of its kerb.</summary>
+    private void KerbOwners(List<PreparedOwner> into)
+    {
+        for (int slot = 0; slot < _world.Roads.Segments.Rows.SlotCount; slot++)
+        {
+            if (!KerbRun(slot, out _, out _, out Run run, out float carriageway)) continue;
 
             // Every point of a Segment lies within half its length of its chord's midpoint.
-            if (!_kerbs.Reaches((run.From + run.To) * 0.5f, length * 0.5f + carriageway)) continue;
-
-            if (!_kerbPieces.TryGetValue(slot, out var pieces))
-            {
-                _kerbPieces.Add(slot, pieces = [.. SegmentKerbs(slot, a, b, run, carriageway)]);
-            }
-
-            foreach (var piece in pieces)
-            {
-                yield return piece;
-            }
+            into.Add(new PreparedOwner(slot, (run.From + run.To) * 0.5f, run.Length * 0.5f + carriageway));
         }
+    }
+
+    /// <summary>Whether the Segment is served and carries both feet and cars, and so has a kerb.</summary>
+    private bool KerbRun(int slot, out int a, out int b, out Run run, out float carriageway)
+    {
+        RoadSegmentTable segments = _world.Roads.Segments;
+        RoadNodeTable nodes = _world.Roads.Nodes;
+        run = default;
+        carriageway = 0f;
+        b = 0;
+
+        if (slot >= segments.Rows.SlotCount
+            || !segments.Rows.IsLive(slot)
+            || !_servedSegments.Contains(segments.Rows.IdAt(slot))
+            || !nodes.Rows.TryResolve(segments.NodeA[slot], out a)
+            || !nodes.Rows.TryResolve(segments.NodeB[slot], out b))
+        {
+            a = 0;
+            return false;
+        }
+
+        if ((Modes(segments, slot) & (TravelMode.Foot | TravelMode.Car))
+            != (TravelMode.Foot | TravelMode.Car))
+        {
+            return false;
+        }
+
+        run = new Run(segments.Centerline[slot], NodeAt(nodes, a), NodeAt(nodes, b));
+        carriageway = (RoadKind)segments.Kind[slot] == RoadKind.Arterial
+            ? ArterialWidthMetres
+            : CarriagewayWidthMetres;
+        return true;
     }
 
     private System.Collections.Generic.IEnumerable<(ulong Id, Transform3D Where, Color What)> SegmentKerbs(
@@ -1891,11 +1903,10 @@ public partial class Main
     {
         _lotServed = LotServedSegments();
         _servedSegments = ServedSegments(_lotServed);
-        _kerbPieces.Clear();
         Fill(_roads, Paving(), _roadIds);
         Fill(_footways, Served(Footways()), _footwayIds);
-        Fill(_kerbs, Served(Kerbs()), _kerbIds);
         Fill(_markings, Served(Markings()), _markingIds);
+        _scene.Reset(_kerbComponent);
     }
 
     /// <summary>Segment ids a zoned or built Lot fronts, from either side.</summary>
