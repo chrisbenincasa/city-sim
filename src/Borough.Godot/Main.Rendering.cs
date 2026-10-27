@@ -33,9 +33,12 @@ public partial class Main
             else RefreshFamilyBodies(changes.Buildings);
             PlanGardens();
             _drawnBuildings = Massings(Buildings());
+<<<<<<< HEAD
             PlaceFrontYards();
             _vacantLots = Fill(_plots, Plots(), _plotIds);
             Fill(_zones, ZonedBlocks());
+=======
+>>>>>>> 099f8d79 (Replot only the Lots and rectangles a change reaches)
             FillCarParks();
             FillGardens();
             _renderedBuildings.Clear();
@@ -116,8 +119,6 @@ public partial class Main
                 foreach ((_, var surface) in CarParkSurfaces()) FoliageFootprint(surface, at++);
                 foreach (var garden in _gardenGround) FoliageFootprint(garden, at++);
                 RefreshFoliage(at);
-                _vacantLots = Fill(_plots, Plots(), _plotIds);
-                Fill(_zones, ZonedBlocks());
                 FillCarParks();
                 FillGardens();
             }
@@ -127,9 +128,14 @@ public partial class Main
             }
             if (turnover) RepaveIfServiceChanged();
         }
-        if (changes.Full) RepaveIfServiceChanged();
+        if (changes.Full || changes.Lots.Length > 0) RepaveIfServiceChanged();
+        Replot(changes);
         changes.Clear();
-        if (_verifyRendering) VerifyBuildingDrawing();
+        if (_verifyRendering)
+        {
+            VerifyBuildingDrawing();
+            VerifyPlots();
+        }
     }
 
     private void VerifyBuildingDrawing()
