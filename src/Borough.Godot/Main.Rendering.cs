@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Collections.Generic;
+using System.Linq;
 using Borough.Core.Entities;
 using System.Text;
 
@@ -33,12 +34,7 @@ public partial class Main
             else RefreshFamilyBodies(changes.Buildings);
             PlanGardens();
             _drawnBuildings = Massings(Buildings());
-<<<<<<< HEAD
             PlaceFrontYards();
-            _vacantLots = Fill(_plots, Plots(), _plotIds);
-            Fill(_zones, ZonedBlocks());
-=======
->>>>>>> 099f8d79 (Replot only the Lots and rectangles a change reaches)
             FillCarParks();
             FillGardens();
             _renderedBuildings.Clear();
@@ -76,6 +72,7 @@ public partial class Main
                     {
                         geometry |= ReplaceBuilding(old.Id) | RemoveFamilyBody(old.Id);
                         RemoveFrontYard(old.Id);
+                        fronts |= _moduleDrawnIds.Contains(old.Id);
                     }
                     changedIds.Add(old.Id);
                 }
@@ -107,6 +104,10 @@ public partial class Main
                 if (drawn) _drawnBuildings++;
             }
             if (_familyBodies) RefreshNeighbourBodies(changedIds, placed);
+
+            // Gardens read every Lot, vacant ones included, and the Streets that bound each block.
+            // Their ground also clears wild trees.
+            geometry |= changes.Lots.Length > 0 || changes.Segments.Length > 0;
             if (geometry)
             {
                 PlanGardens();
@@ -135,6 +136,23 @@ public partial class Main
         {
             VerifyBuildingDrawing();
             VerifyPlots();
+            VerifyBlockFill();
+        }
+    }
+
+    private void VerifyBlockFill()
+    {
+        var layers = FixedLayers();
+        var before = new Dictionary<(ulong Id, int Part), InstanceValue>[layers.Length];
+        for (int i = 0; i < layers.Length; i++) before[i] = layers[i].Layer.Multimesh.Snapshot();
+        PlanGardens();
+        FillCarParks();
+        FillGardens();
+        for (int i = 0; i < layers.Length; i++)
+        {
+            var after = layers[i].Layer.Multimesh.Snapshot();
+            if (after.Count != before[i].Count || before[i].Any(entry => !after.TryGetValue(entry.Key, out var value) || value != entry.Value))
+                throw new System.InvalidOperationException($"Incremental {layers[i].Name} layer differs from a full fill at Tick {_world.Tick.Raw}.");
         }
     }
 
