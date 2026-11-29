@@ -7,6 +7,9 @@ systems and features, which need design, studies or iteration, live on
 instructions there supersede older record-keeping requirements; do not restore them from an ADR.
 Preserve other worktrees and uncommitted changes. Do not start work already owned by another tree.
 
+Claude Code injects the rules in `.claude/live-rules/rules/` automatically. Other agents should read
+and follow `reuse-first.md`, `quote-globs-in-zsh.md` and `appearance-test-gate.md` from there.
+
 ## The project and where to look
 
 Borough is a city-builder with individual Citizens, moving Goods and explainable consequences.
