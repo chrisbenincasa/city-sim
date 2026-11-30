@@ -87,6 +87,8 @@ public partial class Main
     /// all. Each is scaled by the detailed tree's bounds, so a chunk that changes mesh keeps its
     /// silhouette.
     /// </remarks>
+    private const float TreeBatchMetres = 256f;
+
     private static (ArrayMesh Near, ArrayMesh Middle, ArrayMesh Far) TreeMeshes()
     {
         var (corners, paints) = Load("visual-study/expanded/round-tree");
