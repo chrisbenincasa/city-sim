@@ -47,6 +47,7 @@ public sealed class WaterReserveTests
     private const byte Dwelling = 1;
     private const byte Pump = 2;
     private const byte Tower = 3;
+    private const byte Gate = 4;
 
     private const int Cells = 8;
     private const int PeakCells = 2;
@@ -126,7 +127,8 @@ public sealed class WaterReserveTests
         bool Pumping = true,
         int Homes = 1,
         int WestTowers = 0,
-        int EastTowers = 0);
+        int EastTowers = 0,
+        bool EastGate = false);
 
     private sealed class City
     {
@@ -194,6 +196,11 @@ public sealed class WaterReserveTests
                 for (int tower = 0; tower < shape.EastTowers; tower++)
                 {
                     eastTowers.Add(Raise(world, cell, standing++, Tower));
+                }
+
+                if (shape.EastGate)
+                {
+                    Raise(world, cell, standing++, Gate);
                 }
             }
 
@@ -1108,5 +1115,112 @@ public sealed class WaterReserveTests
         Assert.True(loaded.Ok, loaded.Describe());
 
         return loaded.Ruleset!;
+    }
+
+    private const long ImportPrice = 3;
+
+    private static Ruleset ImportableWater()
+    {
+        string toml = File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "Rulesets", "watered.toml"))
+            .Replace(
+                "loss_per_road_tile = 1",
+                "loss_per_road_tile = 1\nimport_per_connection = 2560",
+                StringComparison.Ordinal)
+            + $$"""
+
+                [[hinterland]]
+                edge = "south"
+                emigrant_balance_min = 0
+                emigrant_balance_max = 0
+                prices = [ { resource = "water", price = {{ImportPrice}} } ]
+
+                [[building]]
+                name = "gate"
+                arrivals_per_day = 12
+
+                [treasury]
+                opening_balance = 100000
+
+                [placement]
+                interval = 32
+                revisit_ticks = 1024
+                candidates = 3
+                gives_up_after_days = 120
+                """;
+
+        return Rules(toml);
+    }
+
+    [Fact]
+    public void Reserves_cover_a_shortfall_before_importing_from_outside()
+    {
+        City city = Build(
+            new Shape(Pumping: false, Homes: 1, EastTowers: 1, EastGate: true),
+            ImportableWater());
+        World world = city.World;
+        int tower = city.EastTowers[0];
+        int flow = Flow(world, city.East);
+        long roadLoss = Owed(world, city.East);
+
+        // Pre-fill enough to cover Day 0's whole need (demand + road loss) plus a 100-unit partial
+        // remainder for Day 1.
+        long dayNeed = (Occupants * DrawPerOccupantPerDay) + roadLoss;
+        world.Deposit(world.Bins.Rows.At(world.FindBin(tower, Water)), dayNeed + 100, world.Tick);
+
+        AfterSettling(city.Simulation, day: 0);
+
+        Assert.Equal(Ratio.One, world.UtilityFlows.Delivered[flow]);
+        Assert.Equal(dayNeed, world.UtilityFlows.FromReserve[flow]);
+        Assert.Equal(0, world.UtilityFlows.Imported[flow]);
+        Assert.Equal(Money.Zero, world.UtilityFlows.ImportPaid[flow]);
+        Assert.Equal(100, Level(world, tower));
+
+        // Day 1: the remaining 100 units drain first, and the gate imports only the shortfall.
+        AfterSettling(city.Simulation, day: 1);
+
+        long expectedImported = dayNeed - 100;
+        Assert.Equal(Ratio.One, world.UtilityFlows.Delivered[flow]);
+        Assert.Equal(100, world.UtilityFlows.FromReserve[flow]);
+        Assert.Equal(expectedImported, world.UtilityFlows.Imported[flow]);
+        Assert.Equal(new Money(expectedImported * ImportPrice), world.UtilityFlows.ImportPaid[flow]);
+        Assert.Equal(0, world.UtilityFlows.ToReserve[flow]);
+        Assert.Equal(0, Level(world, tower));
+
+        city.Simulation.CheckEndOfRun();
+    }
+
+    [Fact]
+    public void Outside_imports_never_refill_water_towers()
+    {
+        City withDemand = Build(
+            new Shape(Pumping: false, Homes: 1, EastTowers: 1, EastGate: true),
+            ImportableWater());
+        World world = withDemand.World;
+        int tower = withDemand.EastTowers[0];
+        int flow = Flow(world, withDemand.East);
+        long dayNeed = (Occupants * DrawPerOccupantPerDay) + Owed(world, withDemand.East);
+
+        AfterSettling(withDemand.Simulation, day: 0);
+
+        Assert.Equal(Ratio.One, world.UtilityFlows.Delivered[flow]);
+        Assert.Equal(dayNeed, world.UtilityFlows.Imported[flow]);
+        Assert.Equal(new Money(dayNeed * ImportPrice), world.UtilityFlows.ImportPaid[flow]);
+        Assert.Equal(0, world.UtilityFlows.ToReserve[flow]);
+        Assert.Equal(0, Level(world, tower));
+        withDemand.Simulation.CheckEndOfRun();
+
+        City idle = Build(
+            new Shape(Pumping: false, Homes: 0, EastTowers: 1, EastGate: true),
+            ImportableWater());
+        int idleFlow = Flow(idle.World, idle.East);
+
+        AfterSettling(idle.Simulation, day: 0);
+
+        Assert.Equal(0, idle.World.UtilityFlows.Imported[idleFlow]);
+        Assert.Equal(Money.Zero, idle.World.UtilityFlows.ImportPaid[idleFlow]);
+        Assert.Equal(0, idle.World.UtilityFlows.ToReserve[idleFlow]);
+        Assert.Equal(0, Level(idle.World, idle.EastTowers[0]));
+        idle.Simulation.CheckEndOfRun();
     }
 }

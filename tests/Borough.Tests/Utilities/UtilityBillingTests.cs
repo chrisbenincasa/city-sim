@@ -36,7 +36,7 @@ public sealed class UtilityBillingTests
         [[resource]]
         name = "power"
         family = "utility"
-        storage = 0
+        storage = "none"
         link_per_crossing = 120
 
         [[resource]]
@@ -50,7 +50,7 @@ public sealed class UtilityBillingTests
         [[resource]]
         name = "water"
         family = "utility"
-        storage = 0
+        storage = "none"
         link_per_crossing = 120
 
         [[building]]

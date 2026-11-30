@@ -185,11 +185,8 @@ public sealed class UtilityEvidenceTests
         return loaded.Ruleset!;
     }
 
-<<<<<<< HEAD
-    private static City Build(Ruleset? rules = null, bool lamp = false, bool importing = false)
-=======
-    private static City Build(Ruleset? rules = null, bool lamp = false, int towers = 0)
->>>>>>> 17716e76 (Show Utility reserves in Building evidence and readouts)
+    private static City Build(
+        Ruleset? rules = null, bool lamp = false, bool importing = false, int towers = 0)
     {
         var world = new World(400, rules ?? Rules(), Key);
         var simulation = new Simulation(world, Key) { VerifyDecideWritesNothing = true };
@@ -220,15 +217,14 @@ public sealed class UtilityEvidenceTests
                     world.CreateHousehold(world.Buildings.Rows.At(home), lifeStage: 1);
                 }
 
-<<<<<<< HEAD
                 if (importing)
                 {
                     Raise(world, cell, standing++, Gate);
-=======
+                }
+
                 for (int tower = 0; tower < towers; tower++)
                 {
                     stores.Add(Raise(world, cell, standing++, kind: 3));
->>>>>>> 17716e76 (Show Utility reserves in Building evidence and readouts)
                 }
 
                 // It takes a filler's place, so the ridge keeps its shape and its Building count
@@ -954,10 +950,10 @@ public sealed class UtilityEvidenceTests
         Assert.Contains("A dash is a Utility that keeps no reserve.", printed.ToString(),
             StringComparison.Ordinal);
 
-        // Eight fields and one width in both rows, so every column the header opened is filled.
-        Assert.Equal(8, water.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
+        // Ten fields and one width in both rows, so every column the header opened is filled.
+        Assert.Equal(10, water.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
         Assert.Equal(
-            ["power", "0%", "0", "512", "-", "-", "-", "-"],
+            ["power", "0%", "0", "512", "unbilled", "unbilled", "-", "-", "-", "-"],
             power.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         Assert.Equal(water.Length, power.Length);
 

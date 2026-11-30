@@ -1016,9 +1016,11 @@ public sealed class PowerDeliveryTests
         Assert.Equal(0, world.UtilityFlows.Produced[burning]);
         Assert.Equal(4608, world.UtilityFlows.Demanded[burning]);
         Assert.Equal(0, world.UtilityFlows.Supplied[burning]);
-        Assert.Equal(4608, world.UtilityFlows.Asked[burning]);
+        // Slice 5's powered.toml (business contract on machinery, Household lighting) asks 4,592 on
+        // Day 0 (one 16-unit firing less than slice 1's 4,608), giving 2,496 / 4,592 = 35,622.
+        Assert.Equal(4592, world.UtilityFlows.Asked[burning]);
         Assert.Equal(2496, world.UtilityFlows.Received[burning]);
-        Assert.Equal(35498, world.UtilityFlows.Delivered[burning].Raw);
+        Assert.Equal(35622, world.UtilityFlows.Delivered[burning].Raw);
 
         // A Utility that keeps no stock reports neither direction of a reserve.
         Assert.Equal(0, world.UtilityFlows.FromReserve[making]);
