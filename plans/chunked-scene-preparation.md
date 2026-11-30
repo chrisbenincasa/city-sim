@@ -1,7 +1,8 @@
 # Chunked scene preparation
 
-Owns the board row *Bounded scene preparation and uploads*. State: design. Worktree
-`chunk-preparation`, based on `lot-index` at `f049ab4e`. Steps 1 to 4 are implemented.
+Owns the board row *Bounded scene preparation and uploads*. State: active. Worktree
+`chunk-preparation`, rebased onto `main` at `228edb32`. Steps 1 to 5 are implemented; steps 6 and 7
+follow in a later PR.
 
 ## Outcome
 
@@ -458,6 +459,20 @@ Each step lands alone. Each must pass the equivalence checks below before the ne
   2.9 ms. Optimized shell, i5-10400, load 2.7–3.2, one run. These figures show the scale of the
   change, not a quiet-machine timing.
 - Commands still force a full Building pass (slice 3).
+
+### Step 5, slice 3 result, 2026-11-30
+
+- Commands no longer force a full Building pass (`Main.Verbs.cs`); `WorldChanges` journals drive
+  incremental `Repave`, `Replot`, and `UpdateBuildings`.
+- Rebased onto `main` (`228edb32`), integrating served-only footways, kerbs and road markings
+  (`PaveSegment` writes `_markings` per Segment slot and `Repave` repaves Segments whose served
+  status flipped; `RepaveIfServiceChanged` runs when Lots change as well as on `Full`, and `Draw`
+  runs while `_repave` is pending) and `Main.FrontYards`.
+- `scripts/compare-draws.sh record ... --verify` on the 25,000-Citizen city (`small`, `verify`,
+  `zone`, `commands`, 10 draws) completed with zero exceptions and zero `BOROUGH_RENDER_VERIFY=1`
+  differences (`VerifyBuildingDrawing`, `VerifyPlots`, `VerifyBlockFill`), and matched the baseline
+  instance multisets across every drawn layer (roads, footways, kerbs, markings, plots, zones,
+  gardens, front yards, buildings, roofs, car parks and rocks).
 
 ## Decisions settled, 2026-10-22
 

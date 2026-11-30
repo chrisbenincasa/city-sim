@@ -2061,7 +2061,6 @@ public partial class Main
         _repave = false;
         _lotServed = LotServedSegments();
         _servedSegments = ServedSegments(_lotServed);
-        _paves++;
         int written = _pavedSegments.Length;
         _pavedSegments = new PavedSegment[_world.Roads.Segments.Rows.SlotCount];
         for (int slot = 0; slot < Math.Max(written, _pavedSegments.Length); slot++) PaveSegment(slot);

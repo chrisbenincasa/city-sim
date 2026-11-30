@@ -1874,7 +1874,7 @@ public partial class Main : Node3D
     private void Draw(Ratio alpha)
     {
         var key = (_world.Tick.Raw, _washing);
-        if (key != _built || _world.Changes!.Full)
+        if (key != _built || _world.Changes!.Full || _repave)
         {
             _built = key;
 
