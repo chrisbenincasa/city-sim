@@ -89,11 +89,13 @@ public sealed class CivicTests
         w.Civic.Provider[row] = w.Buildings.Rows.At(hospital); w.Civic.Place[row] = w.Buildings.Rows.At(hospital);
         w.Civic.Stage[row] = (byte)VisitStage.Consultation; w.Civic.EndsAt[row] = Ticks.Zero;
         w.Citizens.Activity[c] = (byte)CitizenActivity.InTreatment;
+        w.RebuildDerived();
         sim.Civic.Step(Ticks.Zero);
         Assert.Equal(VisitStage.Inpatient, Stage(w, row));
         Assert.Equal(1, sim.Civic.Occupied(hospital, VisitStage.Inpatient));
         Assert.Equal((byte)CitizenActivity.InHospital, w.Citizens.Activity[c]);
         w.Civic.ProgressAt[row] = new Ticks(Ticks.PerDay * 2);
+        w.RebuildDerived();
         Step(sim, Ticks.PerDay);
         Assert.Equal(VisitStage.Inpatient, Stage(w, row));
         w.Citizens.IllnessSeverity[c] = 10;
@@ -111,6 +113,7 @@ public sealed class CivicTests
         w.Citizens.IllnessSeverity[c] = w.Rules.Care.DeathSeverity;
         w.Civic.Stage[row] = (byte)VisitStage.AwaitingBed; w.Civic.AdmissionWanted[row] = 1;
         w.Civic.IllSince[row] = new Ticks(1); w.Civic.ProgressAt[row] = new Ticks(1);
+        w.RebuildDerived();
         sim.Step(default); sim.Step(default);
         Assert.False(w.Citizens.Rows.IsLive(c));
         Assert.Contains(Enumerable.Range(0, w.CareHistory.Rows.SlotCount), e => w.CareHistory.Rows.IsLive(e)
@@ -143,6 +146,7 @@ public sealed class CivicTests
             w.Civic.RoutineAt[r] = new Ticks(100UL * Ticks.PerDay);
             w.Civic.ProgressAt[r] = new Ticks(100UL * Ticks.PerDay);
         }
+        w.RebuildDerived();
     }
     [Fact]
     public void Urgent_requests_postpone_unstarted_bookings_and_keep_original_wait()
@@ -173,6 +177,7 @@ public sealed class CivicTests
         w.Civic.Stage[r] = (byte)stage; w.Civic.Provider[r] = w.Buildings.Rows.At(clinic);
         w.Civic.NextAt[r] = new Ticks(300); w.Civic.EndsAt[r] = new Ticks(400);
         w.Citizens.Activity[people[0]] = (byte)(stage == VisitStage.ClinicOutbound ? CitizenActivity.ServiceTravelling : CitizenActivity.InTreatment);
+        w.RebuildDerived();
         w.Citizens.IllnessSeverity[people[1]] = 80; sim.Civic.Request(sim.Civic.RowOf(people[1]), Ticks.Zero);
         sim.Civic.Step(new Ticks(32));
         Assert.Equal(stage, Stage(w, r)); Assert.Equal(300UL, w.Civic.NextAt[r].Raw); Assert.Equal(400UL, w.Civic.EndsAt[r].Raw);
@@ -196,6 +201,7 @@ public sealed class CivicTests
             w.Civic.EndsAt[occupied] = new Ticks(10UL * Ticks.PerDay);
             w.Citizens.Activity[other] = (byte)CitizenActivity.InTreatment;
         }
+        w.RebuildDerived();
         sim.Civic.Step(new Ticks(32));
         Assert.Equal(w.Buildings.Rows.At(alternative), w.Civic.Provider[r]);
         Assert.Equal(w.Buildings.Rows.At(usual), w.FamilyCare.Habitual[f]);
@@ -205,11 +211,13 @@ public sealed class CivicTests
             {
                 w.Civic.Stage[r] = (byte)VisitStage.Waiting;
                 w.Citizens.Activity[c] = (byte)CitizenActivity.AtHome;
+                w.RebuildDerived();
                 sim.Civic.Step(new Ticks((ulong)day * Ticks.PerDay + 32));
             }
         }
         w.Civic.Stage[r] = (byte)VisitStage.Consultation; w.Civic.Place[r] = w.Civic.Provider[r];
         w.Civic.EndsAt[r] = new Ticks(33); w.Citizens.Activity[c] = (byte)CitizenActivity.InTreatment;
+        w.RebuildDerived();
         sim.Civic.Step(new Ticks(33));
         Assert.Equal(w.Buildings.Rows.At(repeated ? alternative : usual), w.FamilyCare.Habitual[f]);
         Assert.Equal(repeated ? 0 : 1, w.FamilyCare.ExcessWaits[f]);
@@ -238,6 +246,7 @@ public sealed class CivicTests
         w.Citizens.IllnessSeverity[c] = w.Rules.Care.DeathSeverity;
         w.Civic.Stage[r] = (byte)VisitStage.AwaitingBed; w.Civic.AdmissionWanted[r] = 1;
         w.Civic.ProgressAt[r] = new Ticks(1); w.Civic.IllSince[r] = new Ticks(1);
+        w.RebuildDerived();
         sim.Civic.Step(new Ticks(1));
         for (int e = 0; e < w.CareHistory.Rows.SlotCount; e++)
             if (w.CareHistory.Rows.IsLive(e)) w.CareHistory.Rows.Free(w.CareHistory.Rows.At(e));
@@ -254,6 +263,7 @@ public sealed class CivicTests
             && w.Businesses.Rows.IsValid(w.Citizens.Workplace[c]));
         int r = sim.Civic.RowOf(c);
         w.Citizens.IllnessSeverity[c] = 70; w.Civic.ProgressAt[r] = new Ticks(100UL * Ticks.PerDay);
+        w.RebuildDerived();
         Step(sim, Ticks.PerDay);
         Assert.True(w.Civic.MissedTicks[r] > 0); Assert.True(w.Civic.LostWages[r] > 0);
         Assert.True(sim.Civic.Read().LostWages >= w.Civic.LostWages[r]);
@@ -273,6 +283,7 @@ public sealed class CivicTests
             w.Civic.Provider[r] = w.Civic.Place[r] = w.Buildings.Rows.At(hospital);
             w.Civic.EndsAt[r] = Ticks.Zero; w.Citizens.Activity[c] = (byte)CitizenActivity.InTreatment;
         }
+        w.RebuildDerived();
         sim.Step(default);
         Assert.Equal(beds, sim.Civic.Occupied(hospital, VisitStage.Inpatient));
         Assert.Contains(patients, c => w.Civic.AdmissionWanted[sim.Civic.RowOf(c)] != 0
@@ -291,6 +302,7 @@ public sealed class CivicTests
         var (w, sim) = Start(Content.Replace("deterioration_percent = 35", "deterioration_percent = 0"));
         Quiet(w, sim); int c = FirstCitizen(w), r = sim.Civic.RowOf(c);
         w.Citizens.IllnessSeverity[c] = 4; w.Civic.ProgressAt[r] = new Ticks(1);
+        w.RebuildDerived();
         sim.Civic.Step(new Ticks(1));
         Assert.Equal(0, w.Citizens.IllnessSeverity[c]); Assert.Equal(0, sim.Civic.Read().Beds);
         Assert.Contains(Enumerable.Range(0, w.CareHistory.Rows.SlotCount), e => w.CareHistory.Rows.IsLive(e)

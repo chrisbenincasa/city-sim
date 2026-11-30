@@ -78,6 +78,7 @@ public sealed class CommuteEngine
     private RouteBatch? _batch;
     private readonly TravelRequest[] _requests = new TravelRequest[RouteBatch.TripLimit];
     private int _requestCount;
+    private int[] _atWorkScratch = new int[64];
     private int _workers = 1;
     public int RouteWorkerCount
     {
@@ -133,8 +134,10 @@ public sealed class CommuteEngine
 
         if (WorkSchedule.Runs(_world))
         {
-            for (int who = 0; who < _world.Citizens.Rows.SlotCount; who++)
+            int atWorkCount = _world.AtWorkCitizens.CopyOrdered(ref _atWorkScratch);
+            for (int i = 0; i < atWorkCount; i++)
             {
+                int who = _atWorkScratch[i];
                 if (_world.Citizens.Rows.IsLive(who)
                     && (CitizenActivity)_world.Citizens.Activity[who] == CitizenActivity.AtWork
                     && !WorkSchedule.AwayTime(_world, who, tick))
@@ -278,7 +281,7 @@ public sealed class CommuteEngine
         // Start resolves through World.ResolveTrip on the spot, so a journey that is never made
         // has already been read back and reverted by the time Start returns. Writing it afterwards
         // would stamp "travelling" onto somebody standing still.
-        citizens.Activity[citizen] = (byte)(homeward
+        _world.SetCitizenActivity(citizen, homeward
             ? CitizenActivity.TravellingHome
             : CitizenActivity.TravellingToWork);
 

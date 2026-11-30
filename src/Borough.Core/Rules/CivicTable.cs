@@ -31,9 +31,17 @@ public sealed class CivicTable
         Reason = Rows.Saved<byte>("reason");
         LastWaitDay = Rows.Saved<long>("lastwaitday");
         AdmissionWanted = Rows.Saved<byte>("admission_wanted");
+        RetirePrev = Rows.Derived<int>("retire_prev");
+        RetireNext = Rows.Derived<int>("retire_next");
+        ProgressNext = Rows.Derived<int>("progress_next", Touch.PerTick);
+        RoutineNext = Rows.Derived<int>("routine_next", Touch.PerTick);
         Rows.Seal();
     }
     public Column<byte> AdmissionWanted { get; }
+    public Column<int> RetirePrev { get; }
+    public Column<int> RetireNext { get; }
+    public Column<int> ProgressNext { get; }
+    public Column<int> RoutineNext { get; }
     public Rows<CivicVisit> Rows { get; }
     public HandleColumn<Citizen> Citizen { get; }
     public HandleColumn<Household> Household { get; }

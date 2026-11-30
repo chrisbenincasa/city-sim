@@ -548,9 +548,10 @@ public sealed class Simulation
 
         _world.TimeCutOffBuildings(tick);
 
-        _world.Commutes.Order(_world.Citizens);
-
         _world.Advance();
+
+        _world.CascadeDerivedWheels(tick);
+        _world.OrderDerived();
 
         // The save, and it is after Advance rather than at the end of Commit for a reason measured
         // rather than argued -- see TakeSaveIfDue. Advance is the clock increment, and the clock has

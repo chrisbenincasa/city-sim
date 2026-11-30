@@ -139,8 +139,7 @@ public sealed class EventWheel
     /// </remarks>
     public const long CoarseCeilingTicks = (CoarseDays - 1) * (long)Ticks.PerDay;
 
-    private readonly WheelBucketTable _buckets;
-    private readonly WheelBucketTable _coarse;
+    private readonly TwoLevelWheel<SavedWheelBuckets> _wheel;
     private readonly RuleInstanceTable _instances;
     private readonly InvariantRegistry _invariants;
 
@@ -159,22 +158,23 @@ public sealed class EventWheel
 
         _instances = instances;
         _invariants = invariants;
-        _buckets = new WheelBucketTable(Size);
-        _coarse = new WheelBucketTable(CoarseDays, "coarse_wheel_bucket");
+        _wheel = new TwoLevelWheel<SavedWheelBuckets>(
+            new SavedWheelBuckets(new WheelBucketTable(Size)),
+            new SavedWheelBuckets(new WheelBucketTable(CoarseDays, "coarse_wheel_bucket")));
     }
 
     /// <summary>The bucket rows, for the hash composition and the footprint report.</summary>
-    public WheelBucketTable Buckets => _buckets;
+    public WheelBucketTable Buckets => _wheel.Fine.Table;
 
     /// <summary>The coarse bucket rows, one per Day of <see cref="CoarseDays"/>.</summary>
-    public WheelBucketTable CoarseBuckets => _coarse;
+    public WheelBucketTable CoarseBuckets => _wheel.Coarse.Table;
 
     /// <summary>The armed Rule Instances, bucket by bucket.</summary>
     /// <remarks>
     /// Bound freshly on each use, for <see cref="Entities.World.Occupants"/>'s reason: the spans run
     /// over the live prefix of their columns, and that prefix moves when a row is allocated.
     /// </remarks>
-    public IndexList Armed => new(_buckets.Head, _buckets.Tail, _instances.QueueNext);
+    public IndexList Armed => _wheel.Fine.List(_instances.QueueNext);
 
     /// <summary>The Rule Instances sleeping past a Day, bucket by Day.</summary>
     /// <remarks>
@@ -184,7 +184,7 @@ public sealed class EventWheel
     /// from one before appending it to the other. A second <c>queue_next</c> column would be a saved,
     /// hashed column whose every value is a duplicate of the first one's.
     /// </remarks>
-    public IndexList CoarseArmed => new(_coarse.Head, _coarse.Tail, _instances.QueueNext);
+    public IndexList CoarseArmed => _wheel.Coarse.List(_instances.QueueNext);
 
     /// <summary>Which bucket a Tick lands in.</summary>
     public static int BucketOf(Ticks tick) => (int)(tick.Raw % Size);
@@ -262,14 +262,7 @@ public sealed class EventWheel
         // where BucketOf resolves it correctly because the fine wheel's period is exactly a Day and it
         // does not care which Day. Choosing by delay is also what makes the bound above checkable
         // against one number rather than against `now`.
-        if (delay < Size)
-        {
-            Armed.Append(BucketOf(at), instanceSlot);
-        }
-        else
-        {
-            CoarseArmed.Append(CoarseBucketOf(at), instanceSlot);
-        }
+        _wheel.ArmByDelay(instanceSlot, at, delay, _instances.QueueNext.Span);
     }
 
     /// <summary>
@@ -299,24 +292,8 @@ public sealed class EventWheel
     /// it rather than assuming it.
     /// </para>
     /// </remarks>
-    public void Cascade(Ticks tick)
-    {
-        if (tick.Raw % (ulong)Ticks.PerDay != 0UL)
-        {
-            return;
-        }
-
-        int bucket = CoarseBucketOf(tick);
-        IndexList coarse = CoarseArmed;
-
-        // Popped rather than walked, because the append below writes the same queue_next column the
-        // walk would be reading. Draining to exhaustion is safe for the reason a fine drain is not:
-        // nothing this loop touches can re-arm, since firing happens later in the phase.
-        for (int slot = coarse.PopFront(bucket); slot != Rows.NoSlot; slot = coarse.PopFront(bucket))
-        {
-            Armed.Append(BucketOf(_instances.NextTick[slot]), slot);
-        }
-    }
+    public void Cascade(Ticks tick) =>
+        _wheel.CascadeAll(tick, _instances.NextTick.Span, _instances.QueueNext.Span);
 
     /// <summary>
     /// Whether this row is on the wheel right now, as against in flight this Tick.
@@ -345,5 +322,5 @@ public sealed class EventWheel
     /// allocation per Tick on the phase that runs every Tick. The caller loops; a row it re-arms
     /// cannot land back in this bucket, which is what <see cref="Arm"/>'s refusal buys.
     /// </remarks>
-    public int PopDue(Ticks tick) => Armed.PopFront(BucketOf(tick));
+    public int PopDue(Ticks tick) => _wheel.PopDue(tick, _instances.QueueNext.Span);
 }

@@ -37,7 +37,7 @@ using Borough.Core.Tables;
 /// </remarks>
 public sealed class LifeStageWheel
 {
-    private readonly WheelBucketTable _buckets;
+    private readonly DayWheel<SavedWheelBuckets> _wheel;
     private readonly HouseholdTable _households;
 
     /// <param name="households">The rows this wheel schedules.</param>
@@ -46,18 +46,19 @@ public sealed class LifeStageWheel
         ArgumentNullException.ThrowIfNull(households);
 
         _households = households;
-        _buckets = new WheelBucketTable(EventWheel.CoarseDays, "life_stage_bucket");
+        _wheel = new DayWheel<SavedWheelBuckets>(
+            new SavedWheelBuckets(new WheelBucketTable(EventWheel.CoarseDays, "life_stage_bucket")));
     }
 
     /// <summary>The bucket rows, for the hash composition and the footprint report.</summary>
-    public WheelBucketTable Buckets => _buckets;
+    public WheelBucketTable Buckets => _wheel.Buckets.Table;
 
     /// <summary>The Households waiting on a stage change, bucket by Day.</summary>
     /// <remarks>
     /// Bound freshly on each use, for <see cref="EventWheel.Armed"/>'s reason: the spans run over the
     /// live prefix of their columns, and that prefix moves when a row is allocated.
     /// </remarks>
-    public IndexList Waiting => new(_buckets.Head, _buckets.Tail, _households.StageNext);
+    public IndexList Waiting => _wheel.Buckets.List(_households.StageNext);
 
     /// <summary>Which bucket a Day lands in.</summary>
     /// <remarks>
@@ -100,7 +101,7 @@ public sealed class LifeStageWheel
         }
 
         _households.NextStageDay[householdSlot] = (int)dueDay;
-        Waiting.Append(BucketOf(dueDay), householdSlot);
+        _wheel.Arm(householdSlot, dueDay, _households.StageNext.Span);
     }
 
     /// <summary>
@@ -123,7 +124,7 @@ public sealed class LifeStageWheel
     /// </remarks>
     public int PopDue(long day)
     {
-        int slot = Waiting.PopFront(BucketOf(day));
+        int slot = _wheel.PopDue(day, _households.StageNext.Span);
 
         if (slot != Rows.NoSlot)
         {
@@ -146,11 +147,12 @@ public sealed class LifeStageWheel
     /// </remarks>
     public bool Disarm(int householdSlot)
     {
-        if (_households.NextStageDay[householdSlot] == 0)
+        int dueDay = _households.NextStageDay[householdSlot];
+        if (dueDay == 0)
         {
             return false;
         }
 
-        return Waiting.Remove(BucketOf(_households.NextStageDay[householdSlot]), householdSlot);
+        return _wheel.Disarm(householdSlot, dueDay, _households.StageNext.Span);
     }
 }

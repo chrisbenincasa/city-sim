@@ -138,9 +138,17 @@ public sealed class DistrictMarkets
     private int[] _atLargest = [];
 
     private bool _stale = true;
+    private ulong _version = 1;
+
+    /// <summary>Monotonic version incremented whenever market topology is invalidated.</summary>
+    public ulong Version => _version;
 
     /// <summary>Marks the index out of date. The next query rebuilds it.</summary>
-    public void Invalidate() => _stale = true;
+    public void Invalidate()
+    {
+        _stale = true;
+        _version++;
+    }
 
     /// <summary>
     /// The <see cref="DistrictPoolTable"/> row for a District's Good, or <see cref="NoRow"/>.
