@@ -11,6 +11,8 @@ shader_type spatial;
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D roughness_map : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D palette_map : filter_nearest;
+uniform int palette_slot = -1;
 uniform float mean_luminance = 0.7;
 uniform float macro_strength = 0.25;
 
@@ -18,6 +20,7 @@ uniform float macro_strength = 0.25;
 
 varying vec3 world;
 varying vec2 offset;
+varying flat float palette_row;
 
 float hash31(vec3 p) {
 	p = fract(p * 0.1031);
@@ -50,6 +53,7 @@ float macro(vec3 p) {
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	offset = hash22(floor(MODEL_MATRIX[3].xz * 10.0 + 0.5));
+	palette_row = INSTANCE_CUSTOM.r;
 	fade_in = body_fade_weight(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	POSITION = body_fade_position(VERTEX, MODELVIEW_MATRIX, PROJECTION_MATRIX);
 }
@@ -62,8 +66,14 @@ void fragment() {
 	vec2 uv = UV + offset;
 	vec3 photo = texture(albedo_map, uv).rgb;
 	vec3 srgb = COLOR.rgb;
+	float painted = COLOR.a;
+	if (palette_slot >= 0 && palette_row >= 0.0) {
+		vec4 entry = texelFetch(palette_map, ivec2(palette_slot, int(palette_row + 0.5)), 0);
+		srgb = entry.rgb;
+		painted = entry.a;
+	}
 	vec3 paint = mix(srgb / 12.92, pow((srgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, srgb)) / mean_luminance;
-	vec3 albedo = mix(photo, photo * paint, COLOR.a);
+	vec3 albedo = mix(photo, photo * paint, painted);
 	float shade = 1.0 + macro_strength * clamp((macro(world) - 0.5) / 0.2, -1.0, 1.0);
 	ALBEDO = clamp(albedo * shade, 0.0, 1.0);
 	NORMAL_MAP = texture(normal_map, uv).rgb;

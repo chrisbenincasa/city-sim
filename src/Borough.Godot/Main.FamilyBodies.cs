@@ -52,10 +52,16 @@ public partial class Main
     private readonly HashSet<InstanceLayer> _fadingBodyLayers = [];
     private readonly Dictionary<string, Dictionary<string, Material>> _bodyLibraries = [];
     private readonly Dictionary<string, Material> _libraryMaterials = [];
+    private readonly Dictionary<(string Texture, int Slot), Material> _libraryPaletteMaterials = [];
+    private readonly Dictionary<(BaseMaterial3D Source, int Slot), Material> _kitPaletteMaterials = [];
+    private readonly Dictionary<(string FamilyId, string Variant, string Mode), Material> _farWindowMaterials = [];
     private readonly Dictionary<Material, (Material Painted, float Mean)> _paintedMaterials = [];
     private readonly Dictionary<Material, Color> _meanColours = [];
     private readonly HashSet<Vector2I> _nearChunks = [];
     private readonly List<ulong> _bodyLayerIds = [];
+    private StylePreset? _palettePreset;
+    private BodyPaletteTable? _paletteTable;
+    private ImageTexture? _paletteTexture;
     private Dictionary<(int East, int North), List<int>>? _footprints;
     private StandardMaterial3D? _missingBodyPart;
     private bool _familyBodies;
@@ -79,8 +85,17 @@ public partial class Main
     /// <summary>Where a body probed for side neighbours, and the Buildings it found there; 0 is none.</summary>
     private readonly record struct BodyNeighbours(int Slot, Vector3 LeftProbe, Vector3 RightProbe, ulong LeftId, ulong RightId);
 
-    /// <summary>A generated body, the linear mean colours its far box is painted with, and its street doors.</summary>
-    private sealed record BodyShape(ArrayMesh Mesh, Color Wall, Color Roof, FamilyBody Body, IReadOnlyList<FamilyDoor> Doors);
+    /// <summary>A generated body, its unpainted baseline far-box wall/roof parts, and its street doors.</summary>
+    private sealed record BodyShape(
+        ArrayMesh Mesh,
+        Color Wall,
+        Color Roof,
+        string? WallPart,
+        bool WallPaintable,
+        string? RoofPart,
+        bool RoofPaintable,
+        FamilyBody Body,
+        IReadOnlyList<FamilyDoor> Doors);
 
     private readonly record struct PlacedBody(
         ulong Id,
@@ -88,15 +103,19 @@ public partial class Main
         BodyShape NearShape,
         InstanceLayer? FarLayer,
         BodyShape? FarShape,
-        Transform3D At);
+        Transform3D At,
+        int PaletteRow,
+        BodyKindTag KindTag,
+        Color Wall,
+        Color Roof);
 
     /// <summary>
-    /// Everything a generated mesh depends on, in centimetres where it is a length. A Tower's podium
-    /// and shaft are in the key, so two towers of the same height with different podiums are two
-    /// meshes.
+    /// Geometry-only key for a generated mesh, in centimetres where it is a length. Paint schemes live
+    /// in the shared <see cref="BodyPaletteTable"/> texture and <c>INSTANCE_CUSTOM.r</c>, so buildings
+    /// differing only in paint share one <see cref="ArrayMesh"/> and <see cref="InstanceLayer"/>.
     /// </summary>
     private readonly record struct BodyKey(
-        string Family, int Frontage, int Depth, int Storeys, AttachedSides Attached, int Paint, int House, int Pitch,
+        string Family, int Frontage, int Depth, int Storeys, AttachedSides Attached, int House, int Pitch,
         int PodiumStoreys, int ShaftFrontage, int ShaftDepth, bool Ring, TerracePlace Terrace, bool Corner, MansionGrounds Grounds,
         FamilyBodyDetail Detail);
 
@@ -104,12 +123,13 @@ public partial class Main
     private readonly record struct BodyRequest(
         Massing One, AppearanceFamily Family, FamilyBody Body, float Frontage, float Depth, int Storeys,
         AttachedSides Attached, int Paint, int House, int Pitch, float Turn, BodyNeighbours Neighbours, TowerSite? Site, Vector3 Origin, bool Ring,
-        TerracePlace Terrace, bool Corner, MansionGrounds Grounds)
+        TerracePlace Terrace, bool Corner, MansionGrounds Grounds, BodyKindTag KindTag)
     {
         public BodyKey Key(FamilyBodyDetail detail) => new(Family.Id, Mathf.RoundToInt(Frontage * 100f),
-            Mathf.RoundToInt(Depth * 100f), Storeys, Attached, Paint, House, Pitch, Site?.PodiumStoreys ?? 0,
+            Mathf.RoundToInt(Depth * 100f), Storeys, Attached, House, Pitch, Site?.PodiumStoreys ?? 0,
             Mathf.RoundToInt((Site?.ShaftFrontage ?? 0f) * 100f),
-            Mathf.RoundToInt((Site?.ShaftDepth ?? 0f) * 100f), Ring, Terrace, Corner, Grounds, detail);
+            Mathf.RoundToInt((Site?.ShaftDepth ?? 0f) * 100f), Ring,
+            BodyGeometryKey.NormalizeTerrace(Body, Terrace), Corner, Grounds, detail);
     }
 
     /// <summary><c>ui family-bodies on|off [NEAR]</c>; NEAR is the body band's reach in metres.</summary>
@@ -301,8 +321,9 @@ public partial class Main
             grounds = facts.Units > 1 ? MansionGrounds.Apartments : MansionGrounds.OneHousehold;
         }
 
+        BodyKindTag kindTag = BodyInstanceData.KindTagOf(facts.Kind, body);
         return new BodyRequest(one, family, body, frontage, depth, storeys, attached, paint, house, pitch, turn, neighbours, site, origin, ring,
-            terrace, body.Shop is not null && facts.Corner, grounds);
+            terrace, body.Shop is not null && facts.Corner, grounds, kindTag);
     }
 
     private void PlaceBody(BodyRequest request)
@@ -312,7 +333,15 @@ public partial class Main
         BodyShape nearShape = BodyMesh(request, FamilyBodyDetail.Near);
         InstanceLayer nearLayer = BodyLayer(nearShape.Mesh, one.Abandoned, far: false, fades);
         var at = new Transform3D(new Basis(Vector3.Up, request.Turn), request.Origin with { Y = 0f });
-        nearLayer.Multimesh.Replace(one.Id, [new InstanceValue(at, Colors.White, Tint(one))]);
+
+        int paletteRow = UsesPalette(request.Family, request.Body)
+            ? PaletteTable().RowOf(request.Family.Id, request.Paint)
+            : -1;
+        Color wall = ResolvePartColor(nearShape.Wall, nearShape.WallPart, nearShape.WallPaintable, request.Family, request.Paint);
+        Color roof = ResolvePartColor(nearShape.Roof, nearShape.RoofPart, nearShape.RoofPaintable, request.Family, request.Paint);
+        var placed = new PlacedBody(one.Id, nearLayer, nearShape, null, null, at, paletteRow, request.KindTag, wall, roof);
+        Color custom = BodyCustom(one, placed);
+        nearLayer.Multimesh.Replace(one.Id, [new InstanceValue(at, Colors.White, custom)]);
 
         BodyShape? farShape = null;
         InstanceLayer? farLayer = null;
@@ -320,10 +349,10 @@ public partial class Main
         {
             farShape = BodyMesh(request, FamilyBodyDetail.Far);
             farLayer = BodyLayer(farShape.Mesh, one.Abandoned, far: true, fades);
-            farLayer.Multimesh.Replace(one.Id, [new InstanceValue(at, Colors.White, Tint(one), Far: true)]);
+            farLayer.Multimesh.Replace(one.Id, [new InstanceValue(at, Colors.White, custom, Far: true)]);
         }
 
-        _placedBodies[one.Id] = new PlacedBody(one.Id, nearLayer, nearShape, farLayer, farShape, at);
+        _placedBodies[one.Id] = placed with { FarLayer = farLayer, FarShape = farShape };
         _bodyNeighbours[one.Id] = request.Neighbours;
         if (_reportFamilyBodies)
         {
@@ -378,17 +407,15 @@ public partial class Main
     }
 
     /// <summary>
-    /// A body's instance custom data: its Building's overlay colour under a Building wash, or the
-    /// share of <see cref="Derelict"/> an abandoned body's overlay greys it by.
+    /// A body's per-instance <c>INSTANCE_CUSTOM</c> data: overlay colour during a wash, or packed
+    /// <c>(PaletteRow, Occupancy, Wear/Derelict, KindAndHash)</c> during normal rendering.
     /// </summary>
-    /// <remarks>
-    /// It is custom data because a painted material takes its albedo from COLOR, which a MultiMesh
-    /// multiplies by the instance colour.
-    /// </remarks>
-    private Color Tint(Massing one)
+    private Color BodyCustom(Massing one, PlacedBody placed)
     {
         if (_washing != Wash.None) return BuildingWash ? one.Paint with { A = 1f } : Colors.White;
-        return one.Abandoned ? Derelict.SrgbToLinear() with { A = DerelictBodyShare } : Colors.White;
+        System.Numerics.Vector4 packed = BodyInstanceData.Pack(
+            placed.PaletteRow, one.Reads.B, one.Abandoned, 0f, one.Id, placed.KindTag);
+        return new Color(packed.X, packed.Y, packed.Z, packed.W);
     }
 
     /// <summary>
@@ -616,6 +643,7 @@ public partial class Main
     private static (List<BodySurface> Surfaces, IReadOnlyList<FamilyDoor> Doors) BodySurfaces(BodyRequest request, FamilyBodyDetail detail)
     {
         var surfaces = new List<BodySurface>();
+        TerracePlace normalizedTerrace = BodyGeometryKey.NormalizeTerrace(request.Body, request.Terrace);
         FamilyBodyMesh built = request switch
         {
             { Site: { } tower } => FamilyBodyBuilder.BuildTower(request.Body, request.Frontage, request.Depth,
@@ -625,10 +653,10 @@ public partial class Main
             { Body.House: not null } => FamilyBodyBuilder.BuildHouse(request.Body, request.Frontage, request.Depth,
                 request.Storeys, request.House, request.Pitch, request.Grounds),
             { Body.Shop: not null } => FamilyBodyBuilder.BuildShop(request.Body, request.Frontage, request.Depth, request.Storeys,
-                request.Attached, request.Corner, request.House, request.Pitch, request.Terrace),
+                request.Attached, request.Corner, request.House, request.Pitch, normalizedTerrace),
             { Body.Workshop: { Form: not WorkshopForm.PanelShed } } => FamilyBodyBuilder.BuildWorkshop(request.Body, request.Frontage,
-                request.Depth, request.Storeys, request.Attached, request.House, request.Pitch, request.Terrace),
-            _ => FamilyBodyBuilder.Build(request.Body, request.Frontage, request.Depth, request.Storeys, request.Attached, request.Terrace),
+                request.Depth, request.Storeys, request.Attached, request.House, request.Pitch, normalizedTerrace),
+            _ => FamilyBodyBuilder.Build(request.Body, request.Frontage, request.Depth, request.Storeys, request.Attached, normalizedTerrace),
         };
         foreach ((string part, ShellMesh source) in built.Parts)
         {
@@ -682,25 +710,32 @@ public partial class Main
 
         (List<BodySurface> surfaces, IReadOnlyList<FamilyDoor> doors) = built ?? BodySurfaces(request, detail);
 
-        (AppearanceFamily family, FamilyBody body, int paint) = (request.Family, request.Body, request.Paint);
+        (AppearanceFamily family, FamilyBody body) = (request.Family, request.Body);
         Dictionary<string, Material> library = BodyLibrary(body.Library);
         var mesh = new ArrayMesh();
-        IReadOnlyDictionary<string, Paint>? scheme = paint >= 0 ? family.Paints![paint].Parts : null;
+        bool usesPalette = UsesPalette(family, body);
         IReadOnlyDictionary<string, Color>? farPaints = detail == FamilyBodyDetail.Far
-            ? FarPaintColors(body, library, scheme)
+            ? FarPaintColors(body, library, scheme: null)
             : null;
         FamilyBodyFarFacade? farFacade = detail == FamilyBodyDetail.Far
             ? FamilyBodyBuilder.FarFacadeDescription(body)
             : null;
         FarWindowFactoryInput? farInput = farFacade is null
             ? null
-            : new FarWindowFactoryInput(family.Id, farFacade.Variant, farPaints!, farFacade.Cells);
+            : new FarWindowFactoryInput(
+                family.Id,
+                farFacade.Variant,
+                farPaints!,
+                farFacade.Cells,
+                usesPalette ? PaletteTexture() : null,
+                usesPalette ? FarFrameSlot(family, body, farFacade.Variant) : -1,
+                usesPalette && IsPartPaintable(body, "glass") ? BodyPalette.SlotOf("glass") : -1);
         var reads = new Dictionary<string, Color>();
         foreach ((string part, Godot.Collections.Array arrays, int vertexCount) in surfaces)
         {
             if (part == "far-facade" && farInput is not null)
             {
-                Material farMaterial = FadingFacade(FarWindowMaterial(farInput));
+                Material farMaterial = CachedFarWindowMaterial(farInput);
                 Vector2[] cellIds = arrays[(int)Mesh.ArrayType.TexUV2].AsVector2Array();
                 Dictionary<int, FamilyBodyFarCell> cells = farInput.CellTable.ToDictionary(cell => cell.Id);
                 var colors = new Color[vertexCount];
@@ -710,8 +745,11 @@ public partial class Main
                     int cell = Mathf.RoundToInt(cellIds[i].X);
                     string paintPart = cells.GetValueOrDefault(cell)?.PaintPart ?? "wall";
                     colors[i] = farInput.PaintSrgb.GetValueOrDefault(paintPart, wallPaint).SrgbToLinear();
+                    int slot = usesPalette && IsPartPaintable(body, paintPart) ? BodyPalette.SlotOf(paintPart) : -1;
+                    cellIds[i] = new Vector2(cellIds[i].X, slot >= 0 ? slot + 1 : 0f);
                 }
 
+                arrays[(int)Mesh.ArrayType.TexUV2] = cellIds;
                 arrays[(int)Mesh.ArrayType.Color] = colors;
                 reads[part] = wallPaint.SrgbToLinear();
                 mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
@@ -719,7 +757,7 @@ public partial class Main
                 continue;
             }
 
-            if (body.House is not null || body.Shop is not null || Dressed(body))
+            if (IsVertexPainted(body))
             {
                 HouseSurface(mesh, part, arrays, library, family.Id, reads);
                 continue;
@@ -728,24 +766,27 @@ public partial class Main
             bool dressed = body.Materials.TryGetValue(part, out string? texture);
             Material material = dressed ? LibraryMaterial(texture!)
                 : library.GetValueOrDefault(part) ?? MissingBodyPart;
-            bool paintable = !dressed || _textureLibrary!.Paintable.Contains(texture!);
-            Color? tint = dressed ? new Color(1f, 1f, 1f, 0f) : null;
+            bool paintable = IsPartPaintable(body, part);
             reads[part] = MeanColour(material);
-            if (paintable && scheme is not null && scheme.TryGetValue(part, out Paint colour))
+
+            int paletteSlot = usesPalette && paintable && AnySchemePaints(family.Paints!, part)
+                ? BodyPalette.SlotOf(part)
+                : -1;
+            if (paletteSlot >= 0)
             {
                 if (dressed)
                 {
-                    tint = Color.Color8(colour.R, colour.G, colour.B);
+                    material = LibraryPaletteMaterial(texture!, paletteSlot);
                 }
                 else if (material is BaseMaterial3D authored)
                 {
-                    (material, tint) = Painted(authored, colour, family.Id, part);
+                    material = KitPaletteMaterial(authored, paletteSlot);
                 }
-
-                reads[part] = Color.Color8(colour.R, colour.G, colour.B).SrgbToLinear();
             }
-
-            if (tint is { } t) arrays[(int)Mesh.ArrayType.Color] = Enumerable.Repeat(t, vertexCount).ToArray();
+            else if (dressed)
+            {
+                arrays[(int)Mesh.ArrayType.Color] = Enumerable.Repeat(new Color(1f, 1f, 1f, 0f), vertexCount).ToArray();
+            }
 
             // Each side of the fade takes a copy of its material, because a far-window option and a
             // low-rise near body, which has no far form to cross-fade with, dress themselves from
@@ -759,11 +800,143 @@ public partial class Main
         }
 
         Color fallback = MeanColour(null);
-        Color wall = WallParts.Where(reads.ContainsKey).Select(part => reads[part]).DefaultIfEmpty(fallback).First();
-        Color roof = RoofParts.Where(reads.ContainsKey).Select(part => reads[part]).DefaultIfEmpty(fallback).First();
-        var shape = new BodyShape(mesh, wall, roof, body, doors);
+        string? wallPart = WallParts.FirstOrDefault(reads.ContainsKey);
+        string? roofPart = RoofParts.FirstOrDefault(reads.ContainsKey);
+        Color wall = wallPart is not null ? reads[wallPart] : fallback;
+        Color roof = roofPart is not null ? reads[roofPart] : fallback;
+        var shape = new BodyShape(
+            mesh,
+            wall,
+            roof,
+            wallPart,
+            wallPart is not null && !IsVertexPainted(body) && IsPartPaintable(body, wallPart),
+            roofPart,
+            roofPart is not null && !IsVertexPainted(body) && IsPartPaintable(body, roofPart),
+            body,
+            doors);
         _familyBodyMeshes[key] = shape;
         return shape;
+    }
+
+    private static bool IsVertexPainted(FamilyBody body) => body.House is not null || body.Shop is not null || Dressed(body);
+
+    private static bool UsesPalette(AppearanceFamily family, FamilyBody body) =>
+        family.Paints is { Length: > 0 } && !IsVertexPainted(body);
+
+    private static bool AnySchemePaints(PaintScheme[] schemes, string part)
+    {
+        foreach (PaintScheme scheme in schemes)
+        {
+            if (scheme.Parts.ContainsKey(part)) return true;
+        }
+
+        return false;
+    }
+
+    private bool IsPartPaintable(FamilyBody body, string part) =>
+        !body.Materials.TryGetValue(part, out string? texture) || _textureLibrary!.Paintable.Contains(texture);
+
+    private static Color ResolvePartColor(Color baseline, string? part, bool paintable, AppearanceFamily family, int paint)
+    {
+        if (paintable && part is not null && paint >= 0 && family.Paints is { Length: > 0 } schemes
+            && schemes[paint].Parts.TryGetValue(part, out Paint colour))
+        {
+            return Color.Color8(colour.R, colour.G, colour.B).SrgbToLinear();
+        }
+
+        return baseline;
+    }
+
+    private int FarFrameSlot(AppearanceFamily family, FamilyBody body, string variant)
+    {
+        string preferred = variant is "stepped-point" or "l" or "h" ? "frame" : "trim";
+        if (IsPartPaintable(body, preferred) && AnySchemePaints(family.Paints!, preferred)) return BodyPalette.SlotOf(preferred);
+        if (IsPartPaintable(body, "frame") && AnySchemePaints(family.Paints!, "frame")) return BodyPalette.SlotOf("frame");
+        if (IsPartPaintable(body, "trim") && AnySchemePaints(family.Paints!, "trim")) return BodyPalette.SlotOf("trim");
+        return -1;
+    }
+
+    private Material CachedFarWindowMaterial(FarWindowFactoryInput input)
+    {
+        var key = (input.FamilyId, input.BodyVariant, _farWindowName);
+        if (_farWindowMaterials.TryGetValue(key, out Material? found)) return found;
+        Material created = FadingFacade(FarWindowMaterial(input));
+        _farWindowMaterials[key] = created;
+        return created;
+    }
+
+    private BodyPaletteTable PaletteTable()
+    {
+        StylePreset preset = Preset()!;
+        if (_paletteTable is not null && ReferenceEquals(_palettePreset, preset)) return _paletteTable;
+
+        _palettePreset = preset;
+        _paletteTable = BodyPaletteTable.Build(preset);
+        var image = Image.CreateFromData(_paletteTable.Width, _paletteTable.Height, false, Image.Format.Rgba8, _paletteTable.Rgba);
+        _paletteTexture = ImageTexture.CreateFromImage(image);
+        _libraryPaletteMaterials.Clear();
+        _kitPaletteMaterials.Clear();
+        _farWindowMaterials.Clear();
+        return _paletteTable;
+    }
+
+    private ImageTexture PaletteTexture()
+    {
+        PaletteTable();
+        return _paletteTexture!;
+    }
+
+    private Material LibraryPaletteMaterial(string texture, int slot)
+    {
+        var key = (texture, slot);
+        if (_libraryPaletteMaterials.TryGetValue(key, out Material? found)) return found;
+
+        var copy = (ShaderMaterial)LibraryMaterial(texture).Duplicate();
+        copy.ResourceName = $"{texture}-slot-{slot}";
+        copy.SetShaderParameter("palette_map", PaletteTexture());
+        copy.SetShaderParameter("palette_slot", slot);
+        _libraryPaletteMaterials[key] = copy;
+        return copy;
+    }
+
+    private Material KitPaletteMaterial(BaseMaterial3D authored, int slot)
+    {
+        var key = (authored, slot);
+        if (_kitPaletteMaterials.TryGetValue(key, out Material? found)) return found;
+
+        ShaderMaterial shader;
+        if (authored.AlbedoTexture is not null)
+        {
+            shader = new ShaderMaterial
+            {
+                ResourceName = $"{authored.ResourceName}-tex-slot-{slot}",
+                Shader = GD.Load<Shader>("res://body-textured-kit.gdshader"),
+            };
+            shader.SetShaderParameter("albedo_map", authored.AlbedoTexture);
+            if (authored.NormalTexture is not null)
+            {
+                shader.SetShaderParameter("normal_map", authored.NormalTexture);
+                shader.SetShaderParameter("has_normal_map", true);
+            }
+
+            if (authored.RoughnessTexture is not null) shader.SetShaderParameter("roughness_map", authored.RoughnessTexture);
+            shader.SetShaderParameter("base_albedo", authored.AlbedoColor);
+            shader.SetShaderParameter("roughness_scale", authored.Roughness);
+            shader.SetShaderParameter("metallic", authored.Metallic);
+            shader.SetShaderParameter("specular", authored.MetallicSpecular);
+            shader.SetShaderParameter("mean_luminance", MeanLuminance(authored.AlbedoTexture));
+        }
+        else
+        {
+            shader = Rebuilt(authored);
+            shader.ResourceName = $"{authored.ResourceName}-slot-{slot}";
+            shader.SetShaderParameter("tint_by_vertex_colour", false);
+        }
+
+        shader.SetShaderParameter("palette_map", PaletteTexture());
+        shader.SetShaderParameter("palette_slot", slot);
+        _kitPaletteMaterials[key] = shader;
+        return shader;
     }
 
     /// <summary>Whether a body draws its own dressed surfaces, as a workshop form other than the panel shed does.</summary>

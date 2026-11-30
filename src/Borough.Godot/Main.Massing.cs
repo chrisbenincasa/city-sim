@@ -718,9 +718,10 @@ public partial class Main
             bool bodied = _placedBodies.TryGetValue(one.Id, out PlacedBody placed);
             if (bodied)
             {
-                placed.NearLayer.Multimesh.Replace(one.Id, [new InstanceValue(placed.At, Colors.White, Tint(one))]);
+                Color custom = BodyCustom(one, placed);
+                placed.NearLayer.Multimesh.Replace(one.Id, [new InstanceValue(placed.At, Colors.White, custom)]);
                 placed.FarLayer?.Multimesh.Replace(one.Id,
-                    [new InstanceValue(placed.At, Colors.White, Tint(one), Far: true)]);
+                    [new InstanceValue(placed.At, Colors.White, custom, Far: true)]);
                 if (placed.FarShape is not null) continue;
                 one = FarMassing(one, placed.NearShape.Body);
             }
@@ -730,7 +731,7 @@ public partial class Main
             _buildings.Multimesh.Identity(bodies, one.Id);
             _buildingIds.Add(one.Id);
             _buildings.Multimesh.SetInstanceTransform(bodies, one.Body);
-            _buildings.Multimesh.SetInstanceColor(bodies, far ? FarPaint(one, placed.NearShape.Wall, one.Paint) : one.Paint);
+            _buildings.Multimesh.SetInstanceColor(bodies, far ? FarPaint(one, placed.Wall, one.Paint) : one.Paint);
             _buildings.Multimesh.SetInstanceFar(bodies, far);
             _buildings.Multimesh.SetInstanceCustomData(bodies++, one.Reads);
 
@@ -771,7 +772,7 @@ public partial class Main
             // ⚠ THE ROOF OF A SHELL IS THE SHELL'S COLOUR AND NOT THE ROOFING. An abandoned
             // Building that kept a warm red roof would read as the liveliest thing on the street.
             layer.Multimesh.SetInstanceColor(
-                at, far ? FarPaint(one, placed.NearShape.Roof, RoofPaint(one)) : RoofPaint(one));
+                at, far ? FarPaint(one, placed.Roof, RoofPaint(one)) : RoofPaint(one));
             layer.Multimesh.SetInstanceFar(at, far);
 
             switch (one.Cap)
