@@ -107,10 +107,10 @@ public sealed class ShoppingTests
         Assert.False(WorkSchedule.OnDuty(world, worker, saturday));
         world.Citizens.EarnedWage[worker] = 0;
         world.Citizens.WageRemainder[worker] = 0;
-        world.Citizens.Activity[worker] = (byte)CitizenActivity.AtHome;
+        world.SetCitizenActivity(worker, CitizenActivity.AtHome);
         for (int t = 0; t < 128; t++) { WorkSchedule.Accrue(world, monday + new Ticks((ulong)t)); }
         Assert.Equal(0, world.Citizens.EarnedWage[worker]);
-        world.Citizens.Activity[worker] = (byte)CitizenActivity.AtWork;
+        world.SetCitizenActivity(worker, CitizenActivity.AtWork);
         for (int t = 0; t < 128; t++) { WorkSchedule.Accrue(world, monday + new Ticks((ulong)t)); }
         Assert.True(world.Citizens.EarnedWage[worker] > 0);
         long earned = world.Citizens.EarnedWage[worker];

@@ -17,6 +17,8 @@ public sealed class CareHistoryTable
         Event = Rows.Saved<byte>("event");
         Severity = Rows.Saved<int>("severity");
         Value = Rows.Saved<long>("value");
+        FifoPrev = Rows.Derived<int>("fifo_prev");
+        FifoNext = Rows.Derived<int>("fifo_next");
         Rows.Seal();
     }
     public Rows<CareEvent> Rows { get; }
@@ -27,4 +29,6 @@ public sealed class CareHistoryTable
     public Column<byte> Event { get; }
     public Column<int> Severity { get; }
     public Column<long> Value { get; }
+    public Column<int> FifoPrev { get; }
+    public Column<int> FifoNext { get; }
 }

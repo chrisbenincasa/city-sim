@@ -1131,6 +1131,143 @@ public sealed partial class World
     /// </remarks>
     public CommuteRoster Commutes { get; } = new();
 
+    /// <summary>Derived two-level timing wheel for in-flight Travellers keyed by <c>ArrivesAt</c>.</summary>
+    public TwoLevelWheel<DerivedWheelBuckets> TravellerWheel { get; } = new(
+        new DerivedWheelBuckets(EventWheel.Size),
+        new DerivedWheelBuckets(EventWheel.CoarseDays));
+
+    /// <summary>Derived two-level bitset of live Travellers.</summary>
+    public DerivedSlotBitset LiveTravellers { get; } = new();
+
+    /// <summary>Derived doubly-linked set of resolved Trips awaiting release.</summary>
+    public DerivedSlotSet EndedTrips { get; } = new();
+
+    /// <summary>Derived doubly-linked set of dead-handle CivicTable rows awaiting Phase 4 retirement.</summary>
+    public DerivedSlotSet PendingCivicRetire { get; } = new();
+
+    /// <summary>Derived doubly-linked set of dead-handle FamilyCareTable rows awaiting Phase 4 retirement.</summary>
+    public DerivedSlotSet PendingFamilyCareRetire { get; } = new();
+
+    /// <summary>Derived doubly-linked set of dead-handle ShoppingTable rows awaiting Phase 4 retirement.</summary>
+    public DerivedSlotSet PendingShoppingRetire { get; } = new();
+
+    /// <summary>Derived two-level bitset of active ShoppingTable rows (<c>Stage != 0</c>).</summary>
+    public DerivedSlotBitset ShoppingActive { get; } = new();
+
+    /// <summary>Derived two-level timing wheel for <see cref="CivicTable.ProgressAt"/>.</summary>
+    public TwoLevelWheel<DerivedWheelBuckets> CivicProgressWheel { get; } = new(
+        new DerivedWheelBuckets(EventWheel.Size),
+        new DerivedWheelBuckets(EventWheel.CoarseDays));
+
+    /// <summary>Derived two-level timing wheel for <see cref="CivicTable.RoutineAt"/> when idle.</summary>
+    public TwoLevelWheel<DerivedWheelBuckets> CivicRoutineWheel { get; } = new(
+        new DerivedWheelBuckets(EventWheel.Size),
+        new DerivedWheelBuckets(EventWheel.CoarseDays));
+
+    /// <summary>Derived two-level bitset of active <see cref="CivicTable"/> rows.</summary>
+    public DerivedSlotBitset CivicActive { get; } = new();
+
+    /// <summary>Derived two-level bitset of Citizens not yet registered in <see cref="CivicTable"/>.</summary>
+    public DerivedSlotBitset UnregisteredCivic { get; } = new();
+
+    /// <summary>Derived two-level bitset of Citizens currently with <see cref="CitizenActivity.AtWork"/>.</summary>
+    public DerivedSlotBitset AtWorkCitizens { get; } = new();
+
+    /// <summary>Updates <see cref="CitizenTable.Activity"/> and keeps <see cref="AtWorkCitizens"/> in sync.</summary>
+    internal void SetCitizenActivity(int citizenSlot, CitizenActivity activity)
+    {
+        var previous = (CitizenActivity)Citizens.Activity[citizenSlot];
+        Citizens.Activity[citizenSlot] = (byte)activity;
+
+        if (previous != CitizenActivity.AtWork && activity == CitizenActivity.AtWork)
+        {
+            AtWorkCitizens.Add(citizenSlot);
+        }
+        else if (previous == CitizenActivity.AtWork && activity != CitizenActivity.AtWork)
+        {
+            AtWorkCitizens.Remove(citizenSlot);
+        }
+    }
+
+    /// <summary>Derived FIFO doubly-linked queue over <see cref="CareHistoryTable"/> ordered by monotonic id.</summary>
+    public DerivedSlotSet CareHistoryFifo { get; } = new();
+
+    /// <summary>Derived per-Building civic occupancy counters and cached health-Building roster.</summary>
+    public CivicOccupancy CivicOccupancy { get; } = new();
+
+    private ulong _civicCacheVersion = 1;
+
+    /// <summary>Monotonic version invalidating per-row <c>Booked</c> travel-time caches on reload/rebuild.</summary>
+    public ulong CivicCacheVersion => _civicCacheVersion;
+
+    private ulong _sellerTopologyVersion = 1;
+
+    /// <summary>Monotonic topology version for <c>ShoppingEngine.AnySeller</c> prefix-sum caching.</summary>
+    public ulong SellerTopologyVersion => _sellerTopologyVersion + Markets.Version;
+
+    /// <summary>Marks Business stock/location topology changed for seller prefix-sum caches.</summary>
+    internal void BumpSellerTopology() => _sellerTopologyVersion++;
+
+    /// <summary>Registers a newly created Traveller in <see cref="LiveTravellers"/> and <see cref="TravellerWheel"/>.</summary>
+    internal void RegisterTraveller(int slot, Ticks now)
+    {
+        LiveTravellers.Add(slot);
+        TravellerWheel.ArmByDay(slot, now, Travellers.ArrivesAt[slot], Travellers.WheelNext.Span);
+    }
+
+    /// <summary>Re-arms an already live, popped Traveller at its updated <c>ArrivesAt</c>.</summary>
+    internal void ReArmTraveller(int slot, Ticks now) =>
+        TravellerWheel.ArmByDay(slot, now, Travellers.ArrivesAt[slot], Travellers.WheelNext.Span);
+
+    /// <summary>Removes a Traveller from <see cref="LiveTravellers"/> before freeing its row.</summary>
+    internal void UnregisterTraveller(int slot) =>
+        LiveTravellers.Remove(slot);
+
+    /// <summary>Stages a resolved Trip for release by <c>TripEngine.ReleaseEnded</c>.</summary>
+    internal void MarkTripEnded(int tripSlot) =>
+        EndedTrips.Add(tripSlot, Trips.EndedPrev, Trips.EndedNext);
+
+    /// <summary>Carries over any post-Move fine-bucket entries and cascades derived two-level wheels on a Day boundary.</summary>
+    internal void CascadeDerivedWheels(Ticks previousTick)
+    {
+        TravellerWheel.CarryOver(previousTick, Tick, Travellers.ArrivesAt.Span, Travellers.WheelNext.Span);
+
+        if (Rules.Care.Runs)
+        {
+            CivicProgressWheel.CarryOver(previousTick, Tick, Civic.ProgressAt.Span, Civic.ProgressNext.Span);
+            CivicRoutineWheel.CarryOver(previousTick, Tick, Civic.RoutineAt.Span, Civic.RoutineNext.Span);
+        }
+
+        if (Tick.Raw % (ulong)Ticks.PerDay != 0UL)
+        {
+            return;
+        }
+
+        TravellerWheel.CascadeDue(Tick, Travellers.ArrivesAt.Span, Travellers.WheelNext.Span);
+
+        if (Rules.Care.Runs)
+        {
+            CivicProgressWheel.CascadeDue(Tick, Civic.ProgressAt.Span, Civic.ProgressNext.Span);
+            CivicRoutineWheel.CascadeDue(Tick, Civic.RoutineAt.Span, Civic.RoutineNext.Span);
+        }
+    }
+
+    /// <summary>Restores ascending slot order on any dirty derived buckets/sets at the Tick boundary.</summary>
+    internal void OrderDerived()
+    {
+        Commutes.Order(Citizens);
+        TravellerWheel.Fine.Order(Travellers.WheelNext);
+        TravellerWheel.Coarse.Order(Travellers.WheelNext);
+        EndedTrips.Order(Trips.EndedPrev, Trips.EndedNext);
+        PendingCivicRetire.Order(Civic.RetirePrev, Civic.RetireNext);
+        PendingFamilyCareRetire.Order(FamilyCare.RetirePrev, FamilyCare.RetireNext);
+        PendingShoppingRetire.Order(Shopping.RetirePrev, Shopping.RetireNext);
+        CivicProgressWheel.Fine.Order(Civic.ProgressNext);
+        CivicProgressWheel.Coarse.Order(Civic.ProgressNext);
+        CivicRoutineWheel.Fine.Order(Civic.RoutineNext);
+        CivicRoutineWheel.Coarse.Order(Civic.RoutineNext);
+    }
+
     /// <summary>
     /// The world seed, as <c>Randomness.Draw</c>'s first coordinate.
     /// </summary>
@@ -1664,6 +1801,8 @@ public sealed partial class World
             }
         }
 
+        BumpSellerTopology();
+        RebuildCivicDerived();
         return new RulesetDegradation(derelicted, dropped, rearmed);
     }
 
@@ -3572,6 +3711,7 @@ public sealed partial class World
         // The departure bucket, and it is joined here for the reason the member list is: a derived
         // index maintained at the door is the only kind RebuildDerived can be checked against.
         Commutes.Add(Citizens, Buildings, Businesses, Rules, Key, slot);
+        UnregisteredCivic.Add(slot);
 
         return handle;
     }
@@ -3850,6 +3990,12 @@ public sealed partial class World
             Members.Remove(slot, child);
             Citizens.HouseholdOf[child] = formed;
             Members.InsertOrdered(Households.Rows.Resolve(formed), child);
+
+            int childCivic = Citizens.CivicRow[child];
+            if (childCivic != 0)
+            {
+                CivicActive.Add(childCivic - 1);
+            }
 
             // The formation adr/0011 means: an adult's age is drawn once, here, and never advances.
             Citizens.Age[child] = DrawAdultAge(child);
@@ -4264,6 +4410,7 @@ public sealed partial class World
         // Building whose Rule list holds this trader's Instances -- and a Rule Instance left behind
         // is the StaleHandleException milestone 27 task 9 died of, arriving from the other side.
         UnfitBusiness(business);
+        BumpSellerTopology();
 
         VacateUnit(slot);
         Businesses.Building[slot] = default;
@@ -4350,6 +4497,7 @@ public sealed partial class World
         // handle is written, because FitBusiness reads it to find the kind that declares the
         // ceilings -- the same ordering Place makes for a Household and for the same reason.
         FitBusiness(business);
+        BumpSellerTopology();
 
         // ⚠ AND BACK ONTO THE ROSTER, which is Unpremise's mirror and is the only place in the build
         // where a Workplace GAINS a location. Every prior transition ran one way -- a demolition took
@@ -4453,6 +4601,7 @@ public sealed partial class World
         // ⚠ A no-op when the handle is already severed, which is what makes it safe to hoist here
         // rather than special-case: it resolves the Building first and does nothing without one.
         UnfitBusiness(business);
+        BumpSellerTopology();
 
         if (Buildings.Rows.TryResolve(Businesses.Building[slot], out int buildingSlot))
         {
@@ -4613,6 +4762,16 @@ public sealed partial class World
         // the next allocation of this slot would be inserted into a list it is already in.
         Unlist(slot);
 
+        UnregisteredCivic.Remove(slot);
+        AtWorkCitizens.Remove(slot);
+
+        int civicEncoded = Citizens.CivicRow[slot];
+        if (civicEncoded != 0)
+        {
+            Citizens.CivicRow[slot] = 0;
+            PendingCivicRetire.Add(civicEncoded - 1, Civic.RetirePrev, Civic.RetireNext);
+        }
+
         Citizens.Rows.Free(citizen);
     }
 
@@ -4698,6 +4857,20 @@ public sealed partial class World
         // It is cheap on a world with no [[life_stage]]: NextStageDay is zero, bucket 0 is walked,
         // nothing is found.
         LifeStages.Disarm(slot);
+
+        int familyCareEncoded = Households.FamilyCareRow[slot];
+        if (familyCareEncoded != 0)
+        {
+            Households.FamilyCareRow[slot] = 0;
+            PendingFamilyCareRetire.Add(familyCareEncoded - 1, FamilyCare.RetirePrev, FamilyCare.RetireNext);
+        }
+
+        int shoppingEncoded = Households.ShoppingRow[slot];
+        if (shoppingEncoded != 0)
+        {
+            Households.ShoppingRow[slot] = 0;
+            PendingShoppingRetire.Add(shoppingEncoded - 1, Shopping.RetirePrev, Shopping.RetireNext);
+        }
 
         // The balance Bin goes with the Household, because a Bin nothing points at is a row nothing
         // will ever free -- adr/0006 through the same back door the members came through four lines
@@ -5270,9 +5443,176 @@ public sealed partial class World
         // method -- which is a list of columns -- cannot reach them.
         Commutes.Rebuild(Citizens, Buildings, Businesses, Rules, Key);
 
+        AtWorkCitizens.Clear();
+        for (int slot = 0; slot < Citizens.Rows.SlotCount; slot++)
+        {
+            if (Citizens.Rows.IsLive(slot)
+                && (CitizenActivity)Citizens.Activity[slot] == CitizenActivity.AtWork)
+            {
+                AtWorkCitizens.Add(slot);
+            }
+        }
+
+        TravellerWheel.Fine.Clear(Travellers.WheelNext);
+        TravellerWheel.Coarse.ClearHeaders();
+        LiveTravellers.Clear();
+        for (int slot = 0; slot < Travellers.Rows.SlotCount; slot++)
+        {
+            if (Travellers.Rows.IsLive(slot))
+            {
+                RegisterTraveller(slot, Tick);
+            }
+        }
+
+        EndedTrips.Clear(Trips.EndedPrev, Trips.EndedNext);
+        for (int slot = 0; slot < Trips.Rows.SlotCount; slot++)
+        {
+            if (Trips.Rows.IsLive(slot) && (Movement.TripFate)Trips.Fate[slot] != Movement.TripFate.InFlight)
+            {
+                MarkTripEnded(slot);
+            }
+        }
+
+        RebuildCivicDerived();
+
+        Households.FamilyCareRow.Span.Clear();
+        PendingFamilyCareRetire.Clear(FamilyCare.RetirePrev, FamilyCare.RetireNext);
+        for (int row = 0; row < FamilyCare.Rows.SlotCount; row++)
+        {
+            if (!FamilyCare.Rows.IsLive(row))
+            {
+                continue;
+            }
+
+            if (Households.Rows.TryResolve(FamilyCare.Household[row], out int hhSlot))
+            {
+                Households.FamilyCareRow[hhSlot] = row + 1;
+            }
+            else
+            {
+                PendingFamilyCareRetire.Add(row, FamilyCare.RetirePrev, FamilyCare.RetireNext);
+            }
+        }
+
+        Households.ShoppingRow.Span.Clear();
+        PendingShoppingRetire.Clear(Shopping.RetirePrev, Shopping.RetireNext);
+        ShoppingActive.Clear();
+        for (int row = 0; row < Shopping.Rows.SlotCount; row++)
+        {
+            if (!Shopping.Rows.IsLive(row))
+            {
+                continue;
+            }
+
+            if (Households.Rows.TryResolve(Shopping.Household[row], out int hhSlot))
+            {
+                Households.ShoppingRow[hhSlot] = row + 1;
+            }
+            else
+            {
+                PendingShoppingRetire.Add(row, Shopping.RetirePrev, Shopping.RetireNext);
+            }
+
+            if (Shopping.Stage[row] != 0)
+            {
+                ShoppingActive.Add(row);
+            }
+        }
+
+        BumpSellerTopology();
+
         // A loaded world's cut-off clocks are already saved, so nothing is judged until an edit.
         _judgedRoadVersion = Roads.Version;
         _accessStale = false;
+    }
+
+    /// <summary>Rebuilds all Civic derived indices, wheels, occupancy counters and CareHistory FIFO.</summary>
+    internal void RebuildCivicDerived()
+    {
+        Citizens.CivicRow.Span.Clear();
+        PendingCivicRetire.Clear(Civic.RetirePrev, Civic.RetireNext);
+        CivicActive.Clear();
+        CivicProgressWheel.Fine.Clear(Civic.ProgressNext);
+        CivicProgressWheel.Coarse.ClearHeaders();
+        CivicRoutineWheel.Fine.Clear(Civic.RoutineNext);
+        CivicRoutineWheel.Coarse.ClearHeaders();
+
+        bool careRuns = Rules.Care.Runs;
+
+        for (int row = 0; row < Civic.Rows.SlotCount; row++)
+        {
+            if (!Civic.Rows.IsLive(row))
+            {
+                continue;
+            }
+
+            if (Citizens.Rows.TryResolve(Civic.Citizen[row], out int citizenSlot))
+            {
+                Citizens.CivicRow[citizenSlot] = row + 1;
+                var stage = (VisitStage)Civic.Stage[row];
+
+                if (stage != VisitStage.None
+                    || Citizens.IllnessSeverity[citizenSlot] > 0
+                    || Civic.Household[row] != Citizens.HouseholdOf[citizenSlot])
+                {
+                    CivicActive.Add(row);
+                }
+
+                if (careRuns)
+                {
+                    if (Civic.ProgressAt[row].Raw != 0)
+                    {
+                        CivicProgressWheel.ArmByDay(row, Tick, Civic.ProgressAt[row], Civic.ProgressNext.Span);
+                    }
+
+                    if (stage == VisitStage.None && Civic.RoutineAt[row].Raw != 0)
+                    {
+                        CivicRoutineWheel.ArmByDay(row, Tick, Civic.RoutineAt[row], Civic.RoutineNext.Span);
+                    }
+                }
+            }
+            else
+            {
+                PendingCivicRetire.Add(row, Civic.RetirePrev, Civic.RetireNext);
+            }
+        }
+
+        UnregisteredCivic.Clear();
+        for (int citizen = 0; citizen < Citizens.Rows.SlotCount; citizen++)
+        {
+            if (Citizens.Rows.IsLive(citizen) && Citizens.CivicRow[citizen] == 0)
+            {
+                UnregisteredCivic.Add(citizen);
+            }
+        }
+
+        CivicOccupancy.Rebuild(this);
+
+        CareHistoryFifo.Clear(CareHistory.FifoPrev, CareHistory.FifoNext);
+        int historyCount = CareHistory.Rows.LiveCount;
+        if (historyCount > 0)
+        {
+            int[] slots = new int[historyCount];
+            ulong[] ids = new ulong[historyCount];
+            int n = 0;
+            for (int i = 0; i < CareHistory.Rows.SlotCount; i++)
+            {
+                if (CareHistory.Rows.IsLive(i))
+                {
+                    slots[n] = i;
+                    ids[n] = CareHistory.Rows.IdAt(i);
+                    n++;
+                }
+            }
+
+            ids.AsSpan(0, n).Sort(slots.AsSpan(0, n));
+            for (int i = 0; i < n; i++)
+            {
+                CareHistoryFifo.Add(slots[i], CareHistory.FifoPrev, CareHistory.FifoNext);
+            }
+        }
+
+        _civicCacheVersion++;
     }
     /// <summary>
     /// Gives the Lots that have no frontage the lattice Segment under them, and rebuilds the claim
@@ -5612,6 +5952,8 @@ public sealed partial class World
 
         RaiseUnits(Buildings.Rows.Resolve(building));
         Fit(building, kind, now, key, constructing: true, zoned);
+        BumpSellerTopology();
+        CivicOccupancy.InvalidateHealthBuildings();
         Changes?.Building(Buildings.Rows.Resolve(building));
 
         return building;
@@ -6045,6 +6387,7 @@ public sealed partial class World
             if (FindOwnerBin(Businesses.BinHead, slot, bin.Resource).IsNone)
             {
                 CreateTraderBin(business, buildingSlot, bin.Resource);
+                BumpSellerTopology();
             }
         }
 
@@ -8893,6 +9236,7 @@ public sealed partial class World
         int citizenSlot, int tripSlot, Movement.TripFate fate, int failingLeg = Rows.NoSlot)
     {
         Trips.Resolve(tripSlot, fate, failingLeg);
+        MarkTripEnded(tripSlot);
         RecordTripFate(citizenSlot, fate);
     }
 
@@ -8920,7 +9264,7 @@ public sealed partial class World
         bool arrived = fate == Movement.TripFate.Completed;
         bool outbound = (CitizenActivity)Citizens.Activity[citizenSlot] == CitizenActivity.TravellingToWork;
 
-        Citizens.Activity[citizenSlot] = (byte)((CitizenActivity)Citizens.Activity[citizenSlot]
+        SetCitizenActivity(citizenSlot, (CitizenActivity)Citizens.Activity[citizenSlot]
             switch
         {
             CitizenActivity.TravellingToWork =>
@@ -9570,6 +9914,7 @@ public sealed partial class World
 
         Changes?.Building(slot);
         UtilityBills.Retire(Buildings, slot);
+        CivicOccupancy.ClearBuilding(slot);
         Buildings.Rows.Free(building);
     }
 

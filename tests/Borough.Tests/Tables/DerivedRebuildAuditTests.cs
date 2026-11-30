@@ -60,12 +60,233 @@ public sealed class DerivedRebuildAuditTests
         Assert.Equal(expected, world.JobAccess.Count(lot, 3));
     }
 
+    [Fact]
+    public void External_at_work_and_civic_occupancy_indices_rebuild_after_corruption()
+    {
+        World world = Stepped(512);
+        var expectedAtWork = new List<int>();
+        foreach (int slot in world.AtWorkCitizens.WalkOrdered())
+        {
+            expectedAtWork.Add(slot);
+        }
+
+        Assert.NotEmpty(expectedAtWork);
+        ulong hashBefore = world.HashState();
+
+        world.AtWorkCitizens.Clear();
+        Assert.Equal(0, world.AtWorkCitizens.Count);
+
+        world.RebuildDerived();
+
+        var rebuiltAtWork = new List<int>();
+        foreach (int slot in world.AtWorkCitizens.WalkOrdered())
+        {
+            rebuiltAtWork.Add(slot);
+        }
+
+        Assert.Equal(expectedAtWork, rebuiltAtWork);
+        Assert.Equal(hashBefore, world.HashState());
+
+        // Also verify CivicOccupancy counters and HealthBuildings rebuild identically after corruption.
+        World care = new(16, Shipped("care.toml"));
+        Handle<Lot> lot = care.Lots.Create(new Tiles(1), new Tiles(2), zone: 1);
+        Handle<Building> hospital = care.Buildings.Create(care.Lots, lot, kind: 4);
+        int hospitalSlot = care.Buildings.Rows.Resolve(hospital);
+        Handle<Household> hh = care.CreateHousehold(hospital, 0);
+        Handle<Citizen> c = care.CreateCitizen(hh);
+        int row = care.Civic.Rows.Resolve(care.Civic.Rows.Allocate());
+        care.Civic.Citizen[row] = c;
+        care.Civic.Household[row] = hh;
+        care.Civic.Provider[row] = hospital;
+        care.Civic.Stage[row] = (byte)VisitStage.Inpatient;
+        care.RebuildDerived();
+
+        Assert.Equal(1, care.CivicOccupancy.Count(hospitalSlot, VisitStage.Inpatient));
+        Assert.Contains(hospitalSlot, care.CivicOccupancy.HealthBuildings(care).ToArray());
+
+        care.CivicOccupancy.ClearBuilding(hospitalSlot);
+        Assert.Equal(0, care.CivicOccupancy.Count(hospitalSlot, VisitStage.Inpatient));
+
+        care.RebuildDerived();
+        Assert.Equal(1, care.CivicOccupancy.Count(hospitalSlot, VisitStage.Inpatient));
+        Assert.Contains(hospitalSlot, care.CivicOccupancy.HealthBuildings(care).ToArray());
+
+        // Verify all 4 remaining DerivedSlotBitset rosters rebuild identically after Clear.
+        World movement = PendingMovement();
+        int[] expectedTravellers = ToArray(movement.LiveTravellers);
+        Assert.Equal(2, expectedTravellers.Length);
+        movement.LiveTravellers.Clear();
+        Assert.Equal(0, movement.LiveTravellers.Count);
+        movement.RebuildDerived();
+        Assert.Equal(expectedTravellers, ToArray(movement.LiveTravellers));
+
+        World shopping = PendingCivicAndShopping();
+        int[] expectedShopping = ToArray(shopping.ShoppingActive);
+        Assert.Equal(3, expectedShopping.Length);
+        shopping.ShoppingActive.Clear();
+        Assert.Equal(0, shopping.ShoppingActive.Count);
+        shopping.RebuildDerived();
+        Assert.Equal(expectedShopping, ToArray(shopping.ShoppingActive));
+
+        World civic = CivicState();
+        int[] expectedCivicActive = ToArray(civic.CivicActive);
+        int[] expectedUnregistered = ToArray(civic.UnregisteredCivic);
+        Assert.Equal(2, expectedCivicActive.Length);
+        Assert.Equal(2, expectedUnregistered.Length);
+        civic.CivicActive.Clear();
+        civic.UnregisteredCivic.Clear();
+        civic.RebuildDerived();
+        Assert.Equal(expectedCivicActive, ToArray(civic.CivicActive));
+        Assert.Equal(expectedUnregistered, ToArray(civic.UnregisteredCivic));
+    }
+
+    private static int[] ToArray(DerivedSlotBitset set)
+    {
+        var result = new List<int>(set.Count);
+        foreach (int slot in set.WalkOrdered())
+        {
+            result.Add(slot);
+        }
+
+        return [.. result];
+    }
+
     private static World PaintedGround()
     {
         var world = new World(0, GoldenFixtures.Rules());
         world.PaintPermissions(new LandRectangle(0, 0, 32, 32), new GroundPermissions(1, 2));
         world.PaintFormPermissions(new LandRectangle(1, 1, 1, 1), true, 0);
         world.BandBlock(0, 0, 2);
+        return world;
+    }
+
+    private static World PendingMovement()
+    {
+        var world = new World(16, GoldenFixtures.Rules());
+        Handle<Lot> lot = world.Lots.Create(new Tiles(1), new Tiles(2), zone: 1);
+        Handle<Building> home = world.Buildings.Create(world.Lots, lot, kind: 1);
+        Handle<Household> hh = world.CreateHousehold(home, 0);
+        Handle<Citizen> c1 = world.CreateCitizen(hh);
+        Handle<Citizen> c2 = world.CreateCitizen(hh);
+
+        Handle<Borough.Core.Movement.Trip> t1 = world.Trips.Create(
+            world.Roads.Segments, Borough.Core.Movement.TripPurpose.Commute, Address.None, Address.None);
+        Handle<Borough.Core.Movement.Trip> t2 = world.Trips.Create(
+            world.Roads.Segments, Borough.Core.Movement.TripPurpose.Commute, Address.None, Address.None);
+        int leg1 = world.Legs.Rows.Resolve(world.Legs.Create(
+            world.Roads.Segments, TravelMode.Foot, Address.None, Address.None, TravelTime.Zero));
+        int leg2 = world.Legs.Rows.Resolve(world.Legs.Create(
+            world.Roads.Segments, TravelMode.Foot, Address.None, Address.None, TravelTime.Zero));
+
+        int tr1 = world.Travellers.Rows.Resolve(world.Travellers.Create(c1, t1, leg1, new Ticks(10)));
+        int tr2 = world.Travellers.Rows.Resolve(world.Travellers.Create(c2, t2, leg2, new Ticks(10)));
+        world.RegisterTraveller(tr1, Ticks.Zero);
+        world.RegisterTraveller(tr2, Ticks.Zero);
+
+        Handle<Borough.Core.Movement.Trip> e1 = world.Trips.Create(
+            world.Roads.Segments, Borough.Core.Movement.TripPurpose.Commute, Address.None, Address.None);
+        Handle<Borough.Core.Movement.Trip> e2 = world.Trips.Create(
+            world.Roads.Segments, Borough.Core.Movement.TripPurpose.Commute, Address.None, Address.None);
+        world.ResolveTrip(world.Citizens.Rows.Resolve(c1), world.Trips.Rows.Resolve(e1), Borough.Core.Movement.TripFate.NoRouteFound);
+        world.ResolveTrip(world.Citizens.Rows.Resolve(c2), world.Trips.Rows.Resolve(e2), Borough.Core.Movement.TripFate.NoRouteFound);
+        return world;
+    }
+
+    private static World PendingCivicAndShopping()
+    {
+        var world = new World(16, GoldenFixtures.Rules());
+        Handle<Lot> lot = world.Lots.Create(new Tiles(1), new Tiles(2), zone: 1);
+        Handle<Building> home = world.Buildings.Create(world.Lots, lot, kind: 1);
+
+        Handle<Household> liveHh = world.CreateHousehold(home, 0);
+        Handle<Citizen> liveC = world.CreateCitizen(liveHh);
+        int liveHhSlot = world.Households.Rows.Resolve(liveHh);
+        int liveCSlot = world.Citizens.Rows.Resolve(liveC);
+
+        int civicLive = world.Civic.Rows.Resolve(world.Civic.Rows.Allocate());
+        world.Civic.Citizen[civicLive] = liveC;
+        world.Civic.Household[civicLive] = liveHh;
+        world.Citizens.CivicRow[liveCSlot] = civicLive + 1;
+
+        int famLive = world.FamilyCare.Rows.Resolve(world.FamilyCare.Rows.Allocate());
+        world.FamilyCare.Household[famLive] = liveHh;
+        world.Households.FamilyCareRow[liveHhSlot] = famLive + 1;
+
+        int shopLive = world.Shopping.Rows.Resolve(world.Shopping.Rows.Allocate());
+        world.Shopping.Household[shopLive] = liveHh;
+        world.Shopping.Stage[shopLive] = 1;
+        world.Households.ShoppingRow[liveHhSlot] = shopLive + 1;
+        world.ShoppingActive.Add(shopLive);
+
+        // Two retired households (with 2 citizens) exercise prev/next links on all three Pending*Retire
+        // sets and on ShoppingActive.
+        for (int i = 0; i < 2; i++)
+        {
+            Handle<Household> hh = world.CreateHousehold(home, 0);
+            Handle<Citizen> c = world.CreateCitizen(hh);
+            int hhSlot = world.Households.Rows.Resolve(hh);
+            int cSlot = world.Citizens.Rows.Resolve(c);
+
+            int cr = world.Civic.Rows.Resolve(world.Civic.Rows.Allocate());
+            world.Civic.Citizen[cr] = c;
+            world.Civic.Household[cr] = hh;
+            world.Citizens.CivicRow[cSlot] = cr + 1;
+
+            int fr = world.FamilyCare.Rows.Resolve(world.FamilyCare.Rows.Allocate());
+            world.FamilyCare.Household[fr] = hh;
+            world.Households.FamilyCareRow[hhSlot] = fr + 1;
+
+            int sr = world.Shopping.Rows.Resolve(world.Shopping.Rows.Allocate());
+            world.Shopping.Household[sr] = hh;
+            world.Shopping.Stage[sr] = 1;
+            world.Households.ShoppingRow[hhSlot] = sr + 1;
+            world.ShoppingActive.Add(sr);
+
+            world.DestroyHousehold(hh);
+        }
+
+        world.RebuildDerived();
+        return world;
+    }
+
+    private static World CivicState()
+    {
+        var world = new World(16, Shipped("care.toml"));
+        Handle<Lot> lot = world.Lots.Create(new Tiles(1), new Tiles(2), zone: 1);
+        Handle<Building> home = world.Buildings.Create(world.Lots, lot, kind: 1);
+        Handle<Household> hh = world.CreateHousehold(home, 0);
+
+        // Two idle rows sharing ProgressAt and RoutineAt -> exercises civic.progress_next and civic.routine_next.
+        for (int i = 0; i < 2; i++)
+        {
+            Handle<Citizen> c = world.CreateCitizen(hh);
+            int row = world.Civic.Rows.Resolve(world.Civic.Rows.Allocate());
+            world.Civic.Citizen[row] = c;
+            world.Civic.Household[row] = hh;
+            world.Civic.ProgressAt[row] = new Ticks(20);
+            world.Civic.RoutineAt[row] = new Ticks(40);
+        }
+
+        // Two active rows -> exercises civic.active_prev and civic.active_next.
+        for (int i = 0; i < 2; i++)
+        {
+            Handle<Citizen> c = world.CreateCitizen(hh);
+            int row = world.Civic.Rows.Resolve(world.Civic.Rows.Allocate());
+            world.Civic.Citizen[row] = c;
+            world.Civic.Household[row] = hh;
+            world.Civic.Stage[row] = (byte)VisitStage.Waiting;
+            world.Civic.ProgressAt[row] = new Ticks(30);
+        }
+
+        // Two unregistered citizens -> exercises citizen.unregistered_civic_prev/next.
+        world.CreateCitizen(hh);
+        world.CreateCitizen(hh);
+
+        // Two care history rows -> exercises care_history.fifo_prev/next.
+        world.CareHistory.Rows.Allocate();
+        world.CareHistory.Rows.Allocate();
+
+        world.RebuildDerived();
         return world;
     }
 
@@ -167,6 +388,9 @@ public sealed class DerivedRebuildAuditTests
             Run(Borough.Tests.Rules.ExpiryTests.Spoiling()),
             Run(Borough.Tests.Rules.ServiceImportTests.Contracted()),
             Run(Borough.Tests.Utilities.UtilityBillingTests.Billed()),
+            Run(PendingMovement()),
+            Run(PendingCivicAndShopping()),
+            Run(CivicState()),
         ];
 
         string[] all = audits[0].Derived;
@@ -300,7 +524,13 @@ public sealed class DerivedRebuildAuditTests
         //
         // 57 -> 59 adds building.utility_bill_head and utility_bill.next (10/20/2026).
         // UtilityBillingTests.Billed populates the per-Building Utility billing lists.
-        Assert.Equal(59, all.Length);
+        // 59 -> 62 adds traveller.wheel_next, trip.ended_prev and trip.ended_next (Lane 1A-2).
+        // 62 -> 71 adds citizen.civic_row, household.family_care_row, household.shopping_row,
+        // civic.retire_prev/next, family_care.retire_prev/next, and shopping.retire_prev/next (Lane 1A-3).
+        // 71 -> 75 adds civic.progress_next, civic.routine_next, and care_history.fifo_prev/next (Lane 1A-4).
+        // Active rosters (AtWorkCitizens, LiveTravellers, ShoppingActive, CivicActive, UnregisteredCivic)
+        // live in DerivedSlotBitset instances audited explicitly below.
+        Assert.Equal(75, all.Length);
         Assert.Single(ScratchColumns(Stepped(0)));
     }
 

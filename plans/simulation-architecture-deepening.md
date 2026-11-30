@@ -11,7 +11,7 @@
 
 | Lane | Deepening | Strength | Status | Phase A (Hash-neutral) | Phase B (Re-baseline) |
 |---|---|---|---|---|---|
-| **1** | Per-Tick activity scheduling (Wheel & Active Roster) | Strong *(Top pick)* | **Ready (spec complete)** | Generalised Wheel; `Derived` active lists & wheels (`Civic`, `Shopping`, `Travellers`, `Trips`); `Rows.Derived` back-links (`PendingRetire`); occupancy counters; `Booked` route cache; `AnySeller` dirty flag; drop `CommuteRoster.Order` loop | Event-driven per-Citizen wages + `Business.OnDutyLabourRate`; eager unlink/free in `World.Retire*`; split `WorkSchedule` across `Movement/` and `Rules/` |
+| **1** | Per-Tick activity scheduling (Wheel & Active Roster) | Strong *(Top pick)* | **Phase 1A complete (`sim-deepen-lane-1a`); Phase 1B ready** | **Done (0 golden hash diff):** Generalised `TwoLevelWheel` / `DayWheel` / `DerivedSlotSet` / `DerivedSlotBitset`; `TravellerWheel`, `LiveTravellers`, `EndedTrips`, `CommuteRoster` dirty-bucket `Order`; `Rows.Derived` back-links & `Pending*Retire`; `ShoppingActive` & `SellerTopologyVersion`; `CivicProgressWheel`, `CivicRoutineWheel`, `CivicActive`, `UnregisteredCivic`, `CivicOccupancy`, `Booked` travel-time cache, `CareHistory` FIFO; `AtWorkCitizens` active bitset | Event-driven per-Citizen wages + `Business.OnDutyLabourRate`; eager unlink/free in `World.Retire*`; split `WorkSchedule` across `Movement/` and `Rules/` |
 | **2** | Budgeted, cached, parallel-ready Routing seam | Strong | **Ready (spec complete)** | Single `Routing` module; `RoadGraph`-cached `UnitBound`; `maxCost` cutoff; mode-aware `Exact` `RouteCache`; single parallel batch pool (`Commute`, `Employment`, `Service` + sibling dedupe); lazy `RoutingPartition`/`TravelTimeMatrix`; geometric `CarParkResidency.Grow` | `TripFate.Stranded` on bulldozed Segments (closes `TrafficIsConserved` hole) |
 | **3** | Bin Rule evaluation vs. settlement & parallel `Decide` | Strong | **Ready (spec complete)** | Pre-`Decide` barrier; parallel `Decide` → `RulePlan` → fast `Settle` (per-Bin/market touched stamp); 5 internal term adapters; `ServiceAllowance` & non-empty seller indexing | Decouple `ShoppingEngine.IsReplenishment` off `EventWheel`; fix 3 `RuleEngine`/wake bugs; bounded market wake budgets (`adr/0139`) |
 | **4** | Canonical money settlement & treasury flow accounting | Strong | **Ready (spec complete)** | Single `MoneySettlement` module (sole `MoneySupply.Issued` writer); non-destructive per-channel flow counters; `BinTable.DrawCost` `MulDivFloor` + `Capacity` encapsulation | Unconditional L16 rent-arrears settlement on export/land-sale/demolition credits; `BinTable._cost` drawdown on spoilage & consumption |
@@ -115,6 +115,18 @@ Honours `adr/0056` (**one wheel per scheduled table**, two levels: `2,048` fine 
 3. **Slice 1A-3:** `Rows.Derived` back-links (`CivicRow`, `FamilyCareRow`, `ShoppingRow`) + `PendingRetire` + `ShoppingActive` + `AnySeller` dirty version. Delete `ShoppingEngine._byHousehold`. Test: `scripts/test.sh --filter 'Shopping|Factorio|Replay|DerivedRebuild'`.
 4. **Slice 1A-4:** `CivicProgressWheel`, `CivicRoutineWheel`, `CivicActive`, `UnregisteredCivic`, `Derived` occupancy counters, `HealthBuildings`, `Booked` travel-time cache, `CareHistory` O(1) eviction. Delete `CivicEngine._people` / `_families`. Test: `scripts/test.sh --filter 'Civic|Care|School|Factorio|Replay|DerivedRebuild'`.
 5. **Slice 1A-5:** `AtWorkCitizens` active list for `CommuteEngine` & `WorkSchedule` + full `scripts/test.sh` (asserting **zero golden hash movement**).
+
+#### 1A measured A/B evidence (`179ceee1` vs `sim-deepen-lane-1a`)
+Measured on Intel Core i5-10400 (12 threads), Ubuntu 26.04.1 LTS, .NET 10.0.12 Release build, `--profile --no-decide-guard --seed 0 --route-workers 8`, load average ~1.3 (non-isolated desktop machine; sequential A/B back-to-back):
+
+| Workload | Baseline (`main`) Mean / P95 / Wall | Lane 1A Mean / P95 / Wall | Delta | State Hash |
+|---|---|---|---|---|
+| `profile-services.toml` (20k Citizens, `--profile-services`, 2048w + 2048t) | 26.64 ms / 27.76 ms / 73.71 s | **11.18 ms / 9.75 ms / 32.54 s** | **−58.0% mean, −64.9% P95, 2.27× wall** | `CA83627CDD989902` (identical) |
+| `profile-services.toml` (40k Citizens, `--profile-services`, 2048w + 512t) | 82.89 ms / 62.48 ms / 94.61 s | **49.87 ms / 33.33 ms / 55.44 s** | **−39.8% mean, −46.6% P95, 1.71× wall** | `6710403740C067C8` (identical) |
+| `stress-shopping.toml` (50k Citizens, 2048w + 2048t) | 5.33 ms / 10.84 ms / 19.87 s | **5.02 ms / 10.78 ms / 18.72 s** | **−5.8% mean, 1.06× wall** | `0DB819A9A5B3793E` (identical) |
+| `stress-shopping.toml` (200k Citizens, 2048w + 512t) | 40.41 ms / 66.79 ms / 67.05 s | **33.08 ms / 56.65 ms / 53.40 s** | **−18.1% mean, −15.2% P95, 1.26× wall** | `D36D81DF8E859FB2` (identical) |
+
+*Observation:* Initial benchmarks with doubly-linked active rosters showed a rush-hour P95 regression at 200k Citizens from re-sorting `AtWorkCitizens` / `LiveTravellers` / `ShoppingActive` when recycled slots entered out of order. Replacing those 5 active sets with two-level hierarchical bitsets (`DerivedSlotBitset`) eliminated all per-Tick active-roster sorting and produced strictly faster Mean, P95, and wall timings across every tested scale. Remaining P99 spikes on `profile-services` occur on every 32nd-Tick `CivicEngine.Schedule` pass (uncached/unbudgeted A* calls, targeted by Lane 2A).
 
 ### Phase 1B — Deliberate re-baseline (`WorkSchedule` & eager retirement)
 

@@ -105,6 +105,11 @@ public sealed class TripEngine
     /// The Parking Shed's scratch. <b>One per engine, never shared</b>, on <see cref="_walk"/>'s rule.
     /// </summary>
     private readonly Parking.ShedScratch _shed = new();
+    private int[] _dueTravellers = new int[64];
+    private int[] _dueBucket = new int[64];
+    private int[] _endedScratch = new int[64];
+    private bool _hasAdvanced;
+    private Ticks _lastAdvancedTick;
 
     /// <param name="world">The world whose Travellers this advances.</param>
     public TripEngine(World world)
@@ -218,7 +223,7 @@ public sealed class TripEngine
                 or Entities.CitizenActivity.ShoppingTravelling
                 or Entities.CitizenActivity.ServiceTravelling))
         {
-            _world.Citizens.Activity[citizen] = (byte)Entities.CitizenActivity.Travelling;
+            _world.SetCitizenActivity(citizen, Entities.CitizenActivity.Travelling);
         }
 
         Address from = _world.PedestrianAccessPoint(fromBuilding);
@@ -351,6 +356,7 @@ public sealed class TripEngine
             _world.Travellers.Create(_world.Citizens.Rows.At(citizen), trip, head, tick));
 
         _world.Travellers.ArrivesAt[travellerSlot] = BeginLeg(travellerSlot, head, tick);
+        _world.RegisterTraveller(travellerSlot, tick);
 
         return TripFate.InFlight;
     }
@@ -804,30 +810,26 @@ public sealed class TripEngine
         TravellerTable travellers = _world.Travellers;
         LegTable legs = _world.Legs;
         TripTable trips = _world.Trips;
+        Span<int> wheelNext = travellers.WheelNext.Span;
 
-        for (int slot = 0; slot < travellers.Rows.SlotCount; slot++)
+        int dueCount = DrainDueTravellers(tick, travellers, wheelNext);
+
+        for (int i = 0; i < dueCount; i++)
         {
+            int slot = _dueTravellers[i];
             if (!travellers.Rows.IsLive(slot))
             {
                 continue;
             }
 
-            // A Traveller advances for as long as it has Tick left, rather than once per Tick, and
-            // this loop is the whole of the sub-Tick model actually running.
-            //
-            // It used to be a single step: the body ended by moving to the next SLOT, so a Traveller
-            // crossed at most one Segment a Tick however cheap the crossing was. That is adr/0041's
-            // *a vehicle crosses about one Segment per Tick* -- a sentence that ADR states as
-            // FOLLOWING FROM TicksPerDay = 8192, and which adr/0094 retired by moving the constant to
-            // 2048. A Street is 0.22 Ticks now, so the true rate is ~4.6, and the floor of one made
-            // every drive about 5.6x its own quoted cost: `hops + floor(total cost)` where the Leg
-            // was priced at `total cost`. Task 6 found this premise expired and repaired the ONE site
-            // it was looking at, the volume/capacity ratio. This is the other site. A premise that
-            // expires retires every place resting on it, and finding one of them is not finding them.
-            //
-            // It terminates on structure rather than on time, which is what makes a zero-cost hop
-            // safe: every iteration consumes a hop or a Leg, and both lists are finite, so a route
-            // that costs nothing is walked to its end inside one Tick and the Traveller is freed.
+            if (travellers.ArrivesAt[slot] > tick)
+            {
+                _world.ReArmTraveller(slot, tick);
+                continue;
+            }
+
+            bool finished = false;
+
             while (travellers.ArrivesAt[slot] <= tick)
             {
                 int hop = travellers.CurrentHop[slot];
@@ -840,9 +842,6 @@ public sealed class TripEngine
 
                     if (nextHop >= 0)
                     {
-                        // Still on the same Leg. The cursor moves a Segment, not a Leg, which is the
-                        // whole of what the Segment cursor buys: the Leg's cost was a plan and this is
-                        // the journey actually happening, priced Segment by Segment as it is met.
                         travellers.CurrentHop[slot] = nextHop;
                         travellers.ArrivesAt[slot] = Arrive(slot, Enter(nextHop), tick);
                         continue;
@@ -863,28 +862,102 @@ public sealed class TripEngine
                     continue;
                 }
 
-                // No further Legs: the plan is exhausted, so the journey is over. Completed is the
-                // Fate for *reaching the destination*, and reaching it is what running out of Legs
-                // means -- adr/0076's rule that a Fate names the journey rather than what happened at
-                // the far end.
                 if (trips.Rows.TryResolve(travellers.Trip[slot], out int trip))
                 {
                     trips.Resolve(trip, TripFate.Completed);
+                    _world.MarkTripEnded(trip);
                 }
 
-                // Recorded whether or not the Trip row is still there, and read off the Traveller
-                // rather than out of the branch above: the Citizen made the journey either way, and
-                // a Trip freed out from under its Traveller is a defect this must not swallow by
-                // silently forgetting whose journey it was. milestone 6 task 7.
                 if (_world.Citizens.Rows.TryResolve(travellers.Citizen[slot], out int who))
                 {
                     _world.RecordTripFate(who, TripFate.Completed);
                 }
 
+                _world.UnregisterTraveller(slot);
                 travellers.Rows.Free(travellers.Rows.At(slot));
+                finished = true;
                 break;
             }
+
+            if (!finished)
+            {
+                _world.ReArmTraveller(slot, tick);
+            }
         }
+    }
+
+    private int DrainDueTravellers(Ticks tick, TravellerTable travellers, Span<int> wheelNext)
+    {
+        int dueCount;
+
+        if (_hasAdvanced && tick.Raw == _lastAdvancedTick.Raw + 1UL)
+        {
+            _world.TravellerWheel.CascadeDue(tick, travellers.ArrivesAt.Span, wheelNext);
+            dueCount = _world.TravellerWheel.DrainDue(tick, wheelNext, ref _dueTravellers);
+        }
+        else if (_hasAdvanced && tick.Raw > _lastAdvancedTick.Raw + 1UL)
+        {
+            ulong gap = tick.Raw - _lastAdvancedTick.Raw;
+            dueCount = 0;
+
+            if (gap <= (ulong)EventWheel.Size)
+            {
+                for (ulong t = _lastAdvancedTick.Raw + 1UL; t <= tick.Raw; t++)
+                {
+                    var current = new Ticks(t);
+                    _world.TravellerWheel.CascadeDue(current, travellers.ArrivesAt.Span, wheelNext);
+                    int n = _world.TravellerWheel.DrainDue(current, wheelNext, ref _dueBucket);
+                    if (n > 0)
+                    {
+                        EnsureCapacity(ref _dueTravellers, dueCount + n);
+                        _dueBucket.AsSpan(0, n).CopyTo(_dueTravellers.AsSpan(dueCount));
+                        dueCount += n;
+                    }
+                }
+
+                if (dueCount > 1)
+                {
+                    _dueTravellers.AsSpan(0, dueCount).Sort();
+                }
+            }
+            else
+            {
+                foreach (int slot in _world.LiveTravellers.WalkOrdered())
+                {
+                    if (travellers.ArrivesAt[slot] <= tick)
+                    {
+                        _world.TravellerWheel.Disarm(slot, travellers.ArrivesAt[slot], wheelNext);
+                        EnsureCapacity(ref _dueTravellers, dueCount + 1);
+                        _dueTravellers[dueCount++] = slot;
+                    }
+                }
+            }
+        }
+        else
+        {
+            _world.TravellerWheel.CascadeDue(tick, travellers.ArrivesAt.Span, wheelNext);
+            dueCount = _world.TravellerWheel.DrainDue(tick, wheelNext, ref _dueTravellers);
+        }
+
+        _hasAdvanced = true;
+        _lastAdvancedTick = tick;
+        return dueCount;
+    }
+
+    private static void EnsureCapacity(ref int[] buffer, int needed)
+    {
+        if (buffer.Length >= needed)
+        {
+            return;
+        }
+
+        int size = buffer.Length == 0 ? 64 : buffer.Length;
+        while (size < needed)
+        {
+            size = checked(size * 2);
+        }
+
+        Array.Resize(ref buffer, size);
     }
 
     /// <summary>
@@ -907,8 +980,12 @@ public sealed class TripEngine
         int overBudget = 0;
         int stranded = 0;
 
-        for (int slot = 0; slot < trips.Rows.SlotCount; slot++)
+        int endedCount = _world.EndedTrips.DrainOrdered(
+            trips.EndedPrev, trips.EndedNext, ref _endedScratch);
+
+        for (int i = 0; i < endedCount; i++)
         {
+            int slot = _endedScratch[i];
             if (!trips.Rows.IsLive(slot))
             {
                 continue;
@@ -932,10 +1009,6 @@ public sealed class TripEngine
 
             for (int leg = legList.PopFront(slot); leg != Rows.NoSlot; leg = legList.PopFront(slot))
             {
-                // The route before the Leg, on the same argument the Legs-before-the-Trip loop makes:
-                // the walk follows links in the rows being released, so PopFront unlinks before the
-                // row goes back to the allocator. This is adr/0006's sink for RouteHopTable and the
-                // only one it has.
                 IndexList route = legs.Route(hops);
 
                 for (int hop = route.PopFront(leg); hop != Rows.NoSlot; hop = route.PopFront(leg))

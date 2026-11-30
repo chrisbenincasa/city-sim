@@ -15,15 +15,15 @@ public sealed class ShoppingEngine
     private readonly World _world;
     private readonly TripEngine _trips;
     private readonly CommuteEngine _commutes;
-    private readonly Dictionary<ulong, int> _byHousehold = new();
     private readonly WalkScratch _walk = new();
     private ulong[] _order = [];
     private int[] _active = [];
+    private int[] _retireScratch = new int[64];
 
     // Per good: a summed-area table of the Cells holding a Building with a tenant that stocks it,
-    // and the Tick it was built on plus one.
+    // keyed by World.SellerTopologyVersion so it rebuilds only when seller topology changes.
     private int[][] _sellers = [];
-    private ulong[] _sellersBuilt = [];
+    private ulong[] _sellersVersion = [];
     private ShoppingReading _reading;
     public ShoppingWork? Work { get; set; }
     public ShoppingReading Last => _reading;
@@ -35,11 +35,6 @@ public sealed class ShoppingEngine
         _world = world;
         _trips = trips;
         _commutes = commutes;
-        for (int row = 0; row < State.Rows.SlotCount; row++)
-        {
-            if (State.Rows.IsLive(row) && world.Households.Rows.TryResolve(State.Household[row], out int hh))
-            { _byHousehold[world.Households.Rows.IdAt(hh)] = row; }
-        }
     }
 
     public static bool IsReplenishment(World world, int instance)
@@ -55,18 +50,35 @@ public sealed class ShoppingEngine
     {
         _walk.Work = Work?.Estimates;
         _reading = default;
-        int count = State.Rows.SlotCount;
-        if (_active.Length < count) { _active = new int[count]; _order = new ulong[count]; }
-        int active = 0;
-        for (int row = 0; row < count; row++)
+
+        int retiredCount = _world.PendingShoppingRetire.DrainOrdered(
+            State.RetirePrev, State.RetireNext, ref _retireScratch);
+        for (int i = 0; i < retiredCount; i++)
         {
-            if (!State.Rows.IsLive(row)) { continue; }
-            if (!_world.Households.Rows.TryResolve(State.Household[row], out _))
-            { Retire(row); continue; }
-            if (State.Stage[row] == 0) { continue; }
+            int row = _retireScratch[i];
+            if (State.Rows.IsLive(row) && !_world.Households.Rows.TryResolve(State.Household[row], out _))
+            {
+                Retire(row);
+            }
+        }
+
+        int activeCount = _world.ShoppingActive.Count;
+        if (_active.Length < activeCount)
+        {
+            int size = _active.Length == 0 ? 64 : _active.Length;
+            while (size < activeCount) { size = checked(size * 2); }
+            _active = new int[size];
+            _order = new ulong[size];
+        }
+
+        int active = 0;
+        foreach (int row in _world.ShoppingActive.WalkOrdered())
+        {
+            if (!State.Rows.IsLive(row) || State.Stage[row] == 0) { continue; }
             _active[active] = row;
             _order[active++] = Randomness.Draw(_world.Key, State.Rows.IdAt(row), tick, PurposeTag.ShoppingSettleOrder);
         }
+
         _order.AsSpan(0, active).Sort(_active.AsSpan(0, active));
         for (int i = 0; i < active; i++) { Continue(_active[i], tick); }
         if (!_world.Rules.Shopping.Runs) { return; }
@@ -75,15 +87,29 @@ public sealed class ShoppingEngine
         {
             if (!_world.Households.Rows.IsLive(hh)
                 || !_world.Buildings.Rows.TryResolve(_world.Households.Dwelling[hh], out int home)) { continue; }
-            ulong id = _world.Households.Rows.IdAt(hh);
-            if (!_byHousehold.TryGetValue(id, out int row))
+            int row = _world.Households.ShoppingRow[hh] - 1;
+            if (row < 0)
             {
                 row = State.Rows.Resolve(State.Rows.Allocate());
                 State.Household[row] = _world.Households.Rows.At(hh);
-                _byHousehold[id] = row;
+                _world.Households.ShoppingRow[hh] = row + 1;
             }
             if (State.Stage[row] != 0 || tick < State.NextAt[row]) { continue; }
             Consider(row, hh, home, tick);
+        }
+    }
+
+    private void SetStage(int row, byte stage)
+    {
+        byte previous = State.Stage[row];
+        State.Stage[row] = stage;
+        if (previous == 0 && stage != 0)
+        {
+            _world.ShoppingActive.Add(row);
+        }
+        else if (previous != 0 && stage == 0)
+        {
+            _world.ShoppingActive.Remove(row);
         }
     }
 
@@ -146,7 +172,7 @@ public sealed class ShoppingEngine
         State.Seller[row] = Known.Business[provider];
         State.Cursor[row] = provider + 1;
         State.Place[row] = _world.Buildings.Rows.At(home);
-        State.Stage[row] = 1;
+        SetStage(row, 1);
         _reading = _reading with { Outings = _reading.Outings + 1 };
         Travel(row, home, building, tick);
     }
@@ -210,7 +236,7 @@ public sealed class ShoppingEngine
         Cells radius = EmploymentEngine.Radius(_world.Rules.Trips.CommuteBudget, _world.Rules.Roads.WalkSpeed);
         CellRect box = CellRect.At(CellGrid.ToCells(_world.Lots.East[lot]), CellGrid.ToCells(_world.Lots.North[lot])).Dilate(radius).Clamp();
         int buildings = _world.BuildingsInCells.CountIn(box, Work?.Selection);
-        if (buildings == 0 || !AnySeller(box, State.Good[row], tick)) { return; }
+        if (buildings == 0 || !AnySeller(box, State.Good[row])) { return; }
         ShoppingWork? work = Work;
         if (work is not null) { work.DiscoveryCalls++; }
         int added = 0;
@@ -258,18 +284,19 @@ public sealed class ShoppingEngine
     // Every draw over a box with no stocking tenant fails, and draws change no state, so skipping
     // them leaves the world as it was. A Building is filed under its Lot's address Cell, as
     // BuildingResidency files it, so this box matches the one the draws sample.
-    private bool AnySeller(CellRect box, ResourceId good, Ticks tick)
+    private bool AnySeller(CellRect box, ResourceId good)
     {
         const int Stride = CellGrid.WorldCells + 1;
-        if (_sellersBuilt.Length <= good.Raw)
+        if (_sellersVersion.Length <= good.Raw)
         {
             Array.Resize(ref _sellers, good.Raw + 1);
-            Array.Resize(ref _sellersBuilt, good.Raw + 1);
+            Array.Resize(ref _sellersVersion, good.Raw + 1);
         }
         int[] table = _sellers[good.Raw] ??= new int[Stride * Stride];
-        if (_sellersBuilt[good.Raw] != tick.Raw + 1)
+        ulong version = _world.SellerTopologyVersion;
+        if (_sellersVersion[good.Raw] != version)
         {
-            _sellersBuilt[good.Raw] = tick.Raw + 1;
+            _sellersVersion[good.Raw] = version;
             Array.Clear(table);
             for (int business = 0; business < _world.Businesses.Rows.SlotCount; business++)
             {
@@ -333,7 +360,7 @@ public sealed class ShoppingEngine
         if (!_world.Citizens.Rows.TryResolve(State.Citizen[row], out int citizen))
         {
             _reading = _reading with { Lost = _reading.Lost + State.Cargo[row] };
-            State.Cargo[row] = 0; State.Stage[row] = 0;
+            State.Cargo[row] = 0; SetStage(row, 0);
             Failure(row, ShoppingFailure.LostCargo); return;
         }
         if ((CitizenActivity)_world.Citizens.Activity[citizen] == CitizenActivity.ShoppingTravelling) { return; }
@@ -364,14 +391,14 @@ public sealed class ShoppingEngine
                 }
             }
             if (State.Cargo[row] == 0) { CountFailure(row); AdvanceCursor(row, State.Cursor[row] - 1); }
-            State.Stage[row] = 3;
+            SetStage(row, 3);
         }
         else if (State.Stage[row] == 2)
         {
-            if (arrived) { State.Place[row] = State.Destination[row]; State.Stage[row] = 4; }
+            if (arrived) { State.Place[row] = State.Destination[row]; SetStage(row, 4); }
             else
             {
-                Failure(row, ShoppingFailure.Unreachable); State.Stage[row] = 3;
+                Failure(row, ShoppingFailure.Unreachable); SetStage(row, 3);
                 State.NextAt[row] = tick + new Ticks((ulong)RetryTicks()); return;
             }
         }
@@ -380,7 +407,7 @@ public sealed class ShoppingEngine
         if (State.Stage[row] == 4)
         {
             // If the Household moved during the return, carry on to its new home.
-            if (State.Place[row] != _world.Buildings.Rows.At(home)) { State.Stage[row] = 3; }
+            if (State.Place[row] != _world.Buildings.Rows.At(home)) { SetStage(row, 3); }
             else
             {
                 int bin = OwnerBin(_world.Households.BinHead[hh], State.Good[row]);
@@ -400,25 +427,25 @@ public sealed class ShoppingEngine
                     }
                 }
                 if (State.Cargo[row] > 0) { State.NextAt[row] = tick + new Ticks((ulong)RetryTicks()); return; }
-                State.Stage[row] = 0;
+                SetStage(row, 0);
                 State.NextAt[row] = tick + new Ticks((ulong)RetryTicks());
-                _world.Citizens.Activity[citizen] = (byte)CitizenActivity.AtHome;
+                _world.SetCitizenActivity(citizen, CitizenActivity.AtHome);
                 _commutes.Resume(citizen, tick); return;
             }
         }
         if (State.Stage[row] == 3 && !_world.Buildings.Rows.TryResolve(State.Place[row], out _))
         {
             _reading = _reading with { Lost = _reading.Lost + State.Cargo[row] };
-            State.Cargo[row] = 0; State.Stage[row] = 0;
+            State.Cargo[row] = 0; SetStage(row, 0);
             Failure(row, ShoppingFailure.LostCargo);
             State.NextAt[row] = tick + new Ticks((ulong)RetryTicks());
             _world.RecordTripFate(citizen, TripFate.Stranded);
-            _world.Citizens.Activity[citizen] = (byte)CitizenActivity.AtHome;
+            _world.SetCitizenActivity(citizen, CitizenActivity.AtHome);
             return;
         }
         if (State.Stage[row] == 3 && _world.Buildings.Rows.TryResolve(State.Place[row], out int place))
         {
-            State.Stage[row] = 2;
+            SetStage(row, 2);
             State.Destination[row] = _world.Buildings.Rows.At(home);
             Travel(row, place, home, tick);
         }
@@ -478,7 +505,7 @@ public sealed class ShoppingEngine
         int citizen = _world.Citizens.Rows.Resolve(State.Citizen[row]);
         State.NextAt[row] = tick + new Ticks(1);
         State.Destination[row] = _world.Buildings.Rows.At(to);
-        _world.Citizens.Activity[citizen] = (byte)CitizenActivity.ShoppingTravelling;
+        _world.SetCitizenActivity(citizen, CitizenActivity.ShoppingTravelling);
         _world.Citizens.LastTripFate[citizen] = (byte)TripFate.InFlight;
         _reading = _reading with { Searches = _reading.Searches + 1 };
         if (Work is { } work) { work.Starts++; }
@@ -529,15 +556,9 @@ public sealed class ShoppingEngine
     private void Retire(int row)
     {
         _reading = _reading with { Lost = _reading.Lost + State.Cargo[row] };
+        _world.ShoppingActive.Remove(row);
         for (int p = State.ProviderHead[row] - 1; p >= 0;)
         { int next = Known.Next[p] - 1; Known.Rows.Free(Known.Rows.At(p)); p = next; }
-        // Dead Household handles retain their id only in the lookup key; rebuild avoids enumeration.
-        _byHousehold.Clear();
         State.Rows.Free(State.Rows.At(row));
-        for (int i = 0; i < State.Rows.SlotCount; i++)
-        {
-            if (State.Rows.IsLive(i) && _world.Households.Rows.TryResolve(State.Household[i], out int hh))
-            { _byHousehold[_world.Households.Rows.IdAt(hh)] = i; }
-        }
     }
 }

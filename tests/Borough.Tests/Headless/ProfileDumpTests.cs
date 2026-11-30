@@ -21,8 +21,8 @@ public sealed class ProfileDumpTests
             .Where(c => world.Citizens.Rows.IsLive(c) && !world.Citizens.Workplace[c].IsNone)
             .GroupBy(c => world.Citizens.Workplace[c]).First(g => g.Count() >= 2).Take(2).ToArray();
         for (int c = 0; c < world.Citizens.Rows.SlotCount; c++)
-        { if (world.Citizens.Rows.IsLive(c)) { world.Citizens.Activity[c] = (byte)CitizenActivity.AtHome; } }
-        foreach (int c in staff) { world.Citizens.Activity[c] = (byte)CitizenActivity.AtWork; }
+        { if (world.Citizens.Rows.IsLive(c)) { world.SetCitizenActivity(c, CitizenActivity.AtHome); } }
+        foreach (int c in staff) { world.SetCitizenActivity(c, CitizenActivity.AtWork); }
         var employer = world.Citizens.Workplace[staff[0]];
         int job = world.Businesses.Rows.Resolve(employer);
         int start = CommuteRoster.ShiftStartOf(world.Key, world.Businesses.Rows.IdAt(job),

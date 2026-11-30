@@ -23,7 +23,7 @@ public sealed class PayrollAccrualTests
         Assert.NotEmpty(workers);
         foreach (int c in workers)
         {
-            world.Citizens.Activity[c] = (byte)CitizenActivity.AtWork;
+            world.SetCitizenActivity(c, CitizenActivity.AtWork);
             world.Citizens.EarnedWage[c] = 0;
             world.Citizens.WageRemainder[c] = 0;
         }
@@ -70,7 +70,7 @@ public sealed class PayrollAccrualTests
                 world.Adopt(rules.Ruleset!, 2, world.Tick, world.Key);
             }
             if (t == 6 * Ticks.PerDay)
-            { world.Citizens.Activity[workers[^1]] = (byte)CitizenActivity.AtHome; }
+            { world.SetCitizenActivity(workers[^1], CitizenActivity.AtHome); }
             Ticks tick = new((ulong)t);
             for (int i = 0; i < workers.Length; i++)
             {
