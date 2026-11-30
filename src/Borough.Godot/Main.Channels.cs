@@ -335,8 +335,10 @@ public partial class Main
         // which is the rung the frame was composed with and not the one the picture was taken at.
         Draw(_alpha);
 
-        // The per-frame upload allowance leaves chunks near a camera that has just jumped unloaded
-        // for many frames, so a picture taken without this one shows roads and no Buildings.
+        // The per-frame preparation and upload allowances leave chunks near a camera that has just
+        // jumped unfilled for many frames, so a picture taken without these shows roads and no
+        // Buildings.
+        _scene.Drain();
         FlushInstances(immediate: true);
 
         // 🔴 AND THE PICTURE IS TAKEN NEXT FRAME, because recomposing repairs the CAPTION and cannot
@@ -632,6 +634,7 @@ public partial class Main
     {
         // Recomposed for Caption's reason: Draw ran before this frame's commands did.
         Draw(_alpha);
+        _scene.Drain();
         FlushInstances(immediate: true);
 
         var text = new System.Text.StringBuilder();
@@ -687,8 +690,13 @@ public partial class Main
         {
             InstanceBuffer mesh = layer.Multimesh;
 
-            for (int at = 0; at < mesh.VisibleInstanceCount; at++)
+            // A layer written by owner holds its instances in camera-history order, so rows follow
+            // the canonical order and are numbered by rank within it.
+            int[] canonical = mesh.Canonical();
+
+            for (int rank = 0; rank < canonical.Length; rank++)
             {
+                int at = canonical[rank];
                 if (!mesh.IsResident(at)) continue;
                 Transform3D where = mesh.UploadedTransform(at);
                 Vector3 size = where.Basis.Scale;
@@ -696,7 +704,7 @@ public partial class Main
 
                 text.Append(
                     CultureInfo.InvariantCulture,
-                    $"row\t{name}\t{at}\t{(ids is not null && at < mesh.VisibleInstanceCount ? mesh.IdAt(at).ToString(CultureInfo.InvariantCulture) : "-")}\t"
+                    $"row\t{name}\t{rank}\t{(ids is not null ? mesh.IdAt(at).ToString(CultureInfo.InvariantCulture) : "-")}\t"
                         + $"{Figure(where.Origin.X)}\t{Figure(where.Origin.Y)}\t{Figure(where.Origin.Z)}\t"
                         + $"{Figure(size.X)}\t{Figure(size.Y)}\t{Figure(size.Z)}\t"
                         + $"{Figure(where.Basis.GetEuler().Y)}\t"

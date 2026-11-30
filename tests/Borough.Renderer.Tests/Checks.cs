@@ -15,6 +15,11 @@ public partial class Checks : Node
             CheckRoofs();
             CheckNearBand();
             CheckGate();
+            CheckOwners();
+            CheckResidency();
+            CheckPreparation();
+            CheckPreparedInputs();
+            CheckPreparedEdits();
             var layer = new InstanceLayer();
             AddChild(layer);
             InstanceBuffer b = layer.Multimesh;
@@ -104,7 +109,7 @@ public partial class Checks : Node
             b.Flush(maxBytes: 1280, allowOversize: false);
             Require(b.PendingBatches == 0 && b.ResidentInstances == 2, "deferred uploads finish on subsequent frames");
             b.VisibleInstanceCount = 0; b.Flush();
-            GD.Print("Renderer checks passed: capacity, retention, identity, removal, migration, bounds, bulk buffers, near band, gate.");
+            GD.Print("Renderer checks passed: capacity, retention, identity, removal, migration, bounds, bulk buffers, near band, gate, owners, residency, preparation, prepared inputs, prepared edits.");
             GetTree().Quit();
         }
         catch (Exception error) { GD.PrintErr(error); GetTree().Quit(1); }
@@ -178,6 +183,238 @@ public partial class Checks : Node
         Require(layer.Stale(camera.Position), "a changed detail distance makes the layer stale");
         camera.QueueFree();
         layer.QueueFree();
+    }
+
+    private void CheckOwners()
+    {
+        var layer = new InstanceLayer();
+        AddChild(layer);
+        InstanceBuffer b = layer.Multimesh;
+        b.Mesh = new BoxMesh();
+        b.UseColors = true;
+        static InstanceValue At(float east) => new(new Transform3D(Basis.Identity, new Vector3(east, 0, 0)), Colors.White);
+
+        b.Write(2, [At(10), At(20)], [21, 22]);
+        b.Write(1, [At(2048)], [11]);
+        b.Flush();
+        Require(b.VisibleInstanceCount == 3 && b.Canonical().Select(b.IdAt).SequenceEqual<ulong>([11, 21, 22]),
+            "canonical order is owner key, then each owner's order");
+
+        long uploads = b.Uploads;
+        Require(!b.Write(2, [At(10), At(20)], [21, 22]), "an unchanged owner reports no geometry");
+        b.Flush();
+        Require(b.Uploads == uploads, "an unchanged owner uploads nothing");
+
+        Require(b.Write(2, [At(15)], [23]), "a shrunk owner reports geometry");
+        b.Flush();
+        Require(b.Uploads == uploads + 1 && b.Canonical().Select(b.IdAt).SequenceEqual<ulong>([11, 23]),
+            "a rewritten owner uploads only its own chunk and keeps its place");
+
+        b.Remove(1);
+        b.Flush();
+        Require(b.VisibleInstanceCount == 1 && b.BatchCount == 1 && b.IdAt(0) == 23, "a removed owner releases its instances");
+
+        Require(Throws(() => b.VisibleInstanceCount = 0), "a layer written by owner refuses a whole write");
+        Require(Throws(() => b.Replace(9, [At(0)])), "a layer written by owner refuses an entity edit");
+        b.Remove(2);
+        b.Flush();
+        Require(b.BatchCount == 0, "an emptied owner layer releases all buffers");
+        layer.QueueFree();
+    }
+
+    private void CheckResidency()
+    {
+        var layer = new InstanceLayer();
+        AddChild(layer);
+        InstanceBuffer b = layer.Multimesh;
+        b.Mesh = new BoxMesh();
+        b.UseColors = true;
+        static InstanceValue At(float east) => new(new Transform3D(Basis.Identity, new Vector3(east, 0, 0)), Colors.White);
+        Vector3 eye = Vector3.Zero;
+
+        // One chunk, written in two frames at a still eye: a far owner beyond the 15% margin, then a
+        // near one inside it. Written whole, the chunk is resident.
+        b.Flush(eye, 2000);
+        b.Write(1, [At(2350)], [11]);
+        b.Flush(eye, 2000);
+        Require(b.ResidentInstances == 0, "a new chunk beyond the margin is not resident");
+        b.Write(2, [At(2200)], [21]);
+        b.Flush(eye, 2000);
+        Require(b.ResidentInstances == 2, "a chunk's residency at a still eye does not depend on how its writes were spread");
+
+        b.Flush(new Vector3(-200, 0, 0), 2000);
+        Require(b.ResidentInstances == 0, "a receding eye drops the chunk beyond the margin");
+        b.Flush(eye, 2000);
+        Require(b.ResidentInstances == 0, "a returning eye restores a dropped chunk only within the detail distance");
+        layer.QueueFree();
+    }
+
+    private void CheckPreparation()
+    {
+        var layer = new InstanceLayer { Gated = true, DetailDistance = 1000f };
+        AddChild(layer);
+        layer.Multimesh.Mesh = new BoxMesh();
+        var camera = new Camera3D { Position = new Vector3(0, 100, 0) };
+        AddChild(camera);
+        camera.MakeCurrent();
+
+        // Owners every 500 m east; each draws two pieces 10 m apart. Reach is 1,400 m.
+        long[] owners = [4, 1, 3, 2, 0, 5, 6, 7, 8, 9];
+        void List(List<PreparedOwner> into)
+        {
+            foreach (long owner in owners) into.Add(new PreparedOwner(owner, new Vector3(owner * 500f, 0, 0), 20f));
+        }
+        static PreparedPiece[] Plan(long owner) => [Piece(owner, owner * 500f), Piece(owner, owner * 500f + 10f)];
+        static PreparedPiece Piece(long owner, float east) =>
+            new((ulong)owner + 1, new Transform3D(Basis.Identity, new Vector3(east, 0, 0)), Colors.White);
+        ulong[] Drawn() => [.. layer.Multimesh.Canonical().Select(layer.Multimesh.IdAt)];
+
+        var scene = new ScenePreparation(verify: true);
+
+        // Owners, planned, written, queued, plan bytes and plans made.
+        long[] Row()
+        {
+            var text = new System.Text.StringBuilder();
+            scene.Statistics(text);
+            string row = text.ToString().Split('\n').First(line => line.StartsWith("render_prepare\ttest\t"));
+            return [.. row.Split('\t').Skip(2).Take(6).Select(long.Parse)];
+        }
+
+        int component = scene.Register("test", layer, List, Plan);
+        scene.Reset(component);
+        Require(scene.Regate(camera.Position) && scene.Queued == 3, "a regate queues the reached owners");
+        scene.Spend(0);
+        Require(scene.Queued == 2 && Drawn().SequenceEqual<ulong>([1, 1]), "a spent allowance still prepares the nearest owner");
+        scene.Drain();
+        Require(Drawn().SequenceEqual<ulong>([1, 1, 2, 2, 3, 3]) && Row()[5] == 3, "a drained layer lists reached owners by key");
+        Require(!scene.Regate(camera.Position), "an unmoved camera regates nothing");
+
+        camera.Position = new Vector3(500, 100, 0);
+        scene.Regate(camera.Position);
+        scene.Drain();
+        Require(Drawn().SequenceEqual<ulong>([1, 1, 2, 2, 3, 3, 4, 4]) && Row()[5] == 4,
+            "owners reached whole by both cameras keep their plans and instances");
+
+        camera.Position = new Vector3(4500, 100, 0);
+        scene.Regate(camera.Position);
+        scene.Drain();
+        Require(Drawn().SequenceEqual<ulong>([8, 8, 9, 9, 10, 10]), "owners out of reach lose their instances");
+        Require(Row().Take(4).SequenceEqual<long>([10, 3, 3, 0]), "plans beyond evict reach are dropped");
+
+        owners = [8];
+        scene.Reset(component);
+        Require(Drawn().SequenceEqual<ulong>([9, 9]), "a reset removes vanished owners at once and keeps the rest");
+        scene.Regate(camera.Position);
+        scene.Drain();
+        Require(Drawn().SequenceEqual<ulong>([9, 9]), "a reset owner is planned again");
+
+        camera.QueueFree();
+        layer.QueueFree();
+    }
+
+    private void CheckPreparedInputs()
+    {
+        var layer = new InstanceLayer { Gated = true, DetailDistance = 1000f };
+        AddChild(layer);
+        layer.Multimesh.Mesh = new BoxMesh();
+        layer.Multimesh.SortOwners = static keys => Array.Sort(keys, static (a, b) => b.CompareTo(a));
+        var camera = new Camera3D { Position = new Vector3(0, 100, 0) };
+        AddChild(camera);
+        camera.MakeCurrent();
+
+        // Three owners 100 m apart, all in reach. Each piece's id carries its owner's input.
+        long[] inputs = [0, 0, 0];
+        static void List(List<PreparedOwner> into)
+        {
+            for (long owner = 0; owner < 3; owner++) into.Add(new PreparedOwner(owner, new Vector3(owner * 100f, 0, 0), 20f));
+        }
+        PreparedPiece[] Plan(long owner) =>
+            [new((ulong)((owner * 10) + inputs[owner]), new Transform3D(Basis.Identity, new Vector3(owner * 100f, 0, 0)), Colors.White)];
+        ulong[] Drawn() => [.. layer.Multimesh.Canonical().Select(layer.Multimesh.IdAt)];
+
+        var scene = new ScenePreparation(verify: true);
+        long Plans()
+        {
+            var text = new System.Text.StringBuilder();
+            scene.Statistics(text);
+            string row = text.ToString().Split('\n').First(line => line.StartsWith("render_prepare\tinputs\t"));
+            return long.Parse(row.Split('\t')[7]);
+        }
+
+        int component = scene.Register("inputs", layer, List, Plan, owner => inputs[owner]);
+        scene.Reset(component);
+        scene.Regate(camera.Position);
+        scene.Drain();
+        Require(Drawn().SequenceEqual<ulong>([20, 10, 0]) && Plans() == 3, "a layer lists owners in its own order");
+
+        inputs[1] = 5;
+        Require(!scene.Regate(camera.Position), "a changed input waits for a regate");
+        scene.Refresh(component);
+        Require(scene.Regate(camera.Position) && scene.Queued == 1, "a refresh queues only the owner whose inputs changed");
+        scene.Drain();
+        Require(Drawn().SequenceEqual<ulong>([20, 15, 0]) && Plans() == 4, "an owner with changed inputs is planned again");
+
+        camera.QueueFree();
+        layer.QueueFree();
+    }
+
+    private void CheckPreparedEdits()
+    {
+        var layer = new InstanceLayer { Gated = true, DetailDistance = 1000f };
+        AddChild(layer);
+        layer.Multimesh.Mesh = new BoxMesh();
+        var camera = new Camera3D { Position = new Vector3(0, 100, 0) };
+        AddChild(camera);
+        camera.MakeCurrent();
+
+        // Owners and where each stands, east in metres. Each piece's id carries its owner's version.
+        var east = new Dictionary<long, float> { [0] = 0f, [1] = 100f, [2] = 200f };
+        var version = new Dictionary<long, long> { [0] = 0, [1] = 0, [2] = 0 };
+        void List(List<PreparedOwner> into)
+        {
+            foreach (long owner in east.Keys.Order()) into.Add(Where(owner));
+        }
+        PreparedOwner Where(long owner) => new(owner, new Vector3(east[owner], 0, 0), 20f);
+        PreparedPiece[] Plan(long owner) =>
+            [new((ulong)((owner * 10) + version[owner]), new Transform3D(Basis.Identity, new Vector3(east[owner], 0, 0)), Colors.White)];
+        ulong[] Drawn() => [.. layer.Multimesh.Canonical().Select(layer.Multimesh.IdAt)];
+
+        var scene = new ScenePreparation(verify: true);
+        int component = scene.Register("edits", layer, List, Plan);
+        scene.Reset(component);
+        scene.Regate(camera.Position);
+        scene.Drain();
+        Require(Drawn().SequenceEqual<ulong>([0, 10, 20]), "edited owners start drawn");
+
+        version[1] = 1;
+        scene.Touch(component, 1);
+        Require(Drawn().SequenceEqual<ulong>([0, 10, 20]), "a touched owner keeps its instances until rewritten");
+        Require(scene.Regate(camera.Position) && scene.Queued == 1, "a touch queues only its owner");
+        scene.Drain();
+        Require(Drawn().SequenceEqual<ulong>([0, 11, 20]), "a touched owner is planned again");
+
+        east[3] = 300f;
+        version[3] = 0;
+        scene.Relist(component, 3, Where(3));
+        east[2] = 600f;
+        version[2] = 1;
+        scene.Relist(component, 2, Where(2));
+        east.Remove(0);
+        scene.Relist(component, 0, null);
+        Require(Drawn().SequenceEqual<ulong>([11, 20]), "a relisted vanished owner loses its instances at once");
+        Require(scene.Regate(camera.Position) && scene.Queued == 2, "relisting queues only new and moved owners");
+        scene.Drain();
+        Require(Drawn().SequenceEqual<ulong>([11, 21, 30]), "new and moved owners are planned where they now stand");
+
+        camera.QueueFree();
+        layer.QueueFree();
+        CheckPlotTouches();
+    }
+
+    private static bool Throws(Action action)
+    {
+        try { action(); return false; }
+        catch (InvalidOperationException) { return true; }
     }
 
     private static void Require(bool condition, string name)

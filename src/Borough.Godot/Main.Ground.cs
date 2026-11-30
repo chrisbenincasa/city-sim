@@ -59,68 +59,158 @@ public partial class Main
     /// neither of them is deciding.</b>
     /// </para>
     /// </remarks>
-    private System.Collections.Generic.IEnumerable<(ulong Id, Transform3D Where, Color What)>
-        Plots()
+    private (ulong Id, Transform3D Where, Color What)? Plot(int slot)
     {
         LotTable lots = _world.Lots;
-
-        for (int slot = 0; slot < lots.Rows.SlotCount; slot++)
+        if (slot >= lots.Rows.SlotCount || !lots.Rows.IsLive(slot) || !lots.IsVacant(slot))
         {
-            if (!lots.Rows.IsLive(slot) || !lots.IsVacant(slot))
+            return null;
+        }
+
+        OrientedRectangle parcel = lots.Parcel(slot);
+        if (parcel.AxisEastQ16 != Q16.One || parcel.AxisNorthQ16 != 0)
+        {
+            float wide = parcel.Wide * MetresPerTile, deep = parcel.Deep * MetresPerTile;
+            if (Mathf.Min(wide, deep) < MinFrontageMetres) return null;
+            return (lots.Rows.IdAt(slot),
+                new Transform3D(RectangleBasis(parcel) * Basis.FromScale(new Vector3(wide, .01f, deep)),
+                    RectanglePoint(parcel, parcel.Wide * .5f, .02f, parcel.Deep * .5f)),
+                new Color(.42f, .52f, .30f).SrgbToLinear());
+        }
+
+        // ⚠ THE PAD IS THE LOT'S PARCEL, which is what a vacant Lot has always been trying
+        // to draw -- the ground the city would build on. Before plans/0052 stage 1 the shell
+        // had to invent it, and it invented a DIFFERENT rectangle here than Buildings() did.
+        LandRectangle frame = ParcelFrame(slot);
+        int wideTiles = frame.Width;
+        int deepTiles = frame.Height;
+
+        if (wideTiles <= 0 || deepTiles <= 0)
+        {
+            return null;
+        }
+
+        float west = frame.X * MetresPerTile;
+        float south = frame.Y * MetresPerTile;
+        float eastEdge = west + wideTiles * MetresPerTile;
+        float northEdge = south + deepTiles * MetresPerTile;
+        if (lots.AxisEastQ16[slot] == Q16.One && lots.AxisNorthQ16[slot] == 0
+            && Frontage.BlockOf(_world.Roads.Streets, lots.East[slot], lots.North[slot],
+            (StreetSide)lots.Side[slot], out int column, out int row)
+            && ZoneInterior(column, row) is { } interior)
+        {
+            var half = interior.Basis.Scale * .5f;
+            west = Math.Max(west, interior.Origin.X - half.X);
+            eastEdge = Math.Min(eastEdge, interior.Origin.X + half.X);
+            south = Math.Max(south, -interior.Origin.Z - half.Z);
+            northEdge = Math.Min(northEdge, -interior.Origin.Z + half.Z);
+        }
+        float parcelWide = eastEdge - west, parcelDeep = northEdge - south;
+        if (Mathf.Min(parcelWide, parcelDeep) < MinFrontageMetres) return null;
+        float east = (west + eastEdge) * .5f, north = (south + northEdge) * .5f;
+
+        // Keep road and path surfaces above the vacant parcel.
+        Vector3 plan = new(parcelWide, 0.01f, parcelDeep);
+
+        return (
+            lots.Rows.IdAt(slot),
+            OnLot(slot, new Transform3D(Basis.FromScale(plan), new Vector3(east, 0.02f, -north))),
+            new Color(0.42f, 0.52f, 0.30f).SrgbToLinear());
+    }
+
+    /// <summary>What every plot and zone was written against. A change replots the whole city.</summary>
+    private readonly record struct PlotBasis(Borough.Core.Entities.World? World, BlockLattice? Lattice);
+
+    private PlotBasis _plotBasis;
+    private readonly PlotTouches _plotTouches = new();
+    private bool[] _plotDrawn = [];
+    private int _zonedSlots;
+    private readonly List<(long West, long South, long East, long North)> _replotGround = [];
+    private readonly List<InstanceValue> _plotValues = [];
+    private readonly List<ulong> _plotPieceIds = [];
+
+    /// <summary>
+    /// Rewrites the plots and zones that the Tick's Lot and rectangle changes reach, and the plots
+    /// on the ground <see cref="Repave"/> recorded.
+    /// </summary>
+    private void Replot(WorldChanges changes)
+    {
+        var basis = new PlotBasis(_world, _world.Roads.Streets.Lattice);
+        if (basis != _plotBasis)
+        {
+            _plotBasis = basis;
+            _replotGround.Clear();
+            PlotAll();
+            return;
+        }
+        if (changes.Lots.IsEmpty && changes.PermissionRectangles.IsEmpty && _replotGround.Count == 0) return;
+
+        var lots = new SortedSet<int>();
+        var zones = new SortedSet<int>();
+        _plotTouches.Find(_world, changes.Lots, changes.PermissionRectangles, _replotGround, lots, zones);
+        _replotGround.Clear();
+        foreach (int slot in lots) WritePlot(slot);
+        _zonedSlots = Math.Max(_zonedSlots, _world.PermissionRectangles.Rows.SlotCount);
+        foreach (int slot in zones) WriteOwner(_zones, slot, ZonedBlock(slot));
+    }
+
+    private void PlotAll()
+    {
+        _plotTouches.Reset(_world);
+        int lots = Math.Max(_plotDrawn.Length, _world.Lots.Rows.SlotCount);
+        _plotDrawn = new bool[_world.Lots.Rows.SlotCount];
+        _vacantLots = 0;
+        for (int slot = 0; slot < lots; slot++) WritePlot(slot);
+
+        int zones = Math.Max(_zonedSlots, _world.PermissionRectangles.Rows.SlotCount);
+        _zonedSlots = _world.PermissionRectangles.Rows.SlotCount;
+        for (int slot = 0; slot < zones; slot++) WriteOwner(_zones, slot, ZonedBlock(slot));
+    }
+
+    private void WritePlot(int slot)
+    {
+        int slots = _world.Lots.Rows.SlotCount;
+        if (slot >= _plotDrawn.Length && slot < slots) Array.Resize(ref _plotDrawn, slots);
+        var piece = Plot(slot);
+        WriteOwner(_plots, slot, piece);
+        if (slot >= _plotDrawn.Length) return;
+        if (_plotDrawn[slot]) _vacantLots--;
+        if (piece is not null) _vacantLots++;
+        _plotDrawn[slot] = piece is not null;
+    }
+
+    private void WriteOwner(InstanceLayer layer, long owner, (ulong Id, Transform3D Where, Color What)? piece)
+    {
+        _plotValues.Clear();
+        _plotPieceIds.Clear();
+        if (piece is { } one)
+        {
+            _plotValues.Add(new InstanceValue(one.Where, one.What));
+            _plotPieceIds.Add(one.Id);
+        }
+        layer.Multimesh.Write(owner, _plotValues, _plotPieceIds);
+    }
+
+    /// <summary>Checks every plot and zone, and the count of vacant Lots drawn, against a whole-city plan.</summary>
+    private void VerifyPlots()
+    {
+        int vacant = 0;
+        Compare(_plots, _world.Lots.Rows.SlotCount, Plot, ref vacant);
+        if (vacant != _vacantLots) throw new InvalidOperationException("Incremental plot count differs from a full rebuild.");
+        int zones = 0;
+        Compare(_zones, _world.PermissionRectangles.Rows.SlotCount, ZonedBlock, ref zones);
+
+        void Compare(InstanceLayer layer, int slots, Func<int, (ulong Id, Transform3D Where, Color What)?> plan, ref int count)
+        {
+            var held = layer.Multimesh.Snapshot();
+            for (int slot = 0; slot < slots; slot++)
             {
-                continue;
+                if (plan(slot) is not { } piece) continue;
+                count++;
+                if (!held.TryGetValue((piece.Id, 0), out var value) || value != new InstanceValue(piece.Where, piece.What))
+                    throw new InvalidOperationException($"Incremental {layer.Name} owner {slot} differs from a full rebuild at Tick {_world.Tick.Raw}.");
             }
-
-            OrientedRectangle parcel = lots.Parcel(slot);
-            if (parcel.AxisEastQ16 != Q16.One || parcel.AxisNorthQ16 != 0)
-            {
-                float wide = parcel.Wide * MetresPerTile, deep = parcel.Deep * MetresPerTile;
-                if (Mathf.Min(wide, deep) < MinFrontageMetres) continue;
-                yield return (lots.Rows.IdAt(slot),
-                    new Transform3D(RectangleBasis(parcel) * Basis.FromScale(new Vector3(wide, .01f, deep)),
-                        RectanglePoint(parcel, parcel.Wide * .5f, .02f, parcel.Deep * .5f)),
-                    new Color(.42f, .52f, .30f).SrgbToLinear());
-                continue;
-            }
-
-            // ⚠ THE PAD IS THE LOT'S PARCEL, which is what a vacant Lot has always been trying
-            // to draw -- the ground the city would build on. Before plans/0052 stage 1 the shell
-            // had to invent it, and it invented a DIFFERENT rectangle here than Buildings() did.
-            LandRectangle frame = ParcelFrame(slot);
-            int wideTiles = frame.Width;
-            int deepTiles = frame.Height;
-
-            if (wideTiles <= 0 || deepTiles <= 0)
-            {
-                continue;
-            }
-
-            float west = frame.X * MetresPerTile;
-            float south = frame.Y * MetresPerTile;
-            float eastEdge = west + wideTiles * MetresPerTile;
-            float northEdge = south + deepTiles * MetresPerTile;
-            if (lots.AxisEastQ16[slot] == Q16.One && lots.AxisNorthQ16[slot] == 0
-                && Frontage.BlockOf(_world.Roads.Streets, lots.East[slot], lots.North[slot],
-                (StreetSide)lots.Side[slot], out int column, out int row)
-                && ZoneInterior(column, row) is { } interior)
-            {
-                var half = interior.Basis.Scale * .5f;
-                west = Math.Max(west, interior.Origin.X - half.X);
-                eastEdge = Math.Min(eastEdge, interior.Origin.X + half.X);
-                south = Math.Max(south, -interior.Origin.Z - half.Z);
-                northEdge = Math.Min(northEdge, -interior.Origin.Z + half.Z);
-            }
-            float parcelWide = eastEdge - west, parcelDeep = northEdge - south;
-            if (Mathf.Min(parcelWide, parcelDeep) < MinFrontageMetres) continue;
-            float east = (west + eastEdge) * .5f, north = (south + northEdge) * .5f;
-
-            // Keep road and path surfaces above the vacant parcel.
-            Vector3 plan = new(parcelWide, 0.01f, parcelDeep);
-
-            yield return (
-                lots.Rows.IdAt(slot),
-                OnLot(slot, new Transform3D(Basis.FromScale(plan), new Vector3(east, 0.02f, -north))),
-                new Color(0.42f, 0.52f, 0.30f).SrgbToLinear());
+            if (held.Count != count) throw new InvalidOperationException($"Incremental {layer.Name} count differs from a full rebuild.");
         }
     }
 
@@ -469,28 +559,26 @@ public partial class Main
     /// Outside it there is no lattice to avoid and the test is not applied — ***a regular gap in open
     /// country would draw the road grid where there are no roads.***
     /// </para>
+    /// <para>
+    /// Each Cell owns its trees and its rocks. A change to the inputs all Cells share resets both
+    /// components. Otherwise the next regate re-plans only the Cells whose own inputs changed.
+    /// </para>
     /// </remarks>
     private void Scatter()
     {
         int block = _world.Roads.Streets.BlockTiles;
-        int lots = _world.Rules.Lots.LotsPerSegment;
         float reach = Mathf.Max(_span * 1.6f, 2_048f);
         Rect2 window = _laid.Grow(reach);
-        _trees.BuildFrom();
-        _rocks.BuildFrom();
-        if (_trees.Ground() is { } woods && _rocks.Ground() is { } stony)
-            window = window.Intersection(woods.Merge(stony));
         int fromEast = Mathf.Max(0, (int)(window.Position.X / CellGrid.MetresPerCell));
         int fromNorth = Mathf.Max(0, (int)(window.Position.Y / CellGrid.MetresPerCell));
         int toEast = Mathf.Min(CellGrid.WorldCells - 1, (int)(window.End.X / CellGrid.MetresPerCell));
         int toNorth = Mathf.Min(CellGrid.WorldCells - 1, (int)(window.End.Y / CellGrid.MetresPerCell));
-        if (!window.HasArea() || toEast < fromEast || toNorth < fromNorth)
-        {
-            _trees.Multimesh.VisibleInstanceCount = 0;
-            _rocks.Multimesh.VisibleInstanceCount = 0;
-            return;
-        }
-        IndexFoliageBuildings(window);
+        if (!window.HasArea()) toEast = fromEast - 1;
+
+        _submerged.Clear();
+        var water = _world.WaterCells;
+        for (int slot = 0; slot < water.Rows.SlotCount; slot++)
+            if (water.Rows.IsLive(slot)) _submerged.Add(new Vector2I(water.East[slot].Raw, water.North[slot].Raw));
 
         // ⚠ THE YARD TEST FOLLOWS THE PAVING AND NOT THE LOTS. `SyntheticCity` lays a lattice larger
         // than it subdivides (`plans/0049` F8), so a rectangle drawn round the Lots leaves paved
@@ -500,100 +588,166 @@ public partial class Main
         // `_laid.Grow(_span * 0.5f)` suppressed a city-width of countryside in every direction, so
         // the bigger the city the barer its surroundings -- plans/0051 F7. One block of slack is
         // kept because a Node is a centreline and a carriageway has width.
-        Rect2 paved = _paved.Grow(block * MetresPerTile);
+        var basis = new ScatterBasis(
+            _world, fromEast, fromNorth, toEast, toNorth, _paved.Grow(block * MetresPerTile),
+            _world.Rules.Lots.LotsPerSegment, _world.Roads.Streets.Lattice);
+
+        if (basis != _scatterBasis)
+        {
+            _scatterBasis = basis;
+            _scene.Reset(_treeComponent);
+            _scene.Reset(_rockComponent);
+        }
+        else
+        {
+            _scene.Refresh(_treeComponent);
+            _scene.Refresh(_rockComponent);
+        }
+    }
+
+    /// <summary>What every Cell's scatter reads besides its own Cell. A change re-lists and re-plans every Cell.</summary>
+    /// <remarks>
+    /// <see cref="InAYard"/> also reads which lattice edges hold Streets. A road edit re-plans only
+    /// the Cells near it, through <see cref="Repave"/>.
+    /// </remarks>
+    private readonly record struct ScatterBasis(
+        Borough.Core.Entities.World? World, int FromEast, int FromNorth, int ToEast, int ToNorth, Rect2 Paved, int Lots,
+        BlockLattice? Lattice);
+
+    private static long CellOwner(int east, int north) => ((long)north * CellGrid.WorldCells) + east;
+
+    private static (int East, int North) OwnerCell(long owner) =>
+        ((int)(owner % CellGrid.WorldCells), (int)(owner / CellGrid.WorldCells));
+
+    private static bool Rocky(TerrainKind kind) => kind is TerrainKind.Rock or TerrainKind.ThinSoil;
+
+    private void TreeOwners(List<PreparedOwner> into) => ScatterOwners(into, rocks: false);
+
+    private void RockOwners(List<PreparedOwner> into) => ScatterOwners(into, rocks: true);
+
+    /// <summary>Each Cell in the scatter window that could ever draw a tree, or a rock.</summary>
+    /// <remarks>
+    /// Woodland never grows past the count the seed laid, and terrain is fixed at world creation,
+    /// so a Cell left out here stays empty until the window is listed again.
+    /// </remarks>
+    private void ScatterOwners(List<PreparedOwner> into, bool rocks)
+    {
         WoodlandCellTable trees = _world.Layers.Woodland;
         TerrainCellTable ground = _world.Layers.Terrain;
-        var submerged = new HashSet<Vector2I>();
-        var water = _world.WaterCells;
-        for (int slot = 0; slot < water.Rows.SlotCount; slot++)
-            if (water.Rows.IsLive(slot)) submerged.Add(new Vector2I(water.East[slot].Raw, water.North[slot].Raw));
-        int crowns = 0;
-        int stones = 0;
-
-        // Stable city-centred order; residency and upload priority belong to InstanceBuffer.
-        Vector2 anchor = CityAnchor(paved);
-        var cells = new List<Vector2I>((toEast - fromEast + 1) * (toNorth - fromNorth + 1));
-
-        for (int north = fromNorth; north <= toNorth; north++)
+        ScatterBasis basis = _scatterBasis;
+        for (int north = basis.FromNorth; north <= basis.ToNorth; north++)
         {
-            for (int east = fromEast; east <= toEast; east++)
+            for (int east = basis.FromEast; east <= basis.ToEast; east++)
             {
-                cells.Add(new Vector2I(east, north));
-            }
-        }
-
-        cells.Sort((left, right) =>
-        {
-            int order = CellReach(left, anchor).CompareTo(CellReach(right, anchor));
-
-            // ⚠ TIES BROKEN ON THE INDEX so the order is total. `List.Sort` is introsort and is not
-            // stable, and an unstable order here is a woodland that rearranges itself whenever a
-            // Building is put up -- the one thing `Scramble` was chosen to prevent.
-            return order != 0 ? order
-                : left.Y != right.Y ? left.Y.CompareTo(right.Y)
-                : left.X.CompareTo(right.X);
-        });
-
-        foreach (Vector2I cell in cells)
-        {
-            if (submerged.Contains(cell)) continue;
-            {
-                int east = cell.X;
-                int north = cell.Y;
-
                 var at = new Cells(east);
                 var up = new Cells(north);
-                ulong key = Scramble(((ulong)(uint)north << 20) | (uint)east);
-                int wooded = trees.At(at, up);
-                int wants = wooded * CrownsPerCell / CellGrid.TilesInCell;
-                TerrainKind kind = ground.At(at, up);
-                int rocky = kind is TerrainKind.Rock or TerrainKind.ThinSoil ? 3 : 0;
+                if (rocks ? !Rocky(ground.At(at, up)) : trees.PotentialAt(at, up) == 0) continue;
 
-                for (int i = 0; i < wants + rocky; i++)
-                {
-                    ulong identity = ((ulong)(uint)north << 32) | ((ulong)(uint)east << 16) | (uint)(i + 1);
-                    ulong draw = Scramble(key + (ulong)i);
-                    float x = (east * CellGrid.MetresPerCell) + ((draw & 0xFFFu) / 4095f * CellGrid.MetresPerCell);
-                    float z = (north * CellGrid.MetresPerCell) + (((draw >> 12) & 0xFFFu) / 4095f * CellGrid.MetresPerCell);
+                // A piece's reach is tested at extent 32 from a ground point inside its Cell.
+                into.Add(new PreparedOwner(
+                    CellOwner(east, north),
+                    new Vector3((east + 0.5f) * CellGrid.MetresPerCell, 0f, -(north + 0.5f) * CellGrid.MetresPerCell),
+                    (CellGrid.MetresPerCell * 0.5f) + 32f));
+            }
+        }
+    }
 
-                    if (!(i < wants ? _trees : _rocks).Reaches(new Vector3(x, 0f, -z))) continue;
+    /// <summary>Changes whenever the Cell's woodland, terrain, water or nearby footprints change.</summary>
+    private long ScatterInputs(long owner)
+    {
+        (int east, int north) = OwnerCell(owner);
+        var cell = new Vector2I(east, north);
+        var at = new Cells(east);
+        var up = new Cells(north);
+        long footprints = _foliageBlocks.TryGetValue(cell, out FoliageCell? near) ? near.Stamp : 0;
 
-                    if (BuildingExcludesFoliage(new Vector2(x, z))
-                        || (paved.HasPoint(new Vector2(x, z)) && !InAYard(x, z, lots)))
-                    {
-                        continue;
-                    }
+        return (footprints << 24)
+            | ((long)_world.Layers.Woodland.At(at, up) << 9)
+            | ((long)_world.Layers.Terrain.At(at, up) << 1)
+            | (_submerged.Contains(cell) ? 1L : 0L);
+    }
 
-                    if (i < wants)
-                    {
-                        float tall = 7f + (((draw >> 24) & 0xFFu) / 255f * 9f);
-                        float broad = tall * (0.45f + (((draw >> 32) & 0x3Fu) / 63f * 0.3f));
+    // The ground point keeps the whole-city scatter's reach test, which ignored a piece's height.
+    private static bool ScatterReaches(InstanceLayer layer, PreparedPiece piece) =>
+        layer.Reaches(new Vector3(piece.Where.Origin.X, 0f, piece.Where.Origin.Z));
 
-                        _trees.Multimesh.Identity(crowns, identity);
-                        _trees.Multimesh.SetInstanceTransform(
-                            crowns,
-                            new Transform3D(YawScaled((draw & 255) / 255f * Mathf.Tau, new Vector3(broad, tall, broad)),
-                                new Vector3(x, 0.05f, -z)));
-                        float shade = 0.88f + ((draw >> 40) & 255) / 255f * 0.24f;
-                        _trees.Multimesh.SetInstanceColor(crowns++, new Color(shade, shade, shade));
-                    }
-                    else
-                    {
-                        float lump = 1.6f + (((draw >> 24) & 0xFFu) / 255f * 3.4f);
+    private PreparedPiece[] Trees(long owner) => CellScatter(owner, rocks: false);
 
-                        _rocks.Multimesh.Identity(stones, identity);
-                        _rocks.Multimesh.SetInstanceTransform(
-                            stones++,
-                            new Transform3D(
-                                Basis.FromScale(new Vector3(lump, lump * 0.6f, lump * 0.8f)),
-                                new Vector3(x, lump * 0.3f, -z)));
-                    }
-                }
+    private PreparedPiece[] Rocks(long owner) => CellScatter(owner, rocks: true);
+
+    /// <summary>One Cell's trees, or its rocks, in the order the Cell draws them.</summary>
+    private PreparedPiece[] CellScatter(long owner, bool rocks)
+    {
+        (int east, int north) = OwnerCell(owner);
+        if (_submerged.Contains(new Vector2I(east, north))) return [];
+
+        int lots = _scatterBasis.Lots;
+        Rect2 paved = _scatterBasis.Paved;
+        var at = new Cells(east);
+        var up = new Cells(north);
+        ulong key = Scramble(((ulong)(uint)north << 20) | (uint)east);
+        int wants = _world.Layers.Woodland.At(at, up) * CrownsPerCell / CellGrid.TilesInCell;
+        int rocky = Rocky(_world.Layers.Terrain.At(at, up)) ? 3 : 0;
+        int first = rocks ? wants : 0;
+        int end = rocks ? wants + rocky : wants;
+        var pieces = new List<PreparedPiece>(end - first);
+
+        for (int i = first; i < end; i++)
+        {
+            ulong identity = ((ulong)(uint)north << 32) | ((ulong)(uint)east << 16) | (uint)(i + 1);
+            ulong draw = Scramble(key + (ulong)i);
+            float x = (east * CellGrid.MetresPerCell) + ((draw & 0xFFFu) / 4095f * CellGrid.MetresPerCell);
+            float z = (north * CellGrid.MetresPerCell) + (((draw >> 12) & 0xFFFu) / 4095f * CellGrid.MetresPerCell);
+
+            if (BuildingExcludesFoliage(new Vector2(x, z))
+                || (paved.HasPoint(new Vector2(x, z)) && !InAYard(x, z, lots)))
+            {
+                continue;
+            }
+
+            if (!rocks)
+            {
+                float tall = 7f + (((draw >> 24) & 0xFFu) / 255f * 9f);
+                float broad = tall * (0.45f + (((draw >> 32) & 0x3Fu) / 63f * 0.3f));
+                float shade = 0.88f + ((draw >> 40) & 255) / 255f * 0.24f;
+                pieces.Add(new PreparedPiece(
+                    identity,
+                    new Transform3D(YawScaled((draw & 255) / 255f * Mathf.Tau, new Vector3(broad, tall, broad)),
+                        new Vector3(x, 0.05f, -z)),
+                    new Color(shade, shade, shade)));
+            }
+            else
+            {
+                float lump = 1.6f + (((draw >> 24) & 0xFFu) / 255f * 3.4f);
+                pieces.Add(new PreparedPiece(
+                    identity,
+                    new Transform3D(
+                        Basis.FromScale(new Vector3(lump, lump * 0.6f, lump * 0.8f)),
+                        new Vector3(x, lump * 0.3f, -z)),
+                    Colors.White));
             }
         }
 
-        _trees.Multimesh.VisibleInstanceCount = crowns;
-        _rocks.Multimesh.VisibleInstanceCount = stones;
+        return [.. pieces];
+    }
+
+    /// <summary>Orders Cells city-centred: by distance from <see cref="CityAnchor"/>, then north, then east.</summary>
+    private void SortCells(long[] owners)
+    {
+        Vector2 anchor = CityAnchor(_scatterBasis.Paved);
+        var keyed = new (float Reach, long Owner)[owners.Length];
+        for (int i = 0; i < owners.Length; i++)
+        {
+            (int east, int north) = OwnerCell(owners[i]);
+            keyed[i] = (CellReach(new Vector2I(east, north), anchor), owners[i]);
+        }
+
+        // ⚠ TIES BROKEN ON THE OWNER so the order is total. An unstable order here is a woodland
+        // that rearranges itself whenever a Building is put up -- the one thing `Scramble` was
+        // chosen to prevent.
+        Array.Sort(keyed, static (left, right) =>
+            left.Reach != right.Reach ? left.Reach.CompareTo(right.Reach) : left.Owner.CompareTo(right.Owner));
+        for (int i = 0; i < owners.Length; i++) owners[i] = keyed[i].Owner;
     }
 
     // Equal to `Basis.FromEuler(new(0, yaw, 0)) * Basis.FromScale(scale)`, which composes three
@@ -1111,44 +1265,41 @@ public partial class Main
     /// in <c>plans/0012</c>.
     /// </para>
     /// </remarks>
-    private System.Collections.Generic.IEnumerable<(ulong Id, Transform3D Where, Color What)> Paving()
+    private System.Collections.Generic.IEnumerable<(ulong Id, Transform3D Where, Color What)> Paving(int slot)
     {
         RoadSegmentTable segments = _world.Roads.Segments;
         RoadNodeTable nodes = _world.Roads.Nodes;
 
-        for (int slot = 0; slot < segments.Rows.SlotCount; slot++)
+        if (!segments.Rows.IsLive(slot)
+            || !nodes.Rows.TryResolve(segments.NodeA[slot], out int a)
+            || !nodes.Rows.TryResolve(segments.NodeB[slot], out int b))
         {
-            if (!segments.Rows.IsLive(slot)
-                || !nodes.Rows.TryResolve(segments.NodeA[slot], out int a)
-                || !nodes.Rows.TryResolve(segments.NodeB[slot], out int b))
-            {
-                continue;
-            }
+            yield break;
+        }
 
-            var from = new Vector3(
-                nodes.East[a].Raw * MetresPerTile, 0f, -nodes.North[a].Raw * MetresPerTile);
-            var to = new Vector3(
-                nodes.East[b].Raw * MetresPerTile, 0f, -nodes.North[b].Raw * MetresPerTile);
+        var from = new Vector3(
+            nodes.East[a].Raw * MetresPerTile, 0f, -nodes.North[a].Raw * MetresPerTile);
+        var to = new Vector3(
+            nodes.East[b].Raw * MetresPerTile, 0f, -nodes.North[b].Raw * MetresPerTile);
 
-            if (from.IsEqualApprox(to))
-            {
-                continue;
-            }
+        if (from.IsEqualApprox(to))
+        {
+            yield break;
+        }
 
-            (float wide, Color paint) = (RoadKind)segments.Kind[slot] switch
-            {
-                RoadKind.Arterial => (ArterialWidthMetres, Arterial),
-                RoadKind.FootPath => (FootPathWidthMetres,
-                    _servedSegments.Contains(segments.Rows.IdAt(slot)) ? Flagstone : Carriageway),
-                _ => (CarriagewayWidthMetres, Carriageway),
-            };
+        (float wide, Color paint) = (RoadKind)segments.Kind[slot] switch
+        {
+            RoadKind.Arterial => (ArterialWidthMetres, Arterial),
+            RoadKind.FootPath => (FootPathWidthMetres,
+                _servedSegments.Contains(segments.Rows.IdAt(slot)) ? Flagstone : Carriageway),
+            _ => (CarriagewayWidthMetres, Carriageway),
+        };
 
-            foreach (Transform3D chord in Chords(segments.Centerline[slot], from, to, wide))
-            {
-                // ⚠ LINEAR, because a MultiMesh instance colour is multiplied into albedo in linear
-                // space and the constants above are stated in sRGB like every other palette entry here.
-                yield return (segments.Rows.IdAt(slot), chord, paint.SrgbToLinear());
-            }
+        foreach (Transform3D chord in Chords(segments.Centerline[slot], from, to, wide))
+        {
+            // ⚠ LINEAR, because a MultiMesh instance colour is multiplied into albedo in linear
+            // space and the constants above are stated in sRGB like every other palette entry here.
+            yield return (segments.Rows.IdAt(slot), chord, paint.SrgbToLinear());
         }
     }
 
@@ -1327,71 +1478,68 @@ public partial class Main
     /// </para>
     /// </remarks>
     private System.Collections.Generic.IEnumerable<(ulong Id, Transform3D Where, Color What)>
-        Footways()
+        Footways(int slot)
     {
         RoadSegmentTable segments = _world.Roads.Segments;
         RoadNodeTable nodes = _world.Roads.Nodes;
 
-        for (int slot = 0; slot < segments.Rows.SlotCount; slot++)
+        if (!segments.Rows.IsLive(slot)
+            || !nodes.Rows.TryResolve(segments.NodeA[slot], out int a)
+            || !nodes.Rows.TryResolve(segments.NodeB[slot], out int b))
         {
-            if (!segments.Rows.IsLive(slot)
-                || !nodes.Rows.TryResolve(segments.NodeA[slot], out int a)
-                || !nodes.Rows.TryResolve(segments.NodeB[slot], out int b))
+            yield break;
+        }
+
+        if ((Modes(segments, slot) & (TravelMode.Foot | TravelMode.Car))
+            != (TravelMode.Foot | TravelMode.Car))
+        {
+            yield break;
+        }
+
+        var run = new Run(segments.Centerline[slot], NodeAt(nodes, a), NodeAt(nodes, b));
+
+        float half = ((RoadKind)segments.Kind[slot] == RoadKind.Arterial
+            ? ArterialWidthMetres
+            : CarriagewayWidthMetres) * 0.5f;
+
+        float length = run.Length;
+        (Vector3 ahead, Vector3 behind) = (run.Ahead(0f), -run.Ahead(length));
+        Color paint = Flagstone.SrgbToLinear();
+        ulong id = segments.Rows.IdAt(slot);
+
+        for (int lateral = 1; lateral >= -1; lateral -= 2)
+        {
+            // The pavement's own two edges, measured out from the carriageway: it begins where
+            // the kerb band ends and ends at the whole footway's width.
+            float low = Trim(Mitre(a, slot, ahead, Left(ahead) * lateral, half,
+                KerbWidthMetres, FootwayWidthMetres), length);
+            float high = length - Trim(Mitre(b, slot, behind, -Left(behind) * lateral, half,
+                KerbWidthMetres, FootwayWidthMetres), length);
+
+            if (high <= low)
             {
                 continue;
             }
 
-            if ((Modes(segments, slot) & (TravelMode.Foot | TravelMode.Car))
-                != (TravelMode.Foot | TravelMode.Car))
+            foreach (Transform3D piece in Strip(run, low, high,
+                lateral * (half + KerbWidthMetres + (PavementWidthMetres * 0.5f)), PavementWidthMetres, 1f))
             {
-                continue;
+                yield return (id, piece, paint);
             }
+        }
 
-            var run = new Run(segments.Centerline[slot], NodeAt(nodes, a), NodeAt(nodes, b));
+        // The head of a dead end, at either end or both. The strips above already ran back past
+        // the node by FootwayWidthMetres, so this closes the U between them.
+        float span = 2f * (half + KerbWidthMetres);
 
-            float half = ((RoadKind)segments.Kind[slot] == RoadKind.Arterial
-                ? ArterialWidthMetres
-                : CarriagewayWidthMetres) * 0.5f;
+        if (DeadEnd(a, slot))
+        {
+            yield return (id, Head(run.From, ahead, span, KerbWidthMetres, FootwayWidthMetres, 1f), paint);
+        }
 
-            float length = run.Length;
-            (Vector3 ahead, Vector3 behind) = (run.Ahead(0f), -run.Ahead(length));
-            Color paint = Flagstone.SrgbToLinear();
-            ulong id = segments.Rows.IdAt(slot);
-
-            for (int lateral = 1; lateral >= -1; lateral -= 2)
-            {
-                // The pavement's own two edges, measured out from the carriageway: it begins where
-                // the kerb band ends and ends at the whole footway's width.
-                float low = Trim(Mitre(a, slot, ahead, Left(ahead) * lateral, half,
-                    KerbWidthMetres, FootwayWidthMetres), length);
-                float high = length - Trim(Mitre(b, slot, behind, -Left(behind) * lateral, half,
-                    KerbWidthMetres, FootwayWidthMetres), length);
-
-                if (high <= low)
-                {
-                    continue;
-                }
-
-                foreach (Transform3D piece in Strip(run, low, high,
-                    lateral * (half + KerbWidthMetres + (PavementWidthMetres * 0.5f)), PavementWidthMetres, 1f))
-                {
-                    yield return (id, piece, paint);
-                }
-            }
-
-            // The head of a dead end, at either end or both. The strips above already ran back past
-            // the node by FootwayWidthMetres, so this closes the U between them.
-            float span = 2f * (half + KerbWidthMetres);
-
-            if (DeadEnd(a, slot))
-            {
-                yield return (id, Head(run.From, ahead, span, KerbWidthMetres, FootwayWidthMetres, 1f), paint);
-            }
-
-            if (DeadEnd(b, slot))
-            {
-                yield return (id, Head(run.To, behind, span, KerbWidthMetres, FootwayWidthMetres, 1f), paint);
-            }
+        if (DeadEnd(b, slot))
+        {
+            yield return (id, Head(run.To, behind, span, KerbWidthMetres, FootwayWidthMetres, 1f), paint);
         }
     }
 
@@ -1400,49 +1548,64 @@ public partial class Main
     /// The band stops at each junction on the pavement's <see cref="Mitre"/>, one step nearer the road,
     /// so it never runs across the junction it ends at.
     /// </remarks>
-    private System.Collections.Generic.IEnumerable<(ulong Id, Transform3D Where, Color What)>
-        Kerbs()
+    private PreparedPiece[] Kerbs(long owner)
     {
-        if (_kerbs.Ground() is { } reached && !reached.HasArea()) yield break;
+        int slot = (int)owner;
+        if (!KerbRun(slot, out int a, out int b, out Run run, out float carriageway)) return [];
+
+        var pieces = new List<PreparedPiece>();
+        foreach ((ulong id, Transform3D where, Color what) in SegmentKerbs(slot, a, b, run, carriageway))
+        {
+            pieces.Add(new PreparedPiece(id, where, what));
+        }
+        return [.. pieces];
+    }
+
+    /// <summary>Each served kerbed Segment, with a cube that holds all of its kerb.</summary>
+    private void KerbOwners(List<PreparedOwner> into)
+    {
+        for (int slot = 0; slot < _world.Roads.Segments.Rows.SlotCount; slot++)
+        {
+            if (KerbOwner(slot) is { } owner) into.Add(owner);
+        }
+    }
+
+    // Every point of a Segment lies within half its length of its chord's midpoint.
+    private PreparedOwner? KerbOwner(int slot) =>
+        KerbRun(slot, out _, out _, out Run run, out float carriageway)
+            ? new PreparedOwner(slot, (run.From + run.To) * 0.5f, run.Length * 0.5f + carriageway)
+            : null;
+
+    /// <summary>Whether the Segment is served and carries both feet and cars, and so has a kerb.</summary>
+    private bool KerbRun(int slot, out int a, out int b, out Run run, out float carriageway)
+    {
         RoadSegmentTable segments = _world.Roads.Segments;
         RoadNodeTable nodes = _world.Roads.Nodes;
+        run = default;
+        carriageway = 0f;
+        b = 0;
 
-        for (int slot = 0; slot < segments.Rows.SlotCount; slot++)
+        if (slot >= segments.Rows.SlotCount
+            || !segments.Rows.IsLive(slot)
+            || !_servedSegments.Contains(segments.Rows.IdAt(slot))
+            || !nodes.Rows.TryResolve(segments.NodeA[slot], out a)
+            || !nodes.Rows.TryResolve(segments.NodeB[slot], out b))
         {
-            if (!segments.Rows.IsLive(slot)
-                || !nodes.Rows.TryResolve(segments.NodeA[slot], out int a)
-                || !nodes.Rows.TryResolve(segments.NodeB[slot], out int b))
-            {
-                continue;
-            }
-
-            if ((Modes(segments, slot) & (TravelMode.Foot | TravelMode.Car))
-                != (TravelMode.Foot | TravelMode.Car))
-            {
-                continue;
-            }
-
-            var run = new Run(segments.Centerline[slot], NodeAt(nodes, a), NodeAt(nodes, b));
-
-            float carriageway = (RoadKind)segments.Kind[slot] == RoadKind.Arterial
-                ? ArterialWidthMetres
-                : CarriagewayWidthMetres;
-
-            float length = run.Length;
-
-            // Every point of a Segment lies within half its length of its chord's midpoint.
-            if (!_kerbs.Reaches((run.From + run.To) * 0.5f, length * 0.5f + carriageway)) continue;
-
-            if (!_kerbPieces.TryGetValue(slot, out var pieces))
-            {
-                _kerbPieces.Add(slot, pieces = [.. SegmentKerbs(slot, a, b, run, carriageway)]);
-            }
-
-            foreach (var piece in pieces)
-            {
-                yield return piece;
-            }
+            a = 0;
+            return false;
         }
+
+        if ((Modes(segments, slot) & (TravelMode.Foot | TravelMode.Car))
+            != (TravelMode.Foot | TravelMode.Car))
+        {
+            return false;
+        }
+
+        run = new Run(segments.Centerline[slot], NodeAt(nodes, a), NodeAt(nodes, b));
+        carriageway = (RoadKind)segments.Kind[slot] == RoadKind.Arterial
+            ? ArterialWidthMetres
+            : CarriagewayWidthMetres;
+        return true;
     }
 
     private System.Collections.Generic.IEnumerable<(ulong Id, Transform3D Where, Color What)> SegmentKerbs(
@@ -1505,6 +1668,15 @@ public partial class Main
     private System.Collections.Generic.IEnumerable<(ulong Id, Transform3D Where, Color What)>
         Markings()
     {
+        for (int slot = 0; slot < _world.Roads.Segments.Rows.SlotCount; slot++)
+        {
+            foreach (var piece in Markings(slot)) yield return piece;
+        }
+    }
+
+    private System.Collections.Generic.IEnumerable<(ulong Id, Transform3D Where, Color What)>
+        Markings(int slot)
+    {
         RoadSegmentTable segments = _world.Roads.Segments;
         RoadNodeTable nodes = _world.Roads.Nodes;
         Color centre = CentrePaint.SrgbToLinear();
@@ -1513,53 +1685,50 @@ public partial class Main
         const float Line = 0.15f;
         const float tall = 1f;
 
-        for (int slot = 0; slot < segments.Rows.SlotCount; slot++)
+        if (!segments.Rows.IsLive(slot)
+            || !nodes.Rows.TryResolve(segments.NodeA[slot], out int a)
+            || !nodes.Rows.TryResolve(segments.NodeB[slot], out int b)
+            || (Modes(segments, slot) & TravelMode.Car) == 0)
         {
-            if (!segments.Rows.IsLive(slot)
-                || !nodes.Rows.TryResolve(segments.NodeA[slot], out int a)
-                || !nodes.Rows.TryResolve(segments.NodeB[slot], out int b)
-                || (Modes(segments, slot) & TravelMode.Car) == 0)
-            {
-                continue;
-            }
-
-            var run = new Run(segments.Centerline[slot], NodeAt(nodes, a), NodeAt(nodes, b));
-            bool arterial = (RoadKind)segments.Kind[slot] == RoadKind.Arterial;
-            float half = (arterial ? ArterialWidthMetres : CarriagewayWidthMetres) * 0.5f;
-            float length = run.Length;
-            (Vector3 ahead, Vector3 behind) = (run.Ahead(0f), -run.Ahead(length));
-            ulong id = segments.Rows.IdAt(slot);
-
-            float Low(float lateral) => Trim(Mitre(a, slot, ahead, Left(ahead) * lateral, half, 0f, 0f), length);
-            float High(float lateral) => length - Trim(Mitre(b, slot, behind, -Left(behind) * lateral, half, 0f, 0f), length);
-
-            float low = Math.Max(Low(1f), Low(-1f)) + 1f;
-            float high = Math.Min(High(1f), High(-1f)) - 1f;
-            if (high <= low) continue;
-
-            if (arterial)
-            {
-                foreach (Transform3D box in Strip(run, low, high, Line, Line, tall)) yield return (id, box, centre);
-                foreach (Transform3D box in Strip(run, low, high, -Line, Line, tall)) yield return (id, box, centre);
-                foreach (Transform3D box in Strip(run, low, high, half * 0.5f, Line, tall)) yield return (id, box, white with { A = 0f });
-                foreach (Transform3D box in Strip(run, low, high, -half * 0.5f, Line, tall)) yield return (id, box, white with { A = 0f });
-            }
-            else
-            {
-                foreach (Transform3D box in Strip(run, low, high, 0f, Line, tall)) yield return (id, box, dashed);
-            }
-
-            for (float lateral = -1f; lateral <= 1f; lateral += 2f)
-            {
-                float edge = lateral * (half - 0.4f);
-                float from = Low(lateral) + 1f, to = High(lateral) - 1f;
-                if (to <= from) continue;
-                foreach (Transform3D box in Strip(run, from, to, edge, Line, tall)) yield return (id, box, white);
-            }
-
-            if (Junction(a, slot)) yield return (id, Bar(run, low, half, 1f), white);
-            if (Junction(b, slot)) yield return (id, Bar(run, high, half, -1f), white);
+            yield break;
         }
+
+        var run = new Run(segments.Centerline[slot], NodeAt(nodes, a), NodeAt(nodes, b));
+        bool arterial = (RoadKind)segments.Kind[slot] == RoadKind.Arterial;
+        float half = (arterial ? ArterialWidthMetres : CarriagewayWidthMetres) * 0.5f;
+        float length = run.Length;
+        (Vector3 ahead, Vector3 behind) = (run.Ahead(0f), -run.Ahead(length));
+        ulong id = segments.Rows.IdAt(slot);
+
+        float Low(float lateral) => Trim(Mitre(a, slot, ahead, Left(ahead) * lateral, half, 0f, 0f), length);
+        float High(float lateral) => length - Trim(Mitre(b, slot, behind, -Left(behind) * lateral, half, 0f, 0f), length);
+
+        float low = Math.Max(Low(1f), Low(-1f)) + 1f;
+        float high = Math.Min(High(1f), High(-1f)) - 1f;
+        if (high <= low) yield break;
+
+        if (arterial)
+        {
+            foreach (Transform3D box in Strip(run, low, high, Line, Line, tall)) yield return (id, box, centre);
+            foreach (Transform3D box in Strip(run, low, high, -Line, Line, tall)) yield return (id, box, centre);
+            foreach (Transform3D box in Strip(run, low, high, half * 0.5f, Line, tall)) yield return (id, box, white with { A = 0f });
+            foreach (Transform3D box in Strip(run, low, high, -half * 0.5f, Line, tall)) yield return (id, box, white with { A = 0f });
+        }
+        else
+        {
+            foreach (Transform3D box in Strip(run, low, high, 0f, Line, tall)) yield return (id, box, dashed);
+        }
+
+        for (float lateral = -1f; lateral <= 1f; lateral += 2f)
+        {
+            float edge = lateral * (half - 0.4f);
+            float from = Low(lateral) + 1f, to = High(lateral) - 1f;
+            if (to <= from) continue;
+            foreach (Transform3D box in Strip(run, from, to, edge, Line, tall)) yield return (id, box, white);
+        }
+
+        if (Junction(a, slot)) yield return (id, Bar(run, low, half, 1f), white);
+        if (Junction(b, slot)) yield return (id, Bar(run, high, half, -1f), white);
     }
 
     /// <summary>A bar across the right-hand lane at <paramref name="along"/>; <paramref name="side"/> is 1 for the A end.</summary>
@@ -1889,13 +2058,14 @@ public partial class Main
     /// </remarks>
     private void Pave()
     {
+        _repave = false;
         _lotServed = LotServedSegments();
         _servedSegments = ServedSegments(_lotServed);
-        _kerbPieces.Clear();
-        Fill(_roads, Paving(), _roadIds);
-        Fill(_footways, Served(Footways()), _footwayIds);
-        Fill(_kerbs, Served(Kerbs()), _kerbIds);
-        Fill(_markings, Served(Markings()), _markingIds);
+        int written = _pavedSegments.Length;
+        _pavedSegments = new PavedSegment[_world.Roads.Segments.Rows.SlotCount];
+        for (int slot = 0; slot < Math.Max(written, _pavedSegments.Length); slot++) PaveSegment(slot);
+        _scene.Reset(_kerbComponent);
+        Scatter();
     }
 
     /// <summary>Segment ids a zoned or built Lot fronts, from either side.</summary>
@@ -1951,19 +2121,165 @@ public partial class Main
         return served;
     }
 
-    private IEnumerable<(ulong Id, Transform3D Where, Color What)> Served(
-        IEnumerable<(ulong Id, Transform3D Where, Color What)> places)
-    {
-        foreach (var place in places)
-        {
-            if (_servedSegments.Contains(place.Id)) yield return place;
-        }
-    }
-
     /// <summary>Asks for a repave when the Lots that serve Streets have changed.</summary>
     private void RepaveIfServiceChanged()
     {
         if (!_lotServed.SetEquals(LotServedSegments())) _repave = true;
+    }
+
+    /// <summary>
+    /// Repaves the changed Segments and every Segment that meets one at a Node, before or after
+    /// the change, since a mitre and a dead end read the other arms at a Node.
+    /// </summary>
+    /// <remarks>
+    /// Also repaves any Segment whose served status changed, since footways, kerbs, markings and
+    /// foot-path paint depend on it. Trees and rocks re-plan the Cells whose blocks a changed Street
+    /// could merge or split.
+    /// </remarks>
+    private void Repave(ReadOnlySpan<int> changed)
+    {
+        _repave = false;
+        RoadSegmentTable segments = _world.Roads.Segments;
+        if (_pavedSegments.Length < segments.Rows.SlotCount) Array.Resize(ref _pavedSegments, segments.Rows.SlotCount);
+
+        var nextLotServed = LotServedSegments();
+        var nextServed = ServedSegments(nextLotServed);
+
+        var touched = new SortedSet<int>();
+        foreach (int slot in changed)
+        {
+            touched.Add(slot);
+            PavedSegment before = _pavedSegments[slot];
+            if (before.Live)
+            {
+                Meet(before.A, touched);
+                Meet(before.B, touched);
+                TouchScatter(before);
+                _replotGround.Add(NearBlocks(before));
+            }
+            if (Ends(slot) is { } after)
+            {
+                Meet(after.A, touched);
+                Meet(after.B, touched);
+                TouchScatter(after);
+                _replotGround.Add(NearBlocks(after));
+            }
+        }
+
+        for (int slot = 0; slot < segments.Rows.SlotCount; slot++)
+        {
+            if (!segments.Rows.IsLive(slot)) continue;
+            ulong id = segments.Rows.IdAt(slot);
+            if (_servedSegments.Contains(id) != nextServed.Contains(id)) touched.Add(slot);
+        }
+
+        _lotServed = nextLotServed;
+        _servedSegments = nextServed;
+
+        foreach (int slot in touched)
+        {
+            PaveSegment(slot);
+            _scene.Relist(_kerbComponent, slot, KerbOwner(slot));
+        }
+        Scatter();
+    }
+
+    /// <summary>What a Segment slot was paved with, so a later edit can find its old Nodes and ground.</summary>
+    private readonly record struct PavedSegment(bool Live, int A, int B, Vector2I From, Vector2I To);
+
+    private PavedSegment[] _pavedSegments = [];
+    private readonly List<InstanceValue> _paveValues = [];
+    private readonly List<ulong> _paveIds = [];
+
+    private PavedSegment? Ends(int slot)
+    {
+        RoadSegmentTable segments = _world.Roads.Segments;
+        RoadNodeTable nodes = _world.Roads.Nodes;
+        if (slot >= segments.Rows.SlotCount
+            || !segments.Rows.IsLive(slot)
+            || !nodes.Rows.TryResolve(segments.NodeA[slot], out int a)
+            || !nodes.Rows.TryResolve(segments.NodeB[slot], out int b))
+        {
+            return null;
+        }
+        return new PavedSegment(true, a, b,
+            new Vector2I(nodes.East[a].Raw, nodes.North[a].Raw), new Vector2I(nodes.East[b].Raw, nodes.North[b].Raw));
+    }
+
+    /// <summary>Writes one Segment slot's carriageway, pavements and markings, or removes them.</summary>
+    private void PaveSegment(int slot)
+    {
+        RoadSegmentTable segments = _world.Roads.Segments;
+        bool listed = slot < segments.Rows.SlotCount;
+        bool served = listed && segments.Rows.IsLive(slot) && _servedSegments.Contains(segments.Rows.IdAt(slot));
+        Write(_roads, slot, listed ? Paving(slot) : []);
+        Write(_footways, slot, served ? Footways(slot) : []);
+        Write(_markings, slot, served ? Markings(slot) : []);
+        if (slot < _pavedSegments.Length) _pavedSegments[slot] = Ends(slot) ?? default;
+
+        void Write(InstanceLayer layer, int owner, IEnumerable<(ulong Id, Transform3D Where, Color What)> pieces)
+        {
+            _paveValues.Clear();
+            _paveIds.Clear();
+            foreach ((ulong id, Transform3D where, Color what) in pieces)
+            {
+                _paveValues.Add(new InstanceValue(where, what));
+                _paveIds.Add(id);
+            }
+            layer.Multimesh.Write(owner, _paveValues, _paveIds);
+        }
+    }
+
+    /// <summary>Adds every Segment with an end at the Node slot.</summary>
+    private void Meet(int node, SortedSet<int> into)
+    {
+        RoadNodeTable nodes = _world.Roads.Nodes;
+        if (node >= nodes.Rows.SlotCount || !nodes.Rows.IsLive(node)) return;
+        RoadArcs arcs = _world.Roads.Arcs;
+        int start = nodes.ArcStart[node];
+        int end = Math.Min(start + nodes.ArcCount[node], arcs.Count);
+        for (int arc = start; arc < end; arc++) into.Add(arcs.Segment[arc]);
+    }
+
+    /// <summary>
+    /// The Tiles within <see cref="StreetGrid.SpanLimit"/> + 1 blocks of a Segment's ends. A
+    /// changed Street there could merge or split a block, because <see cref="StreetGrid.Block"/>
+    /// merges blocks across missing Streets up to <see cref="StreetGrid.SpanLimit"/> blocks.
+    /// Empty without a lattice.
+    /// </summary>
+    private (long West, long South, long East, long North) NearBlocks(PavedSegment ends)
+    {
+        BlockLattice lattice = _world.Roads.Streets.Lattice;
+        if (_world.Roads.Streets.BlockTiles <= 0) return (0, 0, -1, -1);
+        const int reach = StreetGrid.SpanLimit + 1;
+        int west = Math.Min(lattice.LineAt(ends.From.X), lattice.LineAt(ends.To.X)) - reach;
+        int east = Math.Max(lattice.LineAt(ends.From.X), lattice.LineAt(ends.To.X)) + reach + 1;
+        int south = Math.Min(lattice.LineAt(ends.From.Y), lattice.LineAt(ends.To.Y)) - reach;
+        int north = Math.Max(lattice.LineAt(ends.From.Y), lattice.LineAt(ends.To.Y)) + reach + 1;
+        return (lattice.EdgeOf(west), lattice.EdgeOf(south), lattice.EdgeOf(east), lattice.EdgeOf(north));
+    }
+
+    /// <summary>
+    /// Discards the tree and rock plans of every Cell whose yard test a Street between these ends
+    /// could change, which is every Cell over <see cref="NearBlocks"/>.
+    /// </summary>
+    private void TouchScatter(PavedSegment ends)
+    {
+        if (_world.Roads.Streets.BlockTiles <= 0) return;
+        (long west, long south, long east, long north) = NearBlocks(ends);
+        int last = CellGrid.WorldCells - 1;
+        int fromEast = Math.Clamp(Mathf.FloorToInt(west * MetresPerTile / CellGrid.MetresPerCell), 0, last);
+        int toEast = Math.Clamp(Mathf.FloorToInt(east * MetresPerTile / CellGrid.MetresPerCell), 0, last);
+        int fromNorth = Math.Clamp(Mathf.FloorToInt(south * MetresPerTile / CellGrid.MetresPerCell), 0, last);
+        int toNorth = Math.Clamp(Mathf.FloorToInt(north * MetresPerTile / CellGrid.MetresPerCell), 0, last);
+        for (int cellNorth = fromNorth; cellNorth <= toNorth; cellNorth++)
+        {
+            for (int cellEast = fromEast; cellEast <= toEast; cellEast++)
+            {
+                _scene.Touch(_treeComponent, CellOwner(cellEast, cellNorth));
+                _scene.Touch(_rockComponent, CellOwner(cellEast, cellNorth));
+            }
+        }
     }
 
     /// <summary>The Cell lattice, drawn over the ground the city stands on.</summary>

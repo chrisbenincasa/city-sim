@@ -981,21 +981,32 @@ public partial class Main : Node3D
     /// <summary>Which Citizen each drawn Traveller is, in instance order.</summary>
     private readonly List<ulong> _travellerIds = [];
 
-    /// <summary>Which Segment each road instance is, so the <c>draw</c> list can be joined to the
-    /// Road Graph. <b>Monotonic row ids, never slots.</b></summary>
+    /// <summary>
+    /// Marks the road layer's ids as named. Each instance's id is its Segment's monotonic row id,
+    /// never its slot, so the <c>draw</c> list can be joined to the Road Graph.
+    /// </summary>
     private readonly List<ulong> _roadIds = [];
 
     /// <summary>
-    /// Which Segment each pavement instance is. ⚠ <b>Every id appears TWICE</b> — a Segment gets a
-    /// strip on each side — so a reader counting distinct Segments here must say so.
+    /// Marks the pavement layer's ids as named. ⚠ <b>Every id appears at least TWICE</b> — a Segment
+    /// gets a strip on each side — so a reader counting distinct Segments here must say so.
     /// </summary>
     private readonly List<ulong> _footwayIds = [];
 
     /// <summary>Which Segment each kerb instance runs along, so a Segment appears once per side and once per cap.</summary>
     private readonly List<ulong> _kerbIds = [];
-    private readonly Dictionary<int, (ulong Id, Transform3D Where, Color What)[]> _kerbPieces = [];
 
-    /// <summary>Which vacant Lot each drawn pad is, in instance order.</summary>
+    // PROVISIONAL main-thread allowance for planning and writing near owners, per frame.
+    private const double PreparationMilliseconds = 4;
+
+    private readonly ScenePreparation _scene = new(verify: System.Environment.GetEnvironmentVariable("BOROUGH_RENDER_VERIFY") is not null);
+    private int _kerbComponent;
+    private int _treeComponent;
+    private int _rockComponent;
+    private ScatterBasis _scatterBasis;
+    private readonly HashSet<Vector2I> _submerged = [];
+
+    /// <summary>Marks the plot layer's ids as named. Each pad's id is its vacant Lot's row id.</summary>
     private readonly List<ulong> _plotIds = [];
 
     /// <summary>Lines that have arrived over the socket and not yet been applied.</summary>
@@ -1295,12 +1306,15 @@ public partial class Main : Node3D
         _travellers.DetailDistance = 3000f;
         _cars.DetailDistance = 5000f;
         _trees.Gated = _rocks.Gated = _kerbs.Gated = true;
+        _kerbComponent = _scene.Register("kerb", _kerbs, KerbOwners, Kerbs);
+        _treeComponent = _scene.Register("tree", _trees, TreeOwners, Trees, ScatterInputs, ScatterReaches);
+        _rockComponent = _scene.Register("rock", _rocks, RockOwners, Rocks, ScatterInputs, ScatterReaches);
+        _trees.Multimesh.SortOwners = _rocks.Multimesh.SortOwners = SortCells;
         DressSurfaces();
 
         Ground();
         Hazard();
         Surface();
-        Scatter();
         Flood();
         Pave();
         Sun();
@@ -1387,16 +1401,6 @@ public partial class Main : Node3D
         _presentedTick = _world.Tick.Raw;
         ReportPhaseZeroRefusal();
         _alpha = new Ratio((int)(Math.Min(_owed, 0.999_99) * 65_536));
-
-        // After collecting the batch: a frame that steps many Ticks may lay many
-        // Streets and the Road Graph only has to be correct once a frame. Pave() is O(Segments) and
-        // bordered.toml has 535,817 of them, so this is a walk worth doing on the frames that
-        // earned it rather than on all of them.
-        if (_repave)
-        {
-            Pave();
-            _repave = false;
-        }
 
         // A MACHINE WITH NO HANDS HAS ITS CURSOR AT (0,0), which is the sky or a corner of the map,
         // so every photograph would show the pick refusing rather than the pick working. Warping to
@@ -1870,9 +1874,12 @@ public partial class Main : Node3D
     private void Draw(Ratio alpha)
     {
         var key = (_world.Tick.Raw, _washing);
-        if (key != _built || _world.Changes!.Full)
+        if (key != _built || _world.Changes!.Full || _repave)
         {
             _built = key;
+
+            // Before UpdateBuildings, which clears the Segment journal Repave reads.
+            if (_repave) Repave(_world.Changes!.Segments);
             UpdateBuildings();
             _underWater = Fill(_flood, Inundated());
             TravellerHeadings();
@@ -1885,6 +1892,7 @@ public partial class Main : Node3D
 
         Cursor();
         Regate();
+        _scene.Spend(PreparationMilliseconds);
         FlushInstances();
 
         ulong tick = _world.Tick.Raw;
