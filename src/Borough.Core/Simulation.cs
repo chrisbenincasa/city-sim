@@ -422,7 +422,7 @@ public sealed class Simulation
     private readonly ShoppingEngine _shopping;
     public ShoppingEngine Shopping => _shopping;
     public TripEngine Trips => _trips;
-    /// <summary>Commute and hiring search concurrency limit; change only between Steps on the owning caller.</summary>
+    /// <summary>Commute, hiring, and Phase 2 Decide concurrency limit; change only between Steps on the owning caller.</summary>
     public int RouteWorkerCount
     {
         get => _commutes.RouteWorkerCount;
@@ -430,7 +430,15 @@ public sealed class Simulation
         {
             _commutes.RouteWorkerCount = value;
             _employment.RouteWorkerCount = value;
+            _rules.DecideWorkerCount = value;
         }
+    }
+
+    /// <summary>Phase 2 (<see cref="TickPhase.Decide"/>) worker concurrency limit (1..8); change only between Steps.</summary>
+    public int DecideWorkerCount
+    {
+        get => _rules.DecideWorkerCount;
+        set => _rules.DecideWorkerCount = value;
     }
     public RouteBatchReading LastRouteBatch => _commutes.LastBatch;
 
@@ -2032,6 +2040,11 @@ public sealed class Simulation
 
         _world.Wheel.Cascade(tick);
         _rules.CollectDue(tick);
+
+        // Pre-Decide barrier: refresh derived indices serially before Phase 2 opens so Decide is
+        // strictly read-only and safe for parallel workers (adr/0037).
+        _world.Markets.Ensure(_world);
+        _world.ServiceAllowanceIndex.Ensure(_world);
     }
 
     /// <summary>
@@ -2053,22 +2066,30 @@ public sealed class Simulation
     private void Decide(Ticks tick)
     {
         _phase = TickPhase.Decide;
+        _world.InDecide = true;
 
-        if (!VerifyDecideWritesNothing)
+        try
         {
+            if (!VerifyDecideWritesNothing)
+            {
+                DecideCore(tick);
+                return;
+            }
+
+            ulong before = FoldEverything();
             DecideCore(tick);
-            return;
+            ulong after = FoldEverything();
+
+            if (before != after)
+            {
+                throw new InvalidOperationException(
+                    $"Decide wrote to the world on Tick {tick.Raw}. Phase 2 is read-only (adr/0037): "
+                    + "every entity table is single-buffered because of it.");
+            }
         }
-
-        ulong before = FoldEverything();
-        DecideCore(tick);
-        ulong after = FoldEverything();
-
-        if (before != after)
+        finally
         {
-            throw new InvalidOperationException(
-                $"Decide wrote to the world on Tick {tick.Raw}. Phase 2 is read-only (adr/0037): "
-                + "every entity table is single-buffered because of it.");
+            _world.InDecide = false;
         }
     }
 

@@ -994,6 +994,67 @@ public sealed partial class World
     public Space.DistrictMarkets Markets { get; } = new();
 
     /// <summary>
+    /// Derived index over <see cref="ServiceAllowances"/>: O(1) lookup by <c>(Business, ResourceId)</c>
+    /// and an ascending-slot-ordered intrusive list per service <see cref="ResourceId"/>.
+    /// </summary>
+    public Space.ServiceAllowanceIndex ServiceAllowanceIndex { get; } = new();
+
+    /// <summary>
+    /// True while <see cref="Simulation"/> is inside <see cref="TickPhase.Decide"/> so derived
+    /// indices refuse lazy rebuilds during the read-only phase (<c>adr/0037</c>). Not simulation state.
+    /// </summary>
+    internal bool InDecide { get; set; }
+
+    // Generation-stamped Phase 3 mutation trackers, non-zero only inside RuleEngine.Apply. Not table
+    // state and never written during Decide.
+    private int _settleStamp;
+    internal int[] BinMovedStamp = [];
+    internal int[] MarketMovedStamp = [];
+
+    internal void BeginSettle(int stamp)
+    {
+        int bins = Bins.Rows.SlotCount;
+
+        if (BinMovedStamp.Length < bins)
+        {
+            BinMovedStamp = new int[bins];
+        }
+
+        int pools = DistrictPools.Rows.SlotCount;
+
+        if (MarketMovedStamp.Length < pools)
+        {
+            MarketMovedStamp = new int[pools];
+        }
+
+        _settleStamp = stamp;
+    }
+
+    internal void EndSettle() => _settleStamp = 0;
+
+    internal void StampBinMoved(int binSlot)
+    {
+        int stamp = _settleStamp;
+
+        if (stamp == 0)
+        {
+            return;
+        }
+
+        if (binSlot >= 0 && binSlot < BinMovedStamp.Length)
+        {
+            BinMovedStamp[binSlot] = stamp;
+        }
+
+        int marketRow = Markets.MarketOfUnsafe(binSlot);
+
+        if (marketRow >= 0 && marketRow < MarketMovedStamp.Length)
+        {
+            MarketMovedStamp[marketRow] = stamp;
+        }
+    }
+
+    /// <summary>
     /// The Water Bodies and which one each drains into. <b>Generated once and never written again.</b>
     /// </summary>
     /// <remarks>
@@ -1531,6 +1592,7 @@ public sealed partial class World
         // Shift start band is per kind and the Shift length band is [jobs]', so retuning either
         // moves the standing city's departures -- adr/0064's disposition, on a third axis.
         Commutes.Rebuild(Citizens, Buildings, Businesses, rules, Key);
+        ServiceAllowanceIndex.Invalidate();
 
         RulesetTrail.Record(now, contentHash, cost);
 
@@ -2484,25 +2546,8 @@ public sealed partial class World
     /// <summary>
     /// This office's allowance row for <paramref name="service"/>, or <see cref="Rows.NoSlot"/>.
     /// </summary>
-    /// <remarks>
-    /// A scan, because the table holds one row per office per service it makes and nothing else —
-    /// a reverse index would be a derived list over a collection that is already short.
-    /// </remarks>
-    public int FindAllowance(int providerSlot, ResourceId service)
-    {
-        for (int row = 0; row < ServiceAllowances.Rows.SlotCount; row++)
-        {
-            if (ServiceAllowances.Rows.IsLive(row)
-                && ServiceAllowances.Service[row] == service
-                && Businesses.Rows.TryResolve(ServiceAllowances.Provider[row], out int provider)
-                && provider == providerSlot)
-            {
-                return row;
-            }
-        }
-
-        return Rows.NoSlot;
-    }
+    public int FindAllowance(int providerSlot, ResourceId service) =>
+        ServiceAllowanceIndex.Find(this, providerSlot, service);
 
     /// <summary>
     /// How many units of its service an office may still sell today, or zero for no row at all.
@@ -2539,7 +2584,7 @@ public sealed partial class World
     /// makes its own batch affordable, which is not the first arrival of the Day.
     /// </para>
     /// </remarks>
-    internal void MakeService(int providerSlot, ResourceId service, long units, Ticks tick)
+    internal int MakeService(int providerSlot, ResourceId service, long units, Ticks tick)
     {
         int allowance = FindAllowance(providerSlot, service);
 
@@ -2548,6 +2593,7 @@ public sealed partial class World
             allowance = ServiceAllowances.Rows.Resolve(ServiceAllowances.Rows.Allocate());
             ServiceAllowances.Provider[allowance] = Businesses.Rows.At(providerSlot);
             ServiceAllowances.Service[allowance] = service;
+            ServiceAllowanceIndex.Add(this, allowance, providerSlot, service);
         }
 
         int day = DayOf(tick);
@@ -2565,6 +2611,8 @@ public sealed partial class World
         {
             WakeServiceMarkets(service, tick);
         }
+
+        return allowance;
     }
 
     /// <summary>Takes units a client bought out of an office's allowance for today.</summary>
@@ -2595,14 +2643,15 @@ public sealed partial class World
     /// <summary>Frees the allowance rows of an office that is closing.</summary>
     private void CloseAllowances(int providerSlot)
     {
-        for (int row = 0; row < ServiceAllowances.Rows.SlotCount; row++)
+        int row = ServiceAllowanceIndex.FirstForBusiness(this, providerSlot);
+
+        while (row != Rows.NoSlot)
         {
-            if (ServiceAllowances.Rows.IsLive(row)
-                && Businesses.Rows.TryResolve(ServiceAllowances.Provider[row], out int provider)
-                && provider == providerSlot)
-            {
-                ServiceAllowances.Rows.Free(ServiceAllowances.Rows.At(row));
-            }
+            int next = ServiceAllowanceIndex.NextForBusiness(row);
+            ResourceId service = ServiceAllowances.Service[row];
+            ServiceAllowanceIndex.Remove(row, providerSlot, service);
+            ServiceAllowances.Rows.Free(ServiceAllowances.Rows.At(row));
+            row = next;
         }
     }
 
@@ -5254,6 +5303,7 @@ public sealed partial class World
         // the last of which is the line above -- and the Rule Instance threading below has not run
         // yet. A flag costs one O(n) pass at the first query and cannot be got wrong by ordering.
         Markets.Invalidate();
+        ServiceAllowanceIndex.Rebuild(this);
 
         IndexList buildingRules = BuildingRules;
         for (int slot = 0; slot < RuleInstances.Rows.SlotCount; slot++)
@@ -9207,6 +9257,7 @@ public sealed partial class World
 
         Bins.Move(slot, amount);
         Markets.Moved(this, slot, Bins.LevelAt(slot) - amount, Bins.LevelAt(slot));
+        StampBinMoved(slot);
         AgeDeposit(slot, amount);
         Drain(slot, Blocking.Supply, tick);
         RingMarket(slot, tick);
@@ -9288,6 +9339,7 @@ public sealed partial class World
 
         Bins.Move(slot, -amount);
         Markets.Moved(this, slot, Bins.LevelAt(slot) + amount, Bins.LevelAt(slot));
+        StampBinMoved(slot);
 
         int aged = Expiries.RowOf(Bins, slot);
 

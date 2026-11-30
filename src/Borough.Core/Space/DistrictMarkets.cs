@@ -115,6 +115,10 @@ public sealed class DistrictMarkets
     // over the whole Business table. plans/0044 names this lookup as one the purchase owes.
     private int[] _marketOf = [];
 
+    // Which flat index inside _entries a seller Bin occupies, index-plus-one encoded, so Moved
+    // locates the seller's leaf in O(1).
+    private int[] _entryOf = [];
+
     /// <summary>
     /// A market row's OWN Bin back to its row — the mirror of <see cref="_marketOf"/>, which maps a
     /// <em>seller's</em> Bin.
@@ -130,17 +134,24 @@ public sealed class DistrictMarkets
     /// </remarks>
     private int[] _poolOf = [];
 
-    // Each market row's largest seller stock, and how many sellers hold exactly that much. Kept
-    // current by Moved on every level write, so a purchase or a wake reads it without walking the
-    // row. The count lets a sale by one of several tied sellers leave the maximum standing.
+    // Each market row's largest seller stock and non-empty seller count, backed by a flat per-row
+    // iterative max-segment tree (_tree, _treeBase, _treeCap). Moved updates a leaf and climbs in
+    // O(log S) (early-breaking in O(1) when the maximum is unchanged), eliminating O(S) Measure
+    // rescans when the sole largest seller drops; FindSeller descends the same tree in O(log S) to
+    // skip empty and insufficient sellers while returning the exact first-fit ordinal from start.
     private long[] _largest = [];
-
-    private int[] _atLargest = [];
+    private int[] _nonEmptyCount = [];
+    private int[] _treeBase = [];
+    private int[] _treeCap = [];
+    private long[] _tree = [];
 
     private bool _stale = true;
 
     /// <summary>Marks the index out of date. The next query rebuilds it.</summary>
     public void Invalidate() => _stale = true;
+
+    /// <summary>Whether the index currently needs a rebuild before Phase 2 opens.</summary>
+    public bool IsStale => _stale;
 
     /// <summary>
     /// The <see cref="DistrictPoolTable"/> row for a District's Good, or <see cref="NoRow"/>.
@@ -171,6 +182,112 @@ public sealed class DistrictMarkets
         return poolRow < 0 || poolRow + 1 >= _starts.Length
             ? 0
             : _starts[poolRow + 1] - _starts[poolRow];
+    }
+
+    /// <summary>How many sellers in one market row currently hold non-zero stock.</summary>
+    public int NonEmptySellerCount(World world, int poolRow)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        Ensure(world);
+
+        return poolRow < 0 || poolRow >= _nonEmptyCount.Length ? 0 : _nonEmptyCount[poolRow];
+    }
+
+    /// <summary>
+    /// The first seller at or after <paramref name="startOrdinal"/> (wrapping modulo
+    /// <see cref="SellerCount"/>) whose stock Bin holds at least <paramref name="batch"/> units,
+    /// or <c>Offer(NoSlot, NoSlot)</c> when no seller in the row holds a whole batch.
+    /// </summary>
+    /// <remarks>
+    /// Descends the row's max-segment tree in <c>O(log S)</c>, skipping empty and insufficient
+    /// sellers while returning the exact same seller as a linear scan from
+    /// <paramref name="startOrdinal"/>.
+    /// </remarks>
+    public Offer FindSeller(World world, int poolRow, int startOrdinal, long batch)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        Ensure(world);
+
+        var none = new Offer(Rows.NoSlot, Rows.NoSlot);
+
+        if (poolRow < 0 || poolRow + 1 >= _starts.Length)
+        {
+            return none;
+        }
+
+        int rowStart = _starts[poolRow];
+        int count = _starts[poolRow + 1] - rowStart;
+
+        if (count == 0)
+        {
+            return none;
+        }
+
+        if (startOrdinal < 0 || startOrdinal >= count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(startOrdinal), startOrdinal,
+                "seller start ordinal is outside this market row's seller count.");
+        }
+
+        if (batch <= 0)
+        {
+            return new Offer(_entries[rowStart + startOrdinal], _owners[rowStart + startOrdinal]);
+        }
+
+        if (_largest[poolRow] < batch)
+        {
+            return none;
+        }
+
+        int baseIdx = _treeBase[poolRow];
+        int cap = _treeCap[poolRow];
+        int node = cap + startOrdinal;
+
+        if (_tree[baseIdx + node] >= batch)
+        {
+            return new Offer(_entries[rowStart + startOrdinal], _owners[rowStart + startOrdinal]);
+        }
+
+        // Climb from startOrdinal, checking every disjoint right-sibling subtree covering
+        // (startOrdinal .. cap - 1] in left-to-right order.
+        while (node > 1)
+        {
+            if ((node & 1) == 0)
+            {
+                int right = node + 1;
+
+                if (_tree[baseIdx + right] >= batch)
+                {
+                    node = right;
+
+                    while (node < cap)
+                    {
+                        int left = node << 1;
+                        node = _tree[baseIdx + left] >= batch ? left : left + 1;
+                    }
+
+                    int found = node - cap;
+                    return new Offer(_entries[rowStart + found], _owners[rowStart + found]);
+                }
+            }
+
+            node >>= 1;
+        }
+
+        // Nothing in [startOrdinal .. count - 1] holds a batch; root >= batch guarantees a match in
+        // [0 .. startOrdinal - 1], so descend from root taking the leftmost qualifying child.
+        node = 1;
+
+        while (node < cap)
+        {
+            int left = node << 1;
+            node = _tree[baseIdx + left] >= batch ? left : left + 1;
+        }
+
+        int wrapped = node - cap;
+        return new Offer(_entries[rowStart + wrapped], _owners[rowStart + wrapped]);
     }
 
     /// <summary>One seller in a market row, by ordinal.</summary>
@@ -253,10 +370,12 @@ public sealed class DistrictMarkets
         return poolRow < 0 || poolRow >= _largest.Length ? 0 : _largest[poolRow];
     }
 
-    /// <summary>Records that a Bin's level moved, keeping its market row's largest stock current.</summary>
+    /// <summary>Records that a Bin's level moved, keeping its market row's max-tree and non-empty count current.</summary>
     /// <remarks>
     /// Called by every write that can change a seller's level: a deposit, a withdrawal and spoilage.
-    /// A stale index is left alone, because the rebuild reads every level afresh.
+    /// A stale index is left alone, because the rebuild reads every level afresh. Updates the
+    /// seller's leaf in the per-row max-segment tree and climbs in <c>O(log S)</c>, early-breaking
+    /// when a parent's maximum is unchanged.
     /// </remarks>
     public void Moved(World world, int binSlot, long before, long after)
     {
@@ -274,20 +393,47 @@ public sealed class DistrictMarkets
             return;
         }
 
-        if (after > _largest[row])
+        if (before <= 0 && after > 0)
         {
-            _largest[row] = after;
-            _atLargest[row] = 1;
+            _nonEmptyCount[row]++;
         }
-        else if (after == _largest[row])
+        else if (before > 0 && after <= 0)
         {
-            _atLargest[row]++;
+            _nonEmptyCount[row]--;
         }
-        else if (before == _largest[row] && --_atLargest[row] == 0)
+
+        int flatEntry = _entryOf[binSlot] - 1;
+        int ordinal = flatEntry - _starts[row];
+        int baseIdx = _treeBase[row];
+        int cap = _treeCap[row];
+        int node = cap + ordinal;
+
+        _tree[baseIdx + node] = after;
+
+        while (node > 1)
         {
-            Measure(world, row);
+            node >>= 1;
+            long left = _tree[baseIdx + (node << 1)];
+            long right = _tree[baseIdx + (node << 1) + 1];
+            long best = left >= right ? left : right;
+
+            if (_tree[baseIdx + node] == best)
+            {
+                break;
+            }
+
+            _tree[baseIdx + node] = best;
         }
+
+        _largest[row] = _tree[baseIdx + 1];
     }
+
+    /// <summary>
+    /// Fast path for Settle contention stamping: returns the market row for <paramref name="binSlot"/>
+    /// without calling <see cref="Ensure"/>, assuming the index is already fresh.
+    /// </summary>
+    internal int MarketOfUnsafe(int binSlot) =>
+        !_stale && binSlot >= 0 && binSlot < _marketOf.Length ? _marketOf[binSlot] - 1 : NoRow;
 
     /// <summary>
     /// The market row a Bin is offered in, or <see cref="NoRow"/> if it is nobody's stock.
@@ -426,9 +572,11 @@ public sealed class DistrictMarkets
         if (_marketOf.Length < world.Bins.Rows.SlotCount)
         {
             _marketOf = new int[world.Bins.Rows.SlotCount];
+            _entryOf = new int[world.Bins.Rows.SlotCount];
         }
 
         Array.Clear(_marketOf);
+        Array.Clear(_entryOf);
         Array.Copy(_starts, _cursor, buckets);
 
         // Pass two, walking Business slots ascending again, so each run comes out in slot order.
@@ -450,47 +598,98 @@ public sealed class DistrictMarkets
 
                 if (row >= 0)
                 {
-                    _owners[_cursor[row]] = slot;
-                    _entries[_cursor[row]++] = bin;
+                    int entry = _cursor[row]++;
+                    _owners[entry] = slot;
+                    _entries[entry] = bin;
                     _marketOf[bin] = row + 1;
+                    _entryOf[bin] = entry + 1;
                 }
             }
         }
 
-        if (_largest.Length < buckets - 1)
+        int rowCount = buckets - 1;
+
+        if (_largest.Length < rowCount)
         {
-            _largest = new long[buckets - 1];
-            _atLargest = new int[buckets - 1];
+            _largest = new long[rowCount];
+            _nonEmptyCount = new int[rowCount];
+            _treeBase = new int[rowCount];
+            _treeCap = new int[rowCount];
         }
 
-        for (int row = 0; row < buckets - 1; row++)
+        int treeTotal = 0;
+
+        for (int row = 0; row < rowCount; row++)
         {
-            Measure(world, row);
-        }
-    }
+            int count = _starts[row + 1] - _starts[row];
 
-    private void Measure(World world, int row)
-    {
-        long largest = 0;
-        int at = 0;
-
-        for (int entry = _starts[row]; entry < _starts[row + 1]; entry++)
-        {
-            long level = world.Bins.LevelAt(_entries[entry]);
-
-            if (level > largest)
+            if (count == 0)
             {
-                largest = level;
-                at = 1;
+                _treeBase[row] = 0;
+                _treeCap[row] = 0;
+                _largest[row] = 0;
+                _nonEmptyCount[row] = 0;
+                continue;
             }
-            else if (level == largest)
+
+            int cap = 1;
+
+            while (cap < count)
             {
-                at++;
+                cap <<= 1;
             }
+
+            _treeBase[row] = treeTotal;
+            _treeCap[row] = cap;
+            treeTotal += cap << 1;
         }
 
-        _largest[row] = largest;
-        _atLargest[row] = at;
+        if (_tree.Length < treeTotal)
+        {
+            _tree = new long[treeTotal];
+        }
+
+        for (int row = 0; row < rowCount; row++)
+        {
+            int rowStart = _starts[row];
+            int count = _starts[row + 1] - rowStart;
+
+            if (count == 0)
+            {
+                continue;
+            }
+
+            int baseIdx = _treeBase[row];
+            int cap = _treeCap[row];
+            int nonEmpty = 0;
+
+            for (int ord = 0; ord < count; ord++)
+            {
+                long level = world.Bins.LevelAt(_entries[rowStart + ord]);
+                _tree[baseIdx + cap + ord] = level;
+
+                if (level > 0)
+                {
+                    nonEmpty++;
+                }
+            }
+
+            // Pad unused leaves up to cap with 0 so internal max nodes never read stale data.
+            for (int ord = count; ord < cap; ord++)
+            {
+                _tree[baseIdx + cap + ord] = 0;
+            }
+
+            for (int k = cap - 1; k >= 1; k--)
+            {
+                long left = _tree[baseIdx + (k << 1)];
+                long right = _tree[baseIdx + (k << 1) + 1];
+                _tree[baseIdx + k] = left >= right ? left : right;
+            }
+
+            _largest[row] = _tree[baseIdx + 1];
+            _nonEmptyCount[row] = nonEmpty;
+        }
     }
 
     /// <summary>
@@ -550,11 +749,26 @@ public sealed class DistrictMarkets
         return _rows[(districtSlot * _stride) + resource.Raw] - 1;
     }
 
-    private void Ensure(World world)
+    /// <summary>
+    /// Refreshes the index when stale. Refuses a lazy rebuild during <see cref="TickPhase.Decide"/>
+    /// so Phase 2 remains strictly read-only and safe for parallel workers (<c>adr/0037</c>).
+    /// </summary>
+    public void Ensure(World world)
     {
-        if (_stale)
+        ArgumentNullException.ThrowIfNull(world);
+
+        if (!_stale)
         {
-            Rebuild(world);
+            return;
         }
+
+        if (world.InDecide)
+        {
+            throw new InvalidOperationException(
+                "DistrictMarkets is stale during TickPhase.Decide. Call Markets.Ensure(world) "
+                + "serially before Phase 2 opens so Decide remains read-only and thread-safe (adr/0037).");
+        }
+
+        Rebuild(world);
     }
 }

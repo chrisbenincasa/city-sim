@@ -409,6 +409,73 @@ public sealed class DerivedRebuildAuditTests
     }
 
     /// <summary>
+    /// <see cref="ServiceAllowanceIndex"/> rebuilds identically over save/reload and preserves
+    /// ascending allowance-row slot order per service without mutating saved state.
+    /// </summary>
+    [Fact]
+    public void Service_allowance_index_rebuilds_identically_over_a_load_and_slot_reuse()
+    {
+        World world = Borough.Tests.Rules.LocalServiceTests.Supplied();
+        Ruleset rules = world.Rules;
+
+        Assert.True(world.ServiceAllowances.Rows.LiveCount > 0, "no office produced a service allowance.");
+
+        ulong savedBefore = world.HashState();
+
+        var file = new Borough.Tests.Persistence.MemorySave();
+        SaveFile.Write(world, 1, file);
+        World loaded = SaveFile.Read(file, world.Rules, out _);
+
+        Assert.Equal(savedBefore, loaded.HashState());
+
+        for (int s = 1; s <= rules.ResourceCount; s++)
+        {
+            var service = new ResourceId((ushort)s);
+            List<int> liveList = [];
+            List<int> loadedList = [];
+
+            for (int r = world.ServiceAllowanceIndex.FirstForService(world, service);
+                r != Rows.NoSlot;
+                r = world.ServiceAllowanceIndex.NextForService(r))
+            {
+                liveList.Add(r);
+            }
+
+            for (int r = loaded.ServiceAllowanceIndex.FirstForService(loaded, service);
+                r != Rows.NoSlot;
+                r = loaded.ServiceAllowanceIndex.NextForService(r))
+            {
+                loadedList.Add(r);
+            }
+
+            Assert.Equal(liveList, loadedList);
+
+            for (int i = 1; i < liveList.Count; i++)
+            {
+                Assert.True(liveList[i] > liveList[i - 1], "per-service allowance list must stay ascending.");
+            }
+        }
+
+        for (int row = 0; row < world.ServiceAllowances.Rows.SlotCount; row++)
+        {
+            if (!world.ServiceAllowances.Rows.IsLive(row)
+                || !world.Businesses.Rows.TryResolve(world.ServiceAllowances.Provider[row], out int provider))
+            {
+                continue;
+            }
+
+            ResourceId service = world.ServiceAllowances.Service[row];
+            Assert.Equal(row, world.FindAllowance(provider, service));
+            Assert.Equal(row, loaded.FindAllowance(provider, service));
+        }
+
+        // Exercise RebuildDerived after invalidation and verify saved state is untouched.
+        loaded.ServiceAllowanceIndex.Invalidate();
+        loaded.RebuildDerived();
+        Assert.Equal(savedBefore, loaded.HashState());
+    }
+
+    /// <summary>
     /// A rebuild changes nothing a Utility settle then reads, so the Day's delivered fractions come
     /// out the same either way.
     /// </summary>
