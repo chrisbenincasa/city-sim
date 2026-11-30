@@ -265,6 +265,12 @@ reference sites to `art/mansion-forms/bodies.json`, and `MansionBodyTests` holds
 `FamilyBodyBuilder.PlanMansion` to them. Its `sheet-<style>` jobs render each style's plans as
 blockouts. The grounds' fountain, lamp, mailbox and car are modules in `scripts/art/front-yard.py`.
 
+The civic forms follow it too. `scripts/art/civic-forms.py` is the reference for three School forms
+(`roof-play` contemporary, `ribbon` mid-century, `board` traditional) and three Gate forms, which
+draw the port kind as a transit station (`interchange` contemporary, `hall` mid-century, `station`
+traditional). Its `export` job writes `art/civic-forms/bodies.json` and
+`assets/midrise-families/civic.glb`, and `CivicBodyTests` holds the builder to them.
+
 **Surface textures come from the library in `src/Borough.Godot/assets/city/library/`.** It sits
 inside the Godot project so the shell can load it. `textures.toml` lists each CC0 texture with its
 tile size in metres, where that size comes from, whether a family paints it, and how strongly its
