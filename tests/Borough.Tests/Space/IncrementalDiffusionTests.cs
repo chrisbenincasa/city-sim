@@ -110,6 +110,9 @@ public class IncrementalDiffusionTests
 
         AssertIdentical(incremental, full, round: 0);
         Assert.True(incremental.Pollution(Cells.Zero, Cells.Zero) > 0);
+        // Two opposite-corner sources dilate to 2x2 Chunks per corner (8 Chunks total) rather than
+        // convolving the whole 16x16 = 256-Chunk bounding box.
+        Assert.Equal(8, incremental.LastDiffusedChunks);
     }
 
     private static void AssertIdentical(MapLayers incremental, MapLayers full, int round)

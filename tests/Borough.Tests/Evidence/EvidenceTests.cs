@@ -207,6 +207,30 @@ public sealed class EvidenceTests
                         Assert.Equal(world.Bins.LevelAt(bin), found.Level);
                         Assert.Equal(world.Bins.Capacity[bin], found.Capacity);
                         Assert.Equal(world.Households.Rows.At(household), found.Tenant);
+                        Assert.True(found.Business.IsNone);
+                    }
+
+                    owned = world.Bins.OwnerNext[bin];
+                }
+            }
+
+            foreach (int business in world.BuildingBusinesses.Walk(slot))
+            {
+                Handle<Bin> owned = world.Businesses.BinHead[business];
+
+                while (!owned.IsNone)
+                {
+                    int bin = world.Bins.Rows.Resolve(owned);
+
+                    if (!world.Rules.IsConserved(world.Bins.Resource[bin]))
+                    {
+                        BinEvidence found = evidence.Bins.Span[at++];
+
+                        Assert.Equal(world.Bins.Resource[bin], found.Resource);
+                        Assert.Equal(world.Bins.LevelAt(bin), found.Level);
+                        Assert.Equal(world.Bins.Capacity[bin], found.Capacity);
+                        Assert.True(found.Tenant.IsNone);
+                        Assert.Equal(world.Businesses.Rows.At(business), found.Business);
                     }
 
                     owned = world.Bins.OwnerNext[bin];
@@ -958,6 +982,128 @@ public sealed class EvidenceTests
         Assert.DoesNotContain(
             after.Groups.ToArray(), group => group.Cause.WaitingFor == repaired.WaitingFor);
         Assert.True(after.ReadAt.Raw > before.ReadAt.Raw);
+    }
+
+    [Fact]
+    public void OfBuilding_includes_business_stock_bins_and_attributes_business_starvation_to_tenant_pressure()
+    {
+        var stock = new ResourceId(1);
+        var money = new ResourceId(2);
+        Ruleset ruleset = new(
+            resources: [ResourceFamily.Good, ResourceFamily.Money],
+            rules:
+            [
+                new RuleDefinition(House, FastRate, ApplyCount.Band(1, 1), RuleId.None,
+                    false, default, ConditionId.None, 0, 1, 0, 0, 0, 0) { Tenancy = BinTenancy.Business },
+            ],
+            kinds: [new KindDefinition(0, 2, 0, 1) { Business = 1, Premises = true }],
+            inputs: [new Term(new BinRef(Scope.Local, stock), 1)],
+            outputs: [],
+            emissions: [],
+            bins:
+            [
+                new BinDeclaration(stock, BinCapacity.Of(20), BinTenancy.Business),
+                new BinDeclaration(money, BinCapacity.Of(100), BinTenancy.Business),
+            ],
+            kindRules: [new RuleId(1)],
+            zoneRules: [])
+        {
+            BusinessKinds = [new BusinessKindDefinition()],
+        };
+
+        var world = new World(1_000, ruleset);
+        var simulation = new Simulation(world, WorldKey.FromSeed(0xE71D_E0CE_0000_0009UL));
+        Handle<Lot> lot = world.Lots.Create(new Tiles(0), new Tiles(0), Housing);
+        Handle<Building> building = world.CreateBuilding(lot, House, Ticks.Zero, simulation.Key);
+        int buildingSlot = world.Buildings.Rows.Resolve(building);
+        int businessSlot = -1;
+        foreach (int b in world.BuildingBusinesses.Walk(buildingSlot)) { businessSlot = b; }
+        Assert.True(businessSlot >= 0);
+        Handle<Business> business = world.Businesses.Rows.At(businessSlot);
+
+        // Step until the Business-tenancy rule has starved for multiple firings.
+        for (int i = 0; i < 64; i++) { simulation.Step(default); }
+
+        BuildingEvidence evidence = Core.Evidence.Evidence.OfBuilding(world, building);
+
+        // Business stock Bin is surfaced (conserved money Bin is excluded).
+        BinEvidence stockBin = Assert.Single(evidence.Bins.ToArray());
+        Assert.Equal(stock, stockBin.Resource);
+        Assert.Equal(20, stockBin.Capacity);
+        Assert.True(stockBin.Tenant.IsNone);
+        Assert.Equal(business, stockBin.Business);
+
+        // Business rule starvation counts toward TenantPressure, never Building condemnation Pressure.
+        Assert.Equal(0, evidence.Pressure);
+        Assert.True(evidence.TenantPressure > 0);
+        RuleEvidence rule = Assert.Single(evidence.Rules.ToArray());
+        Assert.Equal(business, rule.Business);
+        Assert.True(rule.Tenant.IsNone);
+        Assert.Equal(evidence.TenantPressure, rule.MissedFirings);
+    }
+
+    [Fact]
+    public void OfLots_reads_vacant_housing_capital_without_quadratic_lot_scans()
+    {
+        var (world, lots) = Borough.Tests.Space.LocalLayoutTests.Fixture(
+            edit: toml => toml.Replace(
+                "[lots]",
+                """
+                [lots]
+                construction_charge_per_floor_tile = 10
+                """,
+                StringComparison.Ordinal),
+            extra: """
+            [[resource]]
+            name = "money"
+            family = "money"
+            [housing_construction]
+            preference_persistence_ticks = 1024
+            preference_freshness_ticks = 2048
+            preference_margin_percent = 25
+            max_seekers = 4
+            max_building_slots = 512
+            max_lot_slots = 512
+            max_sources = 2
+            max_candidates = 8
+            surplus_percent = 100
+            max_surplus = 16
+            alignment_bonus = 2
+            same_form_bonus = 1
+            [[housing_form]]
+            name = "terrace"
+            pattern = 2
+            min_frontage_tiles = 12
+            max_frontage_tiles = 12
+            min_depth_tiles = 16
+            max_depth_tiles = 16
+            storeys = 2
+            setback_tiles = 0
+            weight = 4
+            [[zone_rule]]
+            kind = "dwelling"
+            zone = 0
+            interval = 16
+            revisit_ticks = 16
+            """);
+        world.LotsInCells.Rebuild(world.Lots);
+        world.Frontage.Rebuild(world.Lots);
+        // Fill every standing dwelling to declared occupancy so the unplaced seeker represents a real shortage.
+        foreach (Handle<Lot> occupiedLot in new[] { lots[0], lots[4] })
+        {
+            int buildingSlot = world.Lots.BuildingOn(world.Lots.Rows.Resolve(occupiedLot));
+            Handle<Building> building = world.Buildings.Rows.At(buildingSlot);
+            int capacity = world.TryDeclaredOccupancy(world.Buildings.Kind[buildingSlot], buildingSlot, out int cap) ? cap : 1;
+            for (int i = 0; i < capacity; i++) { world.CreateCitizen(world.CreateHousehold(building, lifeStage: 0)); }
+        }
+        Handle<Building> shelter = world.Buildings.Rows.At(world.Lots.BuildingOn(world.Lots.Rows.Resolve(lots[0])));
+        Handle<Household> seeker = world.CreateHousehold(shelter, lifeStage: 0);
+        world.CreateCitizen(seeker);
+        world.Unplace(seeker);
+
+        LotEvidence[] all = Core.Evidence.Evidence.OfLots(world);
+        Assert.Equal(world.Lots.Rows.LiveCount, all.Length);
+        Assert.Contains(all, lot => lot.IsVacant && (lot.Reason & VacancyReason.NoCapital) != 0);
     }
 
     /// <summary>

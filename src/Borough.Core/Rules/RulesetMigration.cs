@@ -95,11 +95,9 @@ public sealed class RulesetMigration
     /// degradation for that, and inventing one would be inventing an economy.
     /// </para>
     /// <para>
-    /// <b>It is computed here rather than read off <see cref="RulesetShape.Compare"/>, and that is a
-    /// correction rather than a preference.</b> <c>Compare</c> returns the <em>first</em> way two
-    /// Rulesets differ, so a file that adds a Resource <em>and</em> refamilies another reports
-    /// <see cref="RulesetChange.ResourceCount"/> and never reaches the family check. That was harmless
-    /// while every structural difference was refused and is a silent hole the moment they are not.
+    /// <b>Computed directly here alongside <see cref="RulesetShape.Compare"/></b> so migration does
+    /// not depend on which structural difference <c>Compare</c> surfaced first when reporting the
+    /// exact Resource id that changed family.
     /// </para>
     /// </remarks>
     public ResourceId FamilyChanged { get; }

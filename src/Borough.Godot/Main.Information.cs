@@ -1255,7 +1255,11 @@ public partial class Main
         foreach (BinEvidence bin in evidence.Bins.Span)
         {
             if (onlyHousehold && bin.Tenant != household) continue;
-            string owner = bin.Tenant.IsNone ? "Premises" : $"Household {RowId(_world.Households.Rows, bin.Tenant)}";
+            string owner = !bin.Tenant.IsNone
+                ? $"Household {RowId(_world.Households.Rows, bin.Tenant)}"
+                : !bin.Business.IsNone
+                    ? $"Business {RowId(_world.Businesses.Rows, bin.Business)}"
+                    : "Premises";
             rows.Add(new($"{owner} · {_names.Resource(bin.Resource) ?? "Resource"}\n{bin.Level:N0} / {bin.Capacity:N0} units", Icon: UiIcons.Resource(_names.Resource(bin.Resource))));
         }
         if (rows.Count == 0) rows.Add(new("No stocks reported."));

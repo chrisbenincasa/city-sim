@@ -122,7 +122,7 @@ public sealed class ShorelineTests
                 var at = new Cells(north.Raw + up);
                 int slot = world.WaterInCells.Slot(east, at);
 
-                if (slot == WaterResidency.NotResident
+                if (slot == CellSlotMap.NotResident
                     || !world.Water.Rows.TryResolve(world.WaterCells.Body[slot], out int owner)
                     || owner != body)
                 {

@@ -639,11 +639,13 @@ internal static class EvidenceDump
 
         foreach (BinEvidence bin in evidence.Bins.ToArray())
         {
-            string holder = bin.Tenant.IsNone
-                ? "premises"
-                : string.Create(
+            string holder = !bin.Tenant.IsNone
+                ? string.Create(
                     CultureInfo.InvariantCulture,
-                    $"tenant {Array.IndexOf(tenants, bin.Tenant) + 1}");
+                    $"tenant {Array.IndexOf(tenants, bin.Tenant) + 1}")
+                : !bin.Business.IsNone
+                    ? "business"
+                    : "premises";
 
             output.WriteLine(string.Create(
                 CultureInfo.InvariantCulture,

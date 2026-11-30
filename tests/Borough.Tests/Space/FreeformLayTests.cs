@@ -93,6 +93,8 @@ public sealed class FreeformLayTests
         int street = Assert.Single(Live(world.Roads));
         int lot = world.Lots.Rows.Resolve(world.Lots.Create(new Tiles(1_090), new Tiles(1_000), LotTable.Housing, StreetSide.Left));
         world.Lots.Front(lot, world.Roads.Segments.Rows.At(street), new Tiles(90));
+        world.Frontage.Add(world.Lots, street, lot);
+        world.LotsInCells.Add(world.Lots, lot);
 
         Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 990, 1_100, 990, 20 * Fixed.One));
 
@@ -129,6 +131,8 @@ public sealed class FreeformLayTests
         World world = Fresh();
         int left = world.Lots.Rows.Resolve(world.Lots.Create(new Tiles(1_050), new Tiles(1_001), LotTable.Housing, StreetSide.Left));
         int right = world.Lots.Rows.Resolve(world.Lots.Create(new Tiles(1_030), new Tiles(1_001), LotTable.Housing, StreetSide.Right));
+        world.LotsInCells.Add(world.Lots, left);
+        world.LotsInCells.Add(world.Lots, right);
 
         Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
 

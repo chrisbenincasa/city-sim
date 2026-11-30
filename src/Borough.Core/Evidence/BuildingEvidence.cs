@@ -6,25 +6,21 @@ using Borough.Core.Rules;
 using Borough.Core.Tables;
 
 /// <summary>One of a Building's Bins, with what is in it and what it holds.</summary>
-/// <param name="Resource">Which Resource.</param>
-/// <param name="Level">How much is in it.</param>
-/// <param name="Capacity">
-/// What it holds under the Ruleset in force. <b>Derived rather than frozen at construction</b>
-/// (<c>adr/0064</c>), so a reload can move it under a standing Building.
-/// </param>
 /// <param name="Resource">Which Resource the Bin holds.</param>
 /// <param name="Level">What is in it.</param>
-/// <param name="Capacity">Its ceiling — <b>always the premises' kind's</b>, whoever holds the level.</param>
+/// <param name="Capacity">
+/// Its ceiling under the Ruleset in force (<c>adr/0064</c>) — <b>always the premises' kind's</b>,
+/// whoever holds the level.
+/// </param>
 /// <param name="Tenant">
-/// <b>Whose Bin it is</b> — the Occupant holding the level, or the unset handle when the premises
-/// hold it (<c>adr/0141</c>). ⚠ <b>A tenant's Bin appears in this panel at all only because of this
-/// field</b>: the list behind it is the Building's own, and milestone 25 task 2 moved `sundries` off
-/// it — so the panel printed three Rules drawing from a Bin it did not show. ***An instrument that
-/// hides half a transaction is worse than one that shows nothing***, and the capacity column is the
-/// reason the two kinds sit in one table rather than two: it comes from the same place for both.
+/// The Household holding the level, or the unset handle when the premises or a Business hold it
+/// (<c>adr/0141</c>).
+/// </param>
+/// <param name="Business">
+/// The Business holding the level, or the unset handle when the premises or a Household hold it.
 /// </param>
 public readonly record struct BinEvidence(
-    ResourceId Resource, long Level, long Capacity, Handle<Household> Tenant);
+    ResourceId Resource, long Level, long Capacity, Handle<Household> Tenant, Handle<Business> Business = default);
 
 /// <summary>
 /// One of a Building's Rule Instances: when it last ran, whether that worked, and what it is waiting
