@@ -127,8 +127,9 @@ public sealed class RuleEngineBenchmarkFixtureTests
         Assert.Equal(Buildings * 8, later.Due.Sum);
         Assert.Equal(Buildings, later.Due.Peak);
 
-        // Two evaluations per due Rule — Phase 2 and Phase 3's re-check — and no chain anywhere.
-        Assert.Equal(Buildings * 8 * 2, later.Evaluations.Sum);
+        // One evaluation per uncontested due Rule — Phase 2 builds the plan and Phase 3 commits it
+        // without re-checking — and no chain anywhere.
+        Assert.Equal(Buildings * 8, later.Evaluations.Sum);
         Assert.Equal(0, later.ChainRungs.Sum);
     }
 
