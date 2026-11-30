@@ -25,7 +25,7 @@ public sealed partial class World
 
         foreach (SegmentSplit split in splits)
         {
-            Space.Frontage.Split(Lots, Roads.Segments, split.Original, split.Created, split.Retained);
+            Frontage.Split(Lots, Roads.Segments, split.Original, split.Created, split.Retained);
             Handle<RoadSegment> from = Roads.Segments.Rows.At(split.Original), to = Roads.Segments.Rows.At(split.Created);
             MoveAddresses(CarParks.Rows, CarParks.WhereSegment, CarParks.WhereOffset, from, to, split.Retained);
             MoveAddresses(Trips.Rows, Trips.OriginSegment, Trips.OriginOffset, from, to, split.Retained);
@@ -37,8 +37,7 @@ public sealed partial class World
 
         foreach (int segment in laid) { StreetSealing.Seal(Layers, Roads.Segments.Centerline[segment]); }
 
-        Space.Frontage.AttachTo(Lots, Roads, laid.ToArray());
-        Frontage.Rebuild(Lots);
+        Frontage.AttachTo(Lots, LotsInCells, Roads, laid.ToArray());
         CarParksOnSegments.Rebuild(CarParks, Roads.Segments);
         LotSubdivider.Resubdivide(this);
         return StreetLayRefusal.None;
@@ -79,8 +78,7 @@ public sealed partial class World
     public void RemoveStreet(int segment)
     {
         Roads.RemoveSegment(segment);
-        Space.Frontage.Sever(Lots);
-        Frontage.Rebuild(Lots);
+        Frontage.Sever(Lots, segment);
 
         // Before Resubdivide, because the Parking Shed's index is keyed on Segment slots and
         // resubdividing unlists the Car Parks of the Lots it frees.
@@ -141,9 +139,8 @@ public sealed partial class World
         if (paved.Count == 0) { return under; }
 
         var box = new LandRectangle(Larger(0, west), Larger(0, south), east - Larger(0, west), north - Larger(0, south));
-        for (int slot = 0; slot < Lots.Rows.SlotCount; slot++)
+        foreach (int slot in LotsInCells.Near(Lots, box.X, box.Y, (long)box.X + box.Width, (long)box.Y + box.Height))
         {
-            if (!Lots.Rows.IsLive(slot)) { continue; }
             OrientedRectangle parcel = Lots.Parcel(slot);
             if (!Overlaps(box, parcel)) { continue; }
             foreach (OrientedRectangle piece in paved)
@@ -152,6 +149,7 @@ public sealed partial class World
             }
         }
 
+        under.Sort();
         return under;
     }
 

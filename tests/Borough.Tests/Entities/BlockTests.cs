@@ -310,8 +310,9 @@ public sealed class BlockTests
 
         World twin = new(1_000, rules);
         SyntheticCity.PopulateInto(twin, Key, Ticks.Zero);
-        twin.Lots.Create(new Tiles(plot.X), new Tiles(plot.Y + Depth), LotTable.Housing, StreetSide.Left,
+        Handle<Lot> standing = twin.Lots.Create(new Tiles(plot.X), new Tiles(plot.Y + Depth), LotTable.Housing, StreetSide.Left,
             new Tiles(plot.Width), new Tiles(plot.Height - Depth));
+        twin.LotsInCells.Add(twin.Lots, twin.Lots.Rows.Resolve(standing));
         LotSubdivider.SubdivideBlock(twin, column, row, LotTable.Housing);
 
         int found = -1;

@@ -54,7 +54,7 @@ public static class WaterGenerator
     public static void LayInto(
         WaterBodyTable bodies,
         WaterCellTable cells,
-        WaterResidency residency,
+        CellSlotMap<WaterCellTable> residency,
         CatchmentCellTable catchment,
         FloodCellTable flood,
         WaterRuleset water,
@@ -372,7 +372,7 @@ public static class WaterGenerator
     private static void Populate(
         WaterBodyTable bodies,
         WaterCellTable cells,
-        WaterResidency residency,
+        CellSlotMap<WaterCellTable> residency,
         int[] label,
         Handle<WaterBody>[] handles)
     {

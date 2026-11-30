@@ -37,7 +37,7 @@ public sealed class CarParkCentreBuildingTests
             zoneRules: [])
         {
             Capacity = new CapacityRuleset(25, 1, 12),
-            BusinessKindCount = 1,
+            BusinessKinds = [default],
             Lots = new LotRuleset(5, 2, CarParkCentres: true),
             Parking = new ParkingRuleset(400, 24, new StallSizes(250, 500, 600)),
         };

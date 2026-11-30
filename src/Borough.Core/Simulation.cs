@@ -668,17 +668,14 @@ public sealed class Simulation
 
         foreach (Command command in input.Commands)
         {
-            Refusal refusal = Refuses(command);
+            Refusal refusal = TryApply(command, tick);
 
-            if (refusal != Refusal.None && refusal != Refusal.VerbNotApplied)
+            if (refusal != Refusal.None)
             {
                 _commandsRefused++;
                 _lastRefusal = refusal;
                 _lastRefused = command;
-                continue;
             }
-
-            Apply(command, tick);
         }
 
         // One fold for the Tick rather than one per placement, so the flow's Peak is a Tick's
@@ -695,130 +692,108 @@ public sealed class Simulation
         }
     }
 
-    /// <summary>Applies one command. The verb table of <c>01 §2</c>, as far as it is built.</summary>
-    /// <remarks>
-    /// <b>An unknown verb throws rather than being skipped.</b> Skipping it would produce a run that
-    /// diverges from the log that describes it while reporting success, which is the one outcome this
-    /// slice exists to make impossible.
-    /// </remarks>
-    private void Apply(Command command, Ticks tick)
+    /// <summary>Validates and applies one command in a single pass. Returns <see cref="Refusal.None"/> when applied.</summary>
+    private Refusal TryApply(Command command, Ticks tick)
     {
         switch (command.Kind)
         {
             case CommandKind.ZoneParcel:
-                if (RefuseZone(command) is var parcelRefusal && parcelRefusal != Refusal.None) { throw Refused(parcelRefusal, command); }
-                LotSubdivider.PaintParcelAt(_world, command.East, command.North, command.Zone);
-                break;
+                {
+                    Refusal refusal = RefuseZone(command);
+                    if (refusal != Refusal.None) { return refusal; }
+                    LotSubdivider.PaintParcelAt(_world, command.East, command.North, command.Zone);
+                    return Refusal.None;
+                }
             case CommandKind.Zone:
-                if (RefuseZone(command) is var zoneRefusal && zoneRefusal != Refusal.None) { throw Refused(zoneRefusal, command); }
-                LotSubdivider.PaintAt(_world, command.East, command.North, command.Zone);
-                break;
-
+                {
+                    Refusal refusal = RefuseZone(command);
+                    if (refusal != Refusal.None) { return refusal; }
+                    LotSubdivider.PaintAt(_world, command.East, command.North, command.Zone);
+                    return Refusal.None;
+                }
             case CommandKind.Connect:
-                // 01 §2's fifth verb. adr/0077 settles what it is: a run of Street Segments along one
-                // axis, starting on the lattice edge leaving the named intersection.
-                ApplyConnect(command);
-                break;
-
+                {
+                    Refusal refusal = RefuseConnect(command, out ConnectPayload payload);
+                    if (refusal != Refusal.None) { return refusal; }
+                    ApplyConnect(command, payload);
+                    return Refusal.None;
+                }
             case CommandKind.Street:
-                ApplyStreet(command, tick);
-                break;
-
+                {
+                    Refusal refusal = RefuseStreet(command, out List<int> cleared);
+                    if (refusal != Refusal.None) { return refusal; }
+                    ApplyStreet(command, cleared, tick);
+                    return Refusal.None;
+                }
             case CommandKind.Populate:
-                // Spike S0's verb, and one of the two here that are an instrument rather than a
-                // player's. It is applied like any other because that is the point of it: a
-                // population that arrived any other way would be outside the log that claims to
-                // describe the session.
                 SyntheticCity.PopulateInto(_world, _key, tick);
-                break;
-
+                return Refusal.None;
             case CommandKind.Ground:
-                // adr/0090's generator remit as a verb -- terrain, Woodland, water and the Hazard
-                // Regions, and nothing that stands on them. It is Populate's ground half without
-                // Populate's lattice, Lots and people, and it is what makes the world that ADR
-                // describes reachable: before the split the only worlds available were a generated
-                // city or a bare map, and the design's own world was neither.
-                //
-                // ⚠ AN ALTERNATIVE TO Populate AND NOT A PREDECESSOR. PopulateInto lays the ground
-                // itself, so a world that took this verb refuses that one by name -- see
-                // SyntheticCity.RefuseIfGrounded, which asks what is standing rather than carrying
-                // a flag.
                 SyntheticCity.GroundInto(_world, _key);
-                break;
-
+                return Refusal.None;
             case CommandKind.People:
-                // Ground's other half, and the verb that makes a player-built world liveable. Ground
-                // lays terrain, Woodland, water and hazard and stops there, so a world reached that
-                // way gets its Streets from Connect and its Lots from Zone -- and then nothing was
-                // ever built on them, because the chain is Households -> the Unplaced Pool ->
-                // placement -> Buildings and an empty world has an empty Pool. plans/0045 row 21.
-                //
-                // ⚠ IT IS Populate's PEOPLE HALF AND NOT A SECOND Populate. What separates the two
-                // is the LAND: Populate lays the lattice and carves the Lots itself, and this builds
-                // on whatever is standing. So a world takes Populate, or it takes Ground and this.
-                //
-                // ⚠ AND IT DOES NOT EVALUATE THE DISTRICTS, WHERE PopulateInto DOES. That call is in
-                // PopulateInto rather than at its Command because most of the suite populates a world
-                // directly and never steps it; a command applies in phase 0 of a real Tick, and
-                // adr/0134's re-evaluation is phase 6's own cadence on the city this leaves standing.
-                ApplyPeople(tick);
-                break;
-
+                {
+                    Refusal refusal = RefusePeople();
+                    if (refusal != Refusal.None) { return refusal; }
+                    SyntheticCity.PeopleInto(_world, _key, tick);
+                    return Refusal.None;
+                }
             case CommandKind.Trip:
-                // adr/0080's verb. Phase 4 is built ahead of anything that generates a Trip, because
-                // every generator the corpus names is unmilestoned -- so a Trip enters through the log
-                // exactly as a population does, and for the same reason: what arrives any other way is
-                // a state change no replay reproduces.
-                ApplyTrip(command, tick);
-                break;
-
+                {
+                    Refusal refusal = RefuseTrip(command, out int origin, out int destination, out int citizen);
+                    if (refusal != Refusal.None) { return refusal; }
+                    ApplyTrip(origin, destination, citizen, tick);
+                    return Refusal.None;
+                }
             case CommandKind.Arrive:
-                // adr/0128's door. The gate ships at 11 and what decides to arrive ships at 16, so
-                // the only thing that admits anybody is a command -- Populate's position, taken for
-                // Populate's reason.
-                ApplyArrive(command, tick);
-                break;
-
+                {
+                    Refusal refusal = RefuseArrive(command, out int gate);
+                    if (refusal != Refusal.None) { return refusal; }
+                    ApplyArrive(command, gate, tick);
+                    return Refusal.None;
+                }
             case CommandKind.Demolish:
-                // 01 §2's sixth verb, and adr/0091's. Over abandoned stock only -- clearing occupied
-                // ground is a compulsory purchase whose price that ADR refuses to compose, so the
-                // half that could ship is the half with nobody left in it to compensate.
-                ApplyDemolish(command, tick);
-                break;
-
+                {
+                    Refusal refusal = RefuseDemolish(command, out int building, out Money price, out int street);
+                    if (refusal != Refusal.None) { return refusal; }
+                    ApplyDemolish(building, price, street, tick);
+                    return Refusal.None;
+                }
             case CommandKind.Govern:
-                // 01 section 2's fourth verb, and the first whose effect outlives the command: what
-                // it sets is saved and hashed state in PolicyTable, not a write back into Ruleset
-                // data a reload would undo.
-                ApplyGovern(command);
-                break;
-
+                {
+                    Refusal refusal = RefuseGovern(command);
+                    if (refusal != Refusal.None) { return refusal; }
+                    _world.Policies.Govern(command.Zone, command.East.Raw);
+                    return Refusal.None;
+                }
             case CommandKind.Fund:
-                // plans/0072 D12. Govern's sibling: a subsidy's rate and its funding ceiling move
-                // independently, and one verb carrying both would make raising the rate alone
-                // unreachable.
-                ApplyFund(command);
-                break;
-
+                {
+                    Refusal refusal = RefuseFund(command);
+                    if (refusal != Refusal.None) { return refusal; }
+                    _world.Policies.Fund(command.Zone, command.East.Raw);
+                    return Refusal.None;
+                }
             case CommandKind.Tax:
-                // plans/0072 D3, and Govern's sibling rather than a case of it: a Policy holds one
-                // amount and an income tax holds four numbers that constrain each other, kept as a
-                // schedule per Day because a late wage is taxed at the Day it was earned.
-                ApplyTax(command, tick);
-                break;
-
+                {
+                    Refusal refusal = RefuseTax(command, tick, out IncomeTaxSchedule earnings, out BusinessTaxSchedule profit);
+                    if (refusal != Refusal.None) { return refusal; }
+                    ApplyTax(command, earnings, profit, tick);
+                    return Refusal.None;
+                }
             case CommandKind.Service:
-                // 01 section 2's third verb, and the design's one acknowledged placement exception:
-                // pillar 3 is govern-don't-place, and a school appearing wherever the simulation
-                // likes is bad play. adr/0032 is what let it ship -- a Service needs no catchment
-                // key, because coverage is composed from the reachability the Trips already use.
-                ApplyService(command, tick);
-                break;
-
+                {
+                    Refusal refusal = RefuseService(command, out byte kind, out int lot);
+                    if (refusal != Refusal.None) { return refusal; }
+                    ApplyService(kind, lot, tick);
+                    return Refusal.None;
+                }
             case CommandKind.Gate:
-                ApplyGate(command, tick);
-                break;
-
+                {
+                    Refusal refusal = RefuseGate(command, out byte kind, out int lot, out int gate);
+                    if (refusal != Refusal.None) { return refusal; }
+                    ApplyGate(kind, lot, gate, tick);
+                    return Refusal.None;
+                }
             case CommandKind.None:
             default:
                 throw new InvalidOperationException($"command kind {(ushort)command.Kind} is declared but not applied in this slice.");
@@ -1178,15 +1153,8 @@ public sealed class Simulation
     /// treasury cannot pay the total, so a refused Street clears nothing. Clearing runs before the
     /// lay, so the re-lotting that follows it can use the cleared ground.
     /// </remarks>
-    private void ApplyStreet(Command command, Ticks tick)
+    private void ApplyStreet(Command command, List<int> cleared, Ticks tick)
     {
-        Refusal refusal = RefuseStreet(command, out List<int> cleared);
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, command);
-        }
-
         foreach (int lot in cleared)
         {
             int building = _world.Lots.BuildingOn(lot);
@@ -1198,7 +1166,13 @@ public sealed class Simulation
                 _world.DestroyBuilding(_world.Buildings.Rows.At(building), tick);
             }
 
-            if (_world.Lots.Rows.IsLive(lot)) { _world.Lots.Rows.Free(_world.Lots.Rows.At(lot)); }
+            if (_world.Lots.Rows.IsLive(lot))
+            {
+                int seg = _world.Lots.FrontageOn(lot);
+                if (seg != Rows.NoSlot) { _world.Frontage.Remove(_world.Lots, seg, lot); }
+                _world.LotsInCells.Remove(lot);
+                _world.Lots.Rows.Free(_world.Lots.Rows.At(lot));
+            }
         }
 
         _world.LotsAdmitting.Invalidate();
@@ -1363,13 +1337,6 @@ public sealed class Simulation
         : Refusal.None;
 
     /// <summary>
-    /// The guard an applier throws on a refused command. Phase 0 skips every command
-    /// <see cref="Refuses"/> refuses, so reaching it means the two checks disagree.
-    /// </summary>
-    private static InvalidOperationException Refused(Refusal refusal, Command command) =>
-        new($"{command.Kind} reached its applier although it is refused ({refusal}).");
-
-    /// <summary>
     /// Lays or bulldozes one Street, then re-parcels what the edit changed.
     /// </summary>
     /// <remarks>
@@ -1392,30 +1359,16 @@ public sealed class Simulation
     /// keep — only a <em>refused</em> absence is evidence a later sitting may reason from.
     /// </para>
     /// </remarks>
-    private void ApplyConnect(Command command)
+    private void ApplyConnect(Command command, ConnectPayload payload)
     {
-        Refusal refusal = RefuseConnect(command, out ConnectPayload payload);
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, command);
-        }
-
-        // Snapped down to the lattice, which is what adr/0014's "Streets snap to the grid" means once
-        // the graph is nodes at intersections rather than Tiles: the player names a place and the
-        // edit lands on the edge leaving the intersection at or below it.
-        //
-        // ⚠ THE SNAP IS THE LATTICE'S OWN and no longer a divide, so a player's click lands on the
-        // line below it however the lines are spaced. StreetGrid.IntersectionTile's remark -- the
-        // snap stays the city's and the aim stays the hand's -- is what makes that safe: the shell
-        // aims with NearestEdge and addresses with IntersectionTile, and both read this lattice.
         int column = _world.Roads.Streets.Lattice.LineAt(command.East.Raw);
         int row = _world.Roads.Streets.Lattice.LineAt(command.North.Raw);
 
-        // The Segments this lay created, which is the only ground it may front. A run is at most
-        // ConnectPayload.MaxSegments edges, so the span is small and stays on the stack.
+        // The Segments this lay created or bulldozed, which is the only ground it may front or sever.
         Span<int> laid = stackalloc int[payload.Segments];
+        Span<int> bulldozed = stackalloc int[payload.Segments];
         int created = 0;
+        int removed = 0;
         bool changed = false;
 
         for (int i = 0; i < payload.Segments; i++)
@@ -1424,7 +1377,12 @@ public sealed class Simulation
 
             if (payload.Action != ConnectAction.Lay)
             {
-                changed |= _world.Roads.BulldozeStreet(c, r, payload.Axis);
+                int seg = _world.Roads.Streets.SegmentOn(c, r, payload.Axis);
+                if (_world.Roads.BulldozeStreet(c, r, payload.Axis))
+                {
+                    if (seg != Rows.NoSlot) { bulldozed[removed++] = seg; }
+                    changed = true;
+                }
                 continue;
             }
 
@@ -1442,28 +1400,9 @@ public sealed class Simulation
             return;
         }
 
-        // The graph edit has already rebuilt the Street lattice; frontage follows it, and only then
-        // can the subdivider tell which Lots have lost their Street and which faces have gained one.
-        //
-        // ⚠ AN EDIT FRONTS ONLY THE SEGMENTS IT CREATED, so a connect command cannot change a Lot
-        // standing on ground it never named. A removal creates nothing and therefore attaches
-        // nothing. Sever runs either way for the reverse reason -- a lay frees no Segment, so it
-        // finds nothing to clear. A Lot that loses its Street keeps standing with no Address
-        // (adr/0079), and a re-lay on the same edge gives its frontage back.
-        Space.Frontage.Sever(_world.Lots);
-        Space.Frontage.AttachTo(_world.Lots, _world.Roads, laid[..created]);
+        _world.Frontage.Sever(_world.Lots, bulldozed[..removed]);
+        _world.Frontage.AttachTo(_world.Lots, _world.LotsInCells, _world.Roads, laid[..created]);
 
-        _world.Frontage.Rebuild(_world.Lots);
-
-        // The Parking Shed's supply index is keyed on Segment slots, so a graph edit invalidates it
-        // for the same reason it invalidates frontage -- and it must be rebuilt BEFORE the subdivider
-        // runs, because resubdividing condemns Buildings and a condemnation unlists their Car Parks.
-        // ⚠ Bulldozing frees the Segment row, which severs every Car Park Address naming it, and
-        // CarParkResidency.Remove finds a Car Park's list *through* that Address -- so an unlist
-        // attempted after the sever silently does nothing and leaves the row listed as it is freed.
-        // The recycled slot is then inserted into the same list twice, which self-links it. This is
-        // where BuildingsInCells' shape stops being a guide: a Cell never goes away, and a Segment
-        // does.
         _world.CarParksOnSegments.Rebuild(_world.CarParks, _world.Roads.Segments);
 
         LotSubdivider.Resubdivide(_world);
@@ -1501,57 +1440,36 @@ public sealed class Simulation
     /// states one.
     /// </para>
     /// </remarks>
-    private void ApplyTrip(Command command, Ticks tick)
+    private void ApplyTrip(int origin, int destination, int citizen, Ticks tick)
     {
-        Refusal refusal = RefuseTrip(command, out int origin, out int destination, out int citizen);
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, command);
-        }
-
-        // The Citizen's own mode, not a walk. adr/0080 demotes this command to a test affordance
-        // rather than the only door, and an affordance that travels differently from the city it is
-        // probing is an instrument measuring itself.
         TravelMode mode = _world.ModeOf(citizen);
 
         _trips.Start(citizen, origin, destination, mode, TripPurpose.Commanded, tick);
     }
 
     /// <summary>
-    /// The first occupied Building in a block of the Street lattice, or <c>-1</c> if it holds none.
+    /// The first occupied Building (by lowest Lot slot) in a block of the Street lattice, or <c>-1</c>.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// ⚠ <b>This is an <c>O(Lots)</c> scan, and it is the call site of the query milestone 5b-bis has
-    /// to build.</b> There is no index from a place to the Buildings near it anywhere in
-    /// <c>Borough.Core</c> — <see cref="Space.CellResidency"/> indexes Map Layer cells rather than
-    /// entities, and <see cref="Space.Frontage"/> maps a Lot to its Segment in one direction only. The
-    /// §A sitting found that all three candidate Trip generators need one and no document had named it
-    /// (<c>adr/0081</c>).
-    /// </para>
-    /// <para>
-    /// <b>It is affordable here for a reason that will not survive a generator.</b> This runs in Phase 0,
-    /// once per command a human wrote, so the scan is paid per keystroke rather than per Tick. A
-    /// generator runs per Household per occasion, and the same scan there is <c>O(Lots x Households)</c>
-    /// — which is why the index is 5b-bis's <em>first</em> task rather than a detail inside its
-    /// generator. <b>Left deliberately un-optimised</b>: a local index built here would remove the
-    /// pressure that gets the shared one built, which is <c>adr/0073</c>'s finding exactly.
-    /// </para>
-    /// <para>
-    /// <b>Slot order is a deterministic total order and the scan takes the first match</b>, which is the
-    /// discipline <see cref="World"/>'s own rebuild loops use. It is not an identity — nothing stores
-    /// the slot — so <c>BOR0206</c> is not in play.
-    /// </para>
-    /// </remarks>
     private int OccupiedBuildingIn(int column, int row)
     {
         BlockLattice lattice = _world.Roads.Streets.Lattice;
-        LotTable lots = _world.Lots;
 
-        for (int slot = 0; slot < lots.Rows.SlotCount; slot++)
+        if (lattice.Lines <= 0 || column < 0 || row < 0 || column >= lattice.Lines || row >= lattice.Lines)
         {
-            if (!lots.Rows.IsLive(slot) || lots.IsVacant(slot))
+            return -1;
+        }
+
+        long west = lattice.EdgeOf(column);
+        long south = lattice.EdgeOf(row);
+        long east = column + 1 < lattice.Lines ? lattice.EdgeOf(column + 1) - 1 : CellGrid.WorldTiles;
+        long north = row + 1 < lattice.Lines ? lattice.EdgeOf(row + 1) - 1 : CellGrid.WorldTiles;
+
+        LotTable lots = _world.Lots;
+        int bestSlot = int.MaxValue;
+
+        foreach (int slot in _world.LotsInCells.Near(lots, west, south, east, north))
+        {
+            if (slot >= bestSlot || lots.IsVacant(slot))
             {
                 continue;
             }
@@ -1559,11 +1477,11 @@ public sealed class Simulation
             if (lattice.LineAt(lots.East[slot].Raw) == column
                 && lattice.LineAt(lots.North[slot].Raw) == row)
             {
-                return lots.BuildingOn(slot);
+                bestSlot = slot;
             }
         }
 
-        return -1;
+        return bestSlot == int.MaxValue ? -1 : lots.BuildingOn(bestSlot);
     }
 
     /// <summary>
@@ -1593,16 +1511,9 @@ public sealed class Simulation
     /// describes.
     /// </para>
     /// </remarks>
-    private void ApplyArrive(Command command, Ticks tick)
+    private void ApplyArrive(Command command, int gate, Ticks tick)
     {
         ArrivePayload payload = ArrivePayload.Decode(command.Zone);
-
-        Refusal refusal = RefuseArrive(command, out int gate);
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, command);
-        }
 
         // A stock-world command requests existing families through the autonomous comparison and quota path.
         if (_world.Rules.Immigration.Stated)
@@ -1617,18 +1528,11 @@ public sealed class Simulation
 
         for (int i = 0; i < payload.Households; i++)
         {
-            // 02 §5.4 arriving at the gate: the command says how many people PRESENT THEMSELVES and
-            // the choice model says how many cross. ⚠ A decline is not a refusal and must not break
-            // the loop -- the next prospect is a different person facing the same city, where a full
-            // gate binds for everybody behind it.
             if (!_placement.ProspectCrosses(gate, i, tick))
             {
                 continue;
             }
 
-            // Stops on the first refusal rather than trying the rest. The only refusal reachable
-            // here is the daily ceiling -- the gate resolved a line above -- and a ceiling that has
-            // bound once binds for the remainder of the Day.
             if (!_world.TryArrive(handle, payload.LifeStage, payload.Citizens, tick, out _))
             {
                 break;
@@ -1636,97 +1540,10 @@ public sealed class Simulation
         }
     }
 
-    /// <summary>
-    /// Sets one declared Policy's amount, for as long as this world stands.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Two refusals, and both are about identity rather than about the number.</b> An index past
-    /// the declared set names no Policy at all; a Policy whose <c>[[policy]]</c> table states no
-    /// <c>name</c> keys to zero, and a governed row that cannot be matched across a reload would
-    /// re-attach to whatever landed at its index next. ***The second is refused here rather than at
-    /// the loader***, because requiring a name of every Ruleset would buy a refusal for a case no
-    /// shipped file writes.
-    /// </para>
-    /// <para>
-    /// ⚠ <b>The amount is not validated and must not be.</b> A Policy's transfer states a direction
-    /// (<c>from</c> and <c>to</c>), so a quantity cannot leak whatever its size, and a levy a player
-    /// has set ruinously high is a city they have governed badly rather than an input the simulation
-    /// should decline. <c>adr/0015</c>'s acceptance test is that a rate moves freely.
-    /// </para>
-    /// </remarks>
-    private void ApplyGovern(Command command)
+    private void ApplyTax(Command command, IncomeTaxSchedule earnings, BusinessTaxSchedule profit, Ticks tick)
     {
-        Refusal refusal = RefuseGovern(command);
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, command);
-        }
-
-        _world.Policies.Govern(command.Zone, command.East.Raw);
-    }
-
-    /// <summary>Sets what one subsidy may pay out in a Day — <c>plans/0072</c> D12.</summary>
-    /// <remarks>
-    /// ⚠ <b>A ceiling and a rate are two decisions and this verb moves only one of them.</b> Raising
-    /// what a claim is worth while leaving the ceiling alone pays the same Money to fewer claimants,
-    /// which is a real thing a player may want and would be unreachable if one verb carried both.
-    /// </remarks>
-    private void ApplyFund(Command command)
-    {
-        Refusal refusal = RefuseFund(command);
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, command);
-        }
-
-        _world.Policies.Fund(command.Zone, command.East.Raw);
-    }
-
-    /// <summary>
-    /// Moves one of the four controls on the Citizen income tax, from the start of the next Day.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 🔴 <b>Effective from TOMORROW, and that is <c>plans/0072</c> D6 rather than caution.</b> A
-    /// Citizen's Day is taxed against the schedule that governs the Day it was <em>earned</em>, and a
-    /// change written into today would reprice earnings already made — including a wage already
-    /// withheld against, whose employer cannot be asked for the difference back. ***A rate the player
-    /// moves at noon settles the Day after, not the morning behind them.***
-    /// </para>
-    /// <para>
-    /// <b>Four controls set on one Day leave ONE ring entry.</b>
-    /// <see cref="Entities.IncomeTaxTable.Govern"/> is indexed by the Day and replaces rather than
-    /// appends, so the four commands compose: each reads the pending schedule back out, replaces the
-    /// one field it names, and writes the whole thing again. That is also why the refusals are tested
-    /// against the pending schedule — see <see cref="RefuseTax"/>.
-    /// </para>
-    /// <para>
-    /// ⚠ <b>The value is refused where it is out of range and never clamped.</b> A rate outside
-    /// 0..100 or a negative allowance is a command with a wrong payload rather than an extreme
-    /// setting, and a clamp would be a schedule nobody authored reporting that it took the one they
-    /// did. What is <em>not</em> refused is a ruinous rate inside the range: <c>adr/0015</c>'s
-    /// acceptance test is that a rate moves freely, and a city taxed to death is one the player has
-    /// governed badly.
-    /// </para>
-    /// </remarks>
-    private void ApplyTax(Command command, Ticks tick)
-    {
-        Refusal refusal = RefuseTax(
-            command, tick, out IncomeTaxSchedule earnings, out BusinessTaxSchedule profit);
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, command);
-        }
-
         long today = IntegerMath.FloorDiv((long)tick.Raw, Ticks.PerDay);
 
-        // Only the half the selector named. The two stamp independently, so writing both would
-        // pin the untouched schedule to whatever it reads as today and stop it falling through to
-        // the Ruleset on a later reload.
         if (TouchesProfit((TaxControl)command.Zone))
         {
             _world.IncomeTaxRates.GovernProfit(today + 1, profit);
@@ -1736,40 +1553,8 @@ public sealed class Simulation
         _world.IncomeTaxRates.Govern(today + 1, earnings);
     }
 
-    /// <summary>
-    /// Clears the Building off the Lot at exactly the named Tile.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b><c>adr/0091</c>'s sixth verb, priced as a compulsory purchase.</b> The treasury pays
-    /// <see cref="World.DemolitionPrice"/> to the evicted Households and displaced Businesses in
-    /// equal shares, then the Building goes. The payment is a transfer, so the money supply does not
-    /// move, and the displaced enter the Unplaced Pool with capital to bid elsewhere. A Building
-    /// nobody occupies, abandoned or not yet let, has nobody to pay and demolishes free.
-    /// </para>
-    /// <para>
-    /// <b>It is a shortcut through <c>adr/0172</c>'s clock and not a replacement for it.</b> A shell
-    /// falls on its own after <c>[[building]] collapses_after_days</c>; this takes the Lot back
-    /// sooner. ***A player is not a sink and this verb does not make one*** — the measurement that
-    /// settled that is in the ADR, and it is a city that dies with every invariant green.
-    /// </para>
-    /// <para>
-    /// <b>Repeating it is free rather than fatal</b>, on <see cref="ApplyConnect"/>'s reasoning: a log
-    /// replays a player's clicks, and clicking a Lot whose shell has already fallen — on its own
-    /// clock, between the click and the replay — is an ordinary event. ⚠ <b>The refusals below are
-    /// the ones that mean the command named the wrong place</b>, which is the distinction
-    /// <see cref="ApplyTrip"/> draws and this inherits.
-    /// </para>
-    /// </remarks>
-    private void ApplyDemolish(Command command, Ticks tick)
+    private void ApplyDemolish(int building, Money price, int street, Ticks tick)
     {
-        Refusal refusal = RefuseDemolish(command, out int building, out Money price, out int street);
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, command);
-        }
-
         if (street >= 0)
         {
             _world.RemoveStreet(street);
@@ -1782,66 +1567,8 @@ public sealed class Simulation
         _world.DestroyBuilding(_world.Buildings.Rows.At(building), tick);
     }
 
-    /// <summary>
-    /// Raises Buildings, Households and Citizens on whatever Lots stand — <c>CommandKind.People</c>.
-    /// </summary>
-    /// <remarks>
-    /// <b>The whole of it is one call, and that is the point of the row that added it.</b>
-    /// <c>SyntheticCity.PeopleInto</c> was split out of <c>PopulateInto</c> on 2026-08-15 for exactly
-    /// this case and its own remark named it — <em>"a city whose Streets were laid by
-    /// <c>CommandKind.Connect</c> wants the people half without the land half and could not ask for
-    /// it"</em> — and then nothing outside the test suite could ask, because there was no verb. The
-    /// guard above it is the shell's rather than the city's: phase 0 refuses either way.
-    /// </remarks>
-    private void ApplyPeople(Ticks tick)
+    private void ApplyService(byte kind, int lot, Ticks tick)
     {
-        Refusal refusal = RefusePeople();
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, new Command(CommandKind.People, default, default));
-        }
-
-        SyntheticCity.PeopleInto(_world, _key, tick);
-    }
-
-    /// <summary>
-    /// Raises one service Building on the vacant Lot at exactly the named Tile.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The design's one placement exception, and it is narrow on purpose.</b> <c>01 §5</c>:
-    /// <em>"Pillar 3 is govern-don't-place, and a fire station appearing wherever the simulation
-    /// likes is bad play — so the player places service Buildings, and <b>only those</b>."</em> A
-    /// kind that serves no Need is refused by name here, which is what keeps the exception from
-    /// becoming a general <em>place any Building</em> verb by the back door.
-    /// </para>
-    /// <para>
-    /// ⚠ <b>It does not consult the Lot's Zone, and that is the exception being an exception.</b>
-    /// Every other route to a standing Building goes through a Zone Rule, which builds only where the
-    /// permission set admits its kind — the player paints permissions and the city fills them in.
-    /// This verb is the one place a Building arrives because somebody put it there, so asking a
-    /// permission set would be asking the player to zone for a school before placing one, which is
-    /// two verbs for one decision.
-    /// </para>
-    /// <para>
-    /// <b>Phase 0 refuses a command before it reaches here</b>, and the throw below is a guard. A
-    /// refusal depends only on the log and the world, so a replay refuses the same command and
-    /// <see cref="CommandsRefused"/> counts it.
-    /// </para>
-    /// </remarks>
-    private void ApplyService(Command command, Ticks tick)
-    {
-        Refusal refusal = RefuseService(command, out byte kind, out int lot);
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, command);
-        }
-
-        // Charged before the Building is raised, so a city that cannot pay has raised nothing --
-        // and through World's own door, because the withdrawal and the MoneySupply.Issued write-down
-        // are one operation and Simulation is outside World (plans/0070 F3).
         Money price = _world.Rules.Kind(kind).PlacementCost;
 
         _world.SpendOnPlacement(price);
@@ -1850,19 +1577,8 @@ public sealed class Simulation
         _world.CreateBuilding(_world.Lots.Rows.At(lot), kind, tick, _key);
     }
 
-    /// <summary>Raises or takes away an Outside Connection — <c>plans/0073</c> D14.</summary>
-    /// <remarks>
-    /// Placement charges placement_cost through World. Removal refunds nothing.
-    /// </remarks>
-    private void ApplyGate(Command command, Ticks tick)
+    private void ApplyGate(byte kind, int lot, int gate, Ticks tick)
     {
-        Refusal refusal = RefuseGate(command, out byte kind, out int lot, out int gate);
-
-        if (refusal != Refusal.None)
-        {
-            throw Refused(refusal, command);
-        }
-
         if (gate >= 0)
         {
             _world.DestroyBuilding(_world.Buildings.Rows.At(gate), tick);
@@ -1875,50 +1591,39 @@ public sealed class Simulation
         _world.SpendOnPlacement(price);
         _placementThisTick += price.Raw;
 
-        // Through World's own door, which lists the gate against its edge on the way past --
-        // World.ListGate. A gate index maintained anywhere else would go stale on the next reload.
         _world.CreateBuilding(_world.Lots.Rows.At(lot), kind, tick, _key);
     }
 
-    /// <summary>The vacant Lot at exactly this Tile, or <c>-1</c>.</summary>
-    /// <remarks>
-    /// <b><see cref="BuildingOn"/>'s complement, and exact for the same reason.</b> The two together
-    /// are the whole of how a Tile resolves to ground in this file: one finds what stands there and
-    /// one finds room, and neither will substitute a neighbour.
-    /// </remarks>
+    /// <summary>The vacant Lot at exactly this Tile (lowest slot), or <c>-1</c>.</summary>
     private int VacantLotOn(Tiles east, Tiles north)
     {
         LotTable lots = _world.Lots;
+        int best = int.MaxValue;
 
-        for (int slot = 0; slot < lots.Rows.SlotCount; slot++)
+        foreach (int slot in _world.LotsInCells.Near(lots, east.Raw, north.Raw, east.Raw, north.Raw))
         {
-            if (lots.Rows.IsLive(slot)
+            if (slot < best
                 && lots.IsVacant(slot)
                 && lots.East[slot].Raw == east.Raw
                 && lots.North[slot].Raw == north.Raw)
             {
-                return slot;
+                best = slot;
             }
         }
 
-        return -1;
+        return best == int.MaxValue ? -1 : best;
     }
 
-    /// <summary>
-    /// The Building standing on the Lot at exactly this Tile, or <c>-1</c>.
-    /// </summary>
-    /// <remarks>
-    /// <b><see cref="GateOn"/> without the kind test</b>, and exact for its reason rather than by
-    /// analogy: a block carries up to twenty Lots, so <em>the Building in this block</em> is not a
-    /// thing a verb that removes one may resolve.
-    /// </remarks>
+    /// <summary>The Building standing on the Lot at exactly this Tile (lowest Lot slot), or <c>-1</c>.</summary>
     private int BuildingOn(Tiles east, Tiles north)
     {
         LotTable lots = _world.Lots;
+        int bestLot = int.MaxValue;
+        int bestBuilding = -1;
 
-        for (int slot = 0; slot < lots.Rows.SlotCount; slot++)
+        foreach (int slot in _world.LotsInCells.Near(lots, east.Raw, north.Raw, east.Raw, north.Raw))
         {
-            if (!lots.Rows.IsLive(slot)
+            if (slot >= bestLot
                 || lots.IsVacant(slot)
                 || lots.East[slot].Raw != east.Raw
                 || lots.North[slot].Raw != north.Raw)
@@ -1930,28 +1635,24 @@ public sealed class Simulation
 
             if (building >= 0)
             {
-                return building;
+                bestLot = slot;
+                bestBuilding = building;
             }
         }
 
-        return -1;
+        return bestBuilding;
     }
 
-    /// <summary>
-    /// The Outside Connection standing on the Lot at exactly this Tile, or <c>-1</c>.
-    /// </summary>
-    /// <remarks>
-    /// <b>Exact rather than nearest, and gate-kinded rather than merely occupied.</b> Both narrowings
-    /// are load-bearing: the origin block carries two gates on the shipped lattice, and an ordinary
-    /// dwelling standing at the named Tile is a different Building from the one the command meant.
-    /// </remarks>
+    /// <summary>The Outside Connection standing on the Lot at exactly this Tile (lowest Lot slot), or <c>-1</c>.</summary>
     private int GateOn(Tiles east, Tiles north)
     {
         LotTable lots = _world.Lots;
+        int bestLot = int.MaxValue;
+        int bestGate = -1;
 
-        for (int slot = 0; slot < lots.Rows.SlotCount; slot++)
+        foreach (int slot in _world.LotsInCells.Near(lots, east.Raw, north.Raw, east.Raw, north.Raw))
         {
-            if (!lots.Rows.IsLive(slot)
+            if (slot >= bestLot
                 || lots.IsVacant(slot)
                 || lots.East[slot].Raw != east.Raw
                 || lots.North[slot].Raw != north.Raw)
@@ -1963,11 +1664,12 @@ public sealed class Simulation
 
             if (building >= 0 && _world.IsOutsideConnection(_world.Buildings.Kind[building]))
             {
-                return building;
+                bestLot = slot;
+                bestGate = building;
             }
         }
 
-        return -1;
+        return bestGate;
     }
 
     /// <summary>

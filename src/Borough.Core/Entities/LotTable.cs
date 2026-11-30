@@ -91,6 +91,7 @@ public sealed class LotTable
         FrontageSegment = _rows.SavedHandle(
             "frontage_segment", segments.Rows, Touch.Wake, Reference.Severable);
         FrontageOffset = _rows.Saved<Tiles>("frontage_offset");
+        FrontageNext = _rows.Derived<int>("frontage_next");
         ParcelEastQ16 = _rows.Saved<int>("parcel_east_q16");
         ParcelNorthQ16 = _rows.Saved<int>("parcel_north_q16");
         AxisEastQ16 = _rows.Saved<int>("axis_east_q16");
@@ -351,6 +352,11 @@ public sealed class LotTable
 
     /// <summary>How far along <see cref="FrontageSegment"/> this Lot sits, from its A endpoint.</summary>
     public Column<Tiles> FrontageOffset { get; }
+
+    /// <summary>
+    /// Next Lot slot (plus one) fronting the same Road Segment, threaded by <see cref="Space.Frontage"/>.
+    /// </summary>
+    public Column<int> FrontageNext { get; }
 
     /// <summary>
     /// The Household holding this Lot and the Building on it — its Landowner (<c>L1</c>, <c>L2</c>).

@@ -65,7 +65,7 @@ public readonly record struct ShorelineSource(Tiles Range, int IntensityPerFill)
 public sealed class Shoreline
 {
     private readonly WaterCellTable _cells;
-    private readonly WaterResidency _residency;
+    private readonly CellSlotMap<WaterCellTable> _residency;
     private readonly WaterBodyTable _bodies;
     private readonly BinTable _bins;
     private readonly int _capacityPerCell;
@@ -79,7 +79,7 @@ public sealed class Shoreline
     /// </param>
     public Shoreline(
         WaterCellTable cells,
-        WaterResidency residency,
+        CellSlotMap<WaterCellTable> residency,
         WaterBodyTable bodies,
         BinTable bins,
         int capacityPerCell)
@@ -148,7 +148,7 @@ public sealed class Shoreline
     {
         int slot = _residency.Slot(cellEast, cellNorth);
 
-        if (slot == WaterResidency.NotResident || !IsShore(cellEast, cellNorth))
+        if (slot == CellSlotMap.NotResident || !IsShore(cellEast, cellNorth))
         {
             return 0;
         }

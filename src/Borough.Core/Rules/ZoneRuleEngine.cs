@@ -297,8 +297,7 @@ public sealed class ZoneRuleEngine
 
             Span<int> into = Scratch(definition.SampleFor(_world.Lots.Rows.SlotCount));
             int drawn = ZoneSample.Draw(_world.Lots, into, _key, tick, rule);
-            bool localHousing = !definition.ReadsDemand && _world.Rules.HousingConstruction is not null
-                && _world.Rules.Declares(definition.Kind) && _world.Rules.Kind(definition.Kind).Houses;
+            bool localHousing = HousingConstruction.IsLocalHousingRule(_world.Rules, definition);
             if (localHousing)
             {
                 if (_housingSample.Length < drawn) { _housingSample = new Handle<Lot>[drawn]; }
@@ -911,8 +910,7 @@ public sealed class ZoneRuleEngine
     /// </summary>
     private void Create(ZoneRuleDefinition definition, int lot, Ticks tick)
     {
-        if (!definition.ReadsDemand && _world.Rules.HousingConstruction is not null
-            && _world.Rules.Declares(definition.Kind) && _world.Rules.Kind(definition.Kind).Houses)
+        if (HousingConstruction.IsLocalHousingRule(_world.Rules, definition))
         {
             if ((definition.Admits & LotTable.Housing) == 0) { return; }
             LocalLayoutProposal? proposal = HousingConstruction.Select(_world, _key, _world.Lots.Rows.At(lot), definition.Kind);

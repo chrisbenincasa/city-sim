@@ -300,7 +300,8 @@ public sealed class DerivedRebuildAuditTests
         //
         // 57 -> 59 adds building.utility_bill_head and utility_bill.next (10/20/2026).
         // UtilityBillingTests.Billed populates the per-Building Utility billing lists.
-        Assert.Equal(59, all.Length);
+        // 59 -> 60 adds lot.frontage_next, the Segment -> Lots intrusive list threaded by Frontage.
+        Assert.Equal(60, all.Length);
         Assert.Single(ScratchColumns(Stepped(0)));
     }
 

@@ -55,7 +55,11 @@ public sealed class RulesetShapeTests
         Layer emits = Layer.IndustrialPollution,
         int breadLink = 0) =>
         new(
-            resources: [ResourceFamily.Good, breadFamily],
+            resources:
+            [
+                new ResourceDefinition(ResourceFamily.Good),
+                new ResourceDefinition(breadFamily, LinkPerCrossing: breadLink),
+            ],
             rules:
             [
                 new RuleDefinition(
@@ -83,10 +87,7 @@ public sealed class RulesetShapeTests
                 new BinDeclaration(Bread, BinCapacity.Of(capacity)),
             ],
             kindRules: [new RuleId(1), new RuleId(2)],
-            zoneRules: [new ZoneRuleDefinition(House, 0, interval, sample)])
-        {
-            ResourceLinks = breadLink == 0 ? [] : [0, breadLink],
-        };
+            zoneRules: [new ZoneRuleDefinition(House, 0, interval, sample)]);
 
     private static RulesetChange Compare(Ruleset replacement) =>
         RulesetShape.Compare(Reference(), replacement);
@@ -367,5 +368,65 @@ public sealed class RulesetShapeTests
 
         Assert.Equal(RulesetChange.ResourceCount, RulesetShape.Compare(Reference(), wider));
         Assert.Equal(RulesetChange.ResourceCount, RulesetShape.Compare(wider, Reference()));
+    }
+
+    [Fact]
+    public void Reordering_life_stages_or_changing_their_count_is_detected()
+    {
+        Ruleset baseline = Reference() with
+        {
+            LifeStages = [new LifeStageDefinition(), new LifeStageDefinition()],
+            LifeStageKeys = [10UL, 20UL],
+        };
+        Ruleset reordered = baseline with { LifeStageKeys = [20UL, 10UL] };
+        Ruleset shorter = baseline with { LifeStages = [new LifeStageDefinition()], LifeStageKeys = [10UL] };
+
+        Assert.Equal(RulesetChange.LifeStageIdentity, RulesetShape.Compare(baseline, reordered));
+        Assert.Equal(RulesetChange.LifeStageCount, RulesetShape.Compare(baseline, shorter));
+    }
+
+    [Fact]
+    public void Reordering_or_renaming_policies_is_detected_by_policy_key()
+    {
+        var p1 = new PolicyDefinition(PolicySubject.Household, 16, ApplyCount.Band(1, 1), Scope.Local, Scope.Global, Flour, 1);
+        var p2 = new PolicyDefinition(PolicySubject.Household, 16, ApplyCount.Band(1, 1), Scope.Local, Scope.Global, Flour, 2);
+        Ruleset baseline = Reference() with { Policies = [p1, p2], PolicyKeys = [100UL, 200UL] };
+        Ruleset reordered = baseline with { PolicyKeys = [200UL, 100UL] };
+
+        Assert.Equal(RulesetChange.PolicyIdentity, RulesetShape.Compare(baseline, reordered));
+    }
+
+    [Fact]
+    public void Precomputed_ruleset_lookups_match_declarations()
+    {
+        var utility = new ResourceId(2);
+        var tariff = new PolicyDefinition(
+            PolicySubject.Household, 16, ApplyCount.Band(1, 1), Scope.Local, Scope.Global, Flour, 1,
+            Tool: PolicyTool.Tariff, Utility: utility);
+        Ruleset rules = new(
+            resources: [ResourceFamily.Money, ResourceFamily.Utility],
+            rules: [],
+            kinds:
+            [
+                new KindDefinition(0, 0, 0, 0) { Serves = Need.Education, SchoolLevel = 2, Business = 3 },
+                new KindDefinition(0, 0, 0, 0) { Business = 4 },
+            ],
+            inputs: [], outputs: [], emissions: [], bins: [], kindRules: [], zoneRules: [])
+        {
+            Policies = [tariff],
+            LifeStages = [new LifeStageDefinition { CentralityBasePercent = 65, CentralitySpreadPercent = 10 }],
+            BusinessKinds = [default, default, default, default],
+        };
+
+        Assert.Equal(0, rules.TariffOf(utility));
+        Assert.Equal(-1, rules.TariffOf(Flour));
+        Assert.True(rules.DeclaresSchoolLevels);
+        Assert.True(rules.TeachesLevel(2));
+        Assert.False(rules.TeachesLevel(1));
+        Assert.True(rules.IsServiceTrade(3));
+        Assert.False(rules.IsServiceTrade(4));
+        Assert.True(rules.CentralityVaries);
+        Assert.Equal(4, rules.BusinessKindCount);
+        Assert.Equal(1, rules.LifeStageCount);
     }
 }

@@ -934,7 +934,7 @@ public sealed partial class World
     /// generation</b> — the Hazard Region is where a flood <em>could</em> reach and is never written
     /// in a Tick — so unlike every other index here it is built once and only ever rebuilt by a load.
     /// </remarks>
-    public Space.FloodResidency FloodInCells { get; } = new();
+    public Space.CellSlotMap<Space.FloodCellTable> FloodInCells { get; } = new();
 
     /// <summary>
     /// Which live Lots admit a given use — the draw space a seeker's candidates come from.
@@ -967,7 +967,10 @@ public sealed partial class World
     public Space.DistrictCellTable DistrictCells { get; }
 
     /// <summary>The Cell-to-District index. Derived, and rebuilt from the saved coordinates.</summary>
-    public Space.DistrictResidency DistrictsInCells { get; } = new();
+    public Space.CellSlotMap<Space.DistrictCellTable> DistrictsInCells { get; } = new();
+
+    /// <summary>Reusable scratch buffers for <see cref="Space.DistrictWatershed.Evaluate"/>.</summary>
+    internal Space.DistrictWatershed.Scratch WatershedScratch { get; } = new();
 
     /// <summary>Which Bins are in which District's Pool. Saved, and the only thing that knows.</summary>
     public Space.DistrictPoolTable DistrictPools { get; }
@@ -1008,7 +1011,7 @@ public sealed partial class World
     public Space.WaterCellTable WaterCells { get; }
 
     /// <summary>The Cell-to-water index. Derived, and rebuilt from the saved coordinates.</summary>
-    public Space.WaterResidency WaterInCells { get; } = new();
+    public Space.CellSlotMap<Space.WaterCellTable> WaterInCells { get; } = new();
 
     /// <summary>
     /// Desirability's <c>w₅</c> source, or <b>null on a world whose water has no Bin.</b>
@@ -5287,6 +5290,7 @@ public sealed partial class World
     {
         Space.Frontage.Attach(Lots, Roads.Streets, Roads.Segments);
         Frontage.Rebuild(Lots);
+        LotsInCells.Rebuild(Lots);
     }
 
     /// <summary>Paints geographic uses across the block, preserving intensity and form restrictions.</summary>
@@ -9326,24 +9330,29 @@ public sealed partial class World
     {
         long spoiled = 0;
         ushort today = BusinessAccounts.DayOf(tick);
-        ShelfLife[] shelfLives = Rules.ResourceShelfLives;
+        ReadOnlySpan<ResourceDefinition> resources = Rules.Resources;
 
-        for (int i = 0; i < shelfLives.Length; i++)
+        for (int i = 0; i < resources.Length; i++)
         {
-            if (shelfLives[i].Expires && !SharesEarlierCycle(shelfLives, i))
+            ShelfLife life = resources[i].ShelfLife;
+
+            if (life.Expires && !SharesEarlierCycle(resources, i, life.CycleTicks))
             {
-                spoiled += SpoilStride(tick, shelfLives[i].CycleTicks, today);
+                spoiled += SpoilStride(tick, life.CycleTicks, today);
             }
         }
 
         return spoiled;
     }
 
-    private static bool SharesEarlierCycle(ShelfLife[] shelfLives, int index)
+    private static bool SharesEarlierCycle(
+        ReadOnlySpan<ResourceDefinition> resources, int index, ulong cycleTicks)
     {
         for (int i = 0; i < index; i++)
         {
-            if (shelfLives[i].Expires && shelfLives[i].CycleTicks == shelfLives[index].CycleTicks)
+            ShelfLife prior = resources[i].ShelfLife;
+
+            if (prior.Expires && prior.CycleTicks == cycleTicks)
             {
                 return true;
             }
@@ -9561,6 +9570,7 @@ public sealed partial class World
             // invariant true continuously rather than only immediately after an edit.
             if (HasStreets && !Lots.HasFrontage(lotSlot))
             {
+                LotsInCells.Remove(lotSlot);
                 Lots.Rows.Free(Lots.Rows.At(lotSlot));
 
                 // The Lot set shrank, so the zoned draw space is out of date.

@@ -528,8 +528,25 @@ public static class RulesetLoader
                 _kinds, _businessKinds, _conditions, _resources, _rules, _lifeStages, _policyNames,
                 _zoneRuleNames);
 
+            ulong[] resourceKeys = Keys(_resources);
+            var resourceDefinitions = new ResourceDefinition[_families.Count];
+
+            for (int i = 0; i < _families.Count; i++)
+            {
+                resourceDefinitions[i] = new ResourceDefinition(
+                    Family: _families[i],
+                    Need: _resourceNeeds[i],
+                    Reach: _reaches[i],
+                    Storage: _storage[i],
+                    LinkPerCrossing: _links[i],
+                    LossPerRoadTile: _losses[i],
+                    ImportPerConnection: _imports[i],
+                    ShelfLife: _shelfLives[i],
+                    Key: resourceKeys[i]);
+            }
+
             return RulesetLoadResult.Accepted(new Ruleset(
-                    [.. _families], rules, kinds, inputs, outputs, emissions, bins, kindRules,
+                    resourceDefinitions, rules, kinds, inputs, outputs, emissions, bins, kindRules,
                     zoneRules)
             {
                 Layers = layers,
@@ -566,19 +583,9 @@ public static class RulesetLoader
                 Shopping = shopping,
                 School = school,
                 Care = care,
-                ResourceNeeds = [.. _resourceNeeds],
-                ResourceShelfLives = [.. _shelfLives],
-                ResourceReaches = [.. _reaches],
-                ResourceStorage = [.. _storage],
-                ResourceLinks = [.. _links],
-                ResourceLosses = [.. _losses],
-                ResourceImports = [.. _imports],
                 Founding = founding,
-                ResourceKeys = Keys(_resources),
                 KindKeys = Keys(_kinds),
-                BusinessKindCount = _businessKinds.Count,
                 BusinessKindKeys = Keys(_businessKinds),
-                LifeStageCount = _lifeStages.Count,
                 LifeStageKeys = Keys(_lifeStages),
                 LifeStages = lifeStages,
                 BusinessKinds = businessKinds,

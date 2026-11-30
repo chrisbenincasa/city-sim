@@ -61,7 +61,7 @@ public static class LotSubdivider
                 GatherBlock(world, proposal, column, row, plots);
             }
         }
-        GatherFreeSides(world, proposal, plots);
+        GatherFreeSides(world, proposal, plots, painted);
         return plots;
     }
 
@@ -85,10 +85,16 @@ public static class LotSubdivider
 
     public static int PreviewCapacity(World world, int column, int row)
     {
+        var streets = world.Roads.Streets;
+        if (column < 0 || row < 0 || column >= streets.Blocks || row >= streets.Blocks) { return 0; }
         Anchor(world, ref column, ref row);
-        int count = world.Rules.Lots.ParcelCeiling(world.Roads.Streets.Block(column, row));
-        for (int slot = 0; slot < world.Lots.Rows.SlotCount; slot++)
+        BlockGround ground = streets.Block(column, row);
+        int count = world.Rules.Lots.ParcelCeiling(ground);
+        foreach (int slot in world.LotsInCells.Near(world.Lots,
+            ground.East, ground.North, (long)ground.East + ground.Wide, (long)ground.North + ground.Deep))
+        {
             if (OnBlock(world, slot, column, row, out _)) { count++; }
+        }
         return count;
     }
 
@@ -101,9 +107,15 @@ public static class LotSubdivider
         BlockGround ground = streets.Block(column, row);
         int count = 0;
         var lots = world.Lots;
-        for (int slot = 0; slot < lots.Rows.SlotCount; slot++)
+        var existing = new List<(int Slot, BlockFace Face)>();
+        foreach (int slot in world.LotsInCells.Near(lots,
+            ground.East, ground.North, (long)ground.East + ground.Wide, (long)ground.North + ground.Deep))
         {
-            if (!OnBlock(world, slot, column, row, out BlockFace face)) { continue; }
+            if (OnBlock(world, slot, column, row, out BlockFace face)) { existing.Add((slot, face)); }
+        }
+        existing.Sort(static (a, b) => a.Slot.CompareTo(b.Slot));
+        foreach ((int slot, BlockFace face) in existing)
+        {
             int offset = face is BlockFace.South or BlockFace.North ? lots.East[slot].Raw - ground.East : lots.North[slot].Raw - ground.North;
             if (count == into.Length) { throw new ArgumentException("Preview buffer is smaller than PreviewCapacity.", nameof(into)); }
             into[count++] = new(face, (StreetSide)lots.Side[slot], new Tiles(offset), lots.Parcel(slot));
@@ -179,7 +191,7 @@ public static class LotSubdivider
     {
         var plots = new List<Plot>();
         GatherBlock(world, null, column, row, plots);
-        GatherFreeSides(world, null, plots);
+        GatherFreeSides(world, null, plots, world.BlockGroundRectangle(column, row));
         return Settle(world, null, plots);
     }
 
@@ -354,7 +366,7 @@ public static class LotSubdivider
         world.Lots.Storeys[slot] = world.Rules.Lots.Height(world.Key, parcel, plot.Form, PatternTiles(world, ground));
         world.Lots.PodiumStoreys[slot] = world.Rules.Lots.PodiumOn(world.Key, parcel.East, parcel.North);
         world.Lots.Pattern[slot] = (byte)((byte)plot.Form + 1);
-        world.Frontage.Claim(plot.Segment, parcel.Side);
+        world.Frontage.Add(world.Lots, plot.Segment, slot);
         world.LotsInCells.Add(world.Lots, slot);
         return true;
     }
@@ -380,7 +392,7 @@ public static class LotSubdivider
         world.Lots.Storeys[slot] = rules.Height(world.Key, parcel, plot.Form, world.Roads.Streets.BlockTiles);
         world.Lots.PodiumStoreys[slot] = rules.PodiumOn(world.Key, parcel.East, parcel.North);
         world.Lots.Pattern[slot] = (byte)((byte)plot.Form + 1);
-        world.Frontage.Claim(plot.Segment, plot.Side);
+        world.Frontage.Add(world.Lots, plot.Segment, slot);
         world.LotsInCells.Add(world.Lots, slot);
         return true;
     }
@@ -585,10 +597,14 @@ public static class LotSubdivider
     public static bool PatternOn(World world, int column, int row, out BlockPattern pattern)
     {
         pattern = BlockPattern.Detached;
+        var streets = world.Roads.Streets;
+        if (column < 0 || row < 0 || column >= streets.Blocks || row >= streets.Blocks) { return false; }
         Anchor(world, ref column, ref row);
         bool carved = false;
-        int tiles = PatternTiles(world, world.Roads.Streets.Block(column, row)), perSegment = world.Rules.Lots.LotsPerSegment;
-        for (int lot = 0; lot < world.Lots.Rows.SlotCount; lot++)
+        BlockGround ground = streets.Block(column, row);
+        int tiles = PatternTiles(world, ground), perSegment = world.Rules.Lots.LotsPerSegment;
+        foreach (int lot in world.LotsInCells.Near(world.Lots,
+            ground.East, ground.North, (long)ground.East + ground.Wide, (long)ground.North + ground.Deep))
         {
             if (!OnBlock(world, lot, column, row, out _)) { continue; }
             BlockPattern form = world.Lots.PatternOf(lot);
@@ -615,11 +631,22 @@ public static class LotSubdivider
             world.Rules.Lots.UnbandedPattern);
         if (BlockPatterns.Rung(wanted, tiles, world.Rules.Lots.LotsPerSegment)
             <= BlockPatterns.Rung(old, tiles, world.Rules.Lots.LotsPerSegment)) { return 0; }
-        for (int lot = 0; lot < world.Lots.Rows.SlotCount; lot++)
-            if (OnBlock(world, lot, column, row, out _) && !world.Lots.IsVacant(lot)) { return 0; }
-        for (int lot = 0; lot < world.Lots.Rows.SlotCount; lot++)
-            if (OnBlock(world, lot, column, row, out _)) { world.Lots.Rows.Free(world.Lots.Rows.At(lot)); }
-        world.Frontage.Rebuild(world.Lots);
+        var blockLots = new List<int>();
+        foreach (int lot in world.LotsInCells.Near(world.Lots,
+            block.East, block.North, (long)block.East + block.Wide, (long)block.North + block.Deep))
+        {
+            if (!OnBlock(world, lot, column, row, out _)) { continue; }
+            if (!world.Lots.IsVacant(lot)) { return 0; }
+            blockLots.Add(lot);
+        }
+        blockLots.Sort();
+        foreach (int lot in blockLots)
+        {
+            int seg = world.Lots.FrontageOn(lot);
+            if (seg != Rows.NoSlot) { world.Frontage.Remove(world.Lots, seg, lot); }
+            world.LotsInCells.Remove(lot);
+            world.Lots.Rows.Free(world.Lots.Rows.At(lot));
+        }
         world.LotsAdmitting.Invalidate();
         return CarveBlock(world, column, row, form: wanted);
     }
@@ -630,12 +657,12 @@ public static class LotSubdivider
         for (int slot = 0; slot < world.Lots.Rows.SlotCount; slot++)
         {
             if (!world.Lots.Rows.IsLive(slot) || world.Lots.HasFrontage(slot) || !world.Lots.IsVacant(slot)) { continue; }
+            world.LotsInCells.Remove(slot);
             world.Lots.Rows.Free(world.Lots.Rows.At(slot)); freed++;
         }
         if (freed > 0)
         {
             world.LotsAdmitting.Invalidate();
-            world.Frontage.Rebuild(world.Lots);
         }
         // Permission geometry outlives Lots. Visit ground on either side of
         // every live Street; no paint is copied from an old Lot during restoration.
@@ -676,9 +703,43 @@ public static class LotSubdivider
         return roads.Streets.Horizontal(column, row) == segment || roads.Streets.Vertical(column, row) == segment;
     }
 
-    private static void GatherFreeSides(World world, Proposal? proposal, List<Plot> plots)
+    private static void GatherFreeSides(World world, Proposal? proposal, List<Plot> plots, LandRectangle? area = null)
     {
         RoadGraph roads = world.Roads;
+        if (area is LandRectangle painted && painted.IsValid)
+        {
+            int reach = SideReachTiles(world) + 2;
+            int west = painted.X > reach ? painted.X - reach : 0;
+            int south = painted.Y > reach ? painted.Y - reach : 0;
+            int eastEnd = painted.X + painted.Width + reach;
+            if (eastEnd > CellGrid.WorldTiles) { eastEnd = CellGrid.WorldTiles; }
+            int northEnd = painted.Y + painted.Height + reach;
+            if (northEnd > CellGrid.WorldTiles) { northEnd = CellGrid.WorldTiles; }
+            if (eastEnd <= west || northEnd <= south) { return; }
+
+            var keysList = new List<ulong>();
+            var pickedList = new List<int>();
+            foreach (int segment in roads.Residency.In(new Tiles(west), new Tiles(south),
+                new Tiles(eastEnd - west), new Tiles(northEnd - south)))
+            {
+                if (!roads.Segments.Rows.IsLive(segment)
+                    || (RoadKind)roads.Segments.Kind[segment] != RoadKind.Street
+                    || LatticeOwned(world, segment)) { continue; }
+                ulong segId = roads.Segments.Rows.IdAt(segment);
+                CollectSegmentArcs(roads, segment, segId, roads.Segments.NodeA[segment], keysList, pickedList);
+                CollectSegmentArcs(roads, segment, segId, roads.Segments.NodeB[segment], keysList, pickedList);
+            }
+            if (keysList.Count == 0) { return; }
+            ulong[] localKeys = [.. keysList];
+            int[] localPicked = [.. pickedList];
+            Array.Sort(localKeys, localPicked, 0, localKeys.Length);
+            for (int i = 0; i < localKeys.Length; i++)
+            {
+                if (i == 0 || localKeys[i] != localKeys[i - 1]) { GatherSide(world, proposal, localPicked[i], plots); }
+            }
+            return;
+        }
+
         int arcs = roads.Arcs.Count, count = 0;
         var keys = new ulong[arcs];
         var picked = new int[arcs];
@@ -694,6 +755,22 @@ public static class LotSubdivider
         for (int i = 0; i < count; i++)
         {
             if (i == 0 || keys[i] != keys[i - 1]) { GatherSide(world, proposal, picked[i], plots); }
+        }
+    }
+
+    private static void CollectSegmentArcs(
+        RoadGraph roads, int segment, ulong segId, Handle<RoadNode> nodeHandle, List<ulong> keys, List<int> picked)
+    {
+        if (!roads.Nodes.Rows.TryResolve(nodeHandle, out int node)) { return; }
+        int start = roads.Nodes.ArcStart[node];
+        int end = start + roads.Nodes.ArcCount[node];
+        for (int arc = start; arc < end; arc++)
+        {
+            if (roads.Arcs.Segment[arc] == segment && roads.Faces.FaceOf(arc) >= 0)
+            {
+                keys.Add(Patch(segId, roads.Faces.SideOf(arc)));
+                picked.Add(arc);
+            }
         }
     }
 

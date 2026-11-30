@@ -32,6 +32,8 @@ namespace Borough.Core.Space;
 public sealed class Frontage
 {
     private byte[] _claimed = [];
+    private int[] _segHead = [];
+    private int[] _segTail = [];
 
     /// <summary>
     /// Where the <paramref name="index"/>th Lot on a Segment sits, measured from the A endpoint.
@@ -71,39 +73,75 @@ public sealed class Frontage
             return;
         }
 
-        if (segmentSlot >= _claimed.Length)
-        {
-            // No Math.Max — BOR0202 bans System.Math outright in the core, and a ternary is what it
-            // wants instead. Doubling keeps the growth amortised while the floor keeps it correct for
-            // the first claim, when the array is empty.
-            int doubled = _claimed.Length * 2;
-
-            Array.Resize(ref _claimed, doubled > segmentSlot ? doubled : segmentSlot + 1);
-        }
-
+        EnsureSegment(segmentSlot);
         _claimed[segmentSlot] |= Bit(side);
     }
 
     /// <summary>
-    /// Rebuilds the per-Segment claim mask from the Lots' saved frontage.
+    /// Indexes a Lot on the Segment it fronts, maintaining ascending slot order and the claim mask.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>The claim mask is rebuilt rather than maintained</b>, so that a Lot deleted by
-    /// re-subdivision releases its side of a Segment without anything having to remember to say so.
-    /// It is derived from the Lots, which are saved, so it survives a reload by being recomputed.
-    /// </para>
-    /// <para>
-    /// 🔴 <b>It writes no saved state</b>, which is what lets <c>World.RebuildDerived</c> call it. A
-    /// Lot whose Street is gone contributes nothing here and keeps its position, which is
-    /// <c>adr/0079</c>: the Building stands and the Address becomes <see cref="Address.None"/>.
-    /// </para>
-    /// </remarks>
+    public void Add(LotTable lots, int segmentSlot, int lotSlot)
+    {
+        ArgumentNullException.ThrowIfNull(lots);
+
+        if (segmentSlot < 0)
+        {
+            return;
+        }
+
+        EnsureSegment(segmentSlot);
+        SegmentList(lots).InsertOrdered(segmentSlot, lotSlot);
+        _claimed[segmentSlot] |= Bit((StreetSide)lots.Side[lotSlot]);
+    }
+
+    /// <summary>
+    /// Removes a Lot from a Segment's frontage list and refreshes that Segment's claim mask.
+    /// </summary>
+    public void Remove(LotTable lots, int segmentSlot, int lotSlot)
+    {
+        ArgumentNullException.ThrowIfNull(lots);
+
+        if (segmentSlot < 0 || segmentSlot >= _segHead.Length)
+        {
+            return;
+        }
+
+        SegmentList(lots).Remove(segmentSlot, lotSlot);
+
+        byte mask = 0;
+        int encoded = _segHead[segmentSlot];
+        Span<int> next = lots.FrontageNext.Span;
+
+        while (encoded != 0)
+        {
+            int slot = encoded - 1;
+            mask |= Bit((StreetSide)lots.Side[slot]);
+            encoded = next[slot];
+        }
+
+        _claimed[segmentSlot] = mask;
+    }
+
+    /// <summary>The live Lots fronting a Segment, in ascending slot order.</summary>
+    public SegmentLots LotsOn(LotTable lots, int segmentSlot)
+    {
+        ArgumentNullException.ThrowIfNull(lots);
+
+        int head = segmentSlot >= 0 && segmentSlot < _segHead.Length ? _segHead[segmentSlot] : 0;
+        return new SegmentLots(head, lots.FrontageNext.Span);
+    }
+
+    /// <summary>
+    /// Rebuilds the per-Segment claim mask and <c>Segment → Lots</c> intrusive lists from saved frontage.
+    /// </summary>
     public void Rebuild(LotTable lots)
     {
         ArgumentNullException.ThrowIfNull(lots);
 
         Array.Clear(_claimed);
+        Array.Clear(_segHead);
+        Array.Clear(_segTail);
+        lots.FrontageNext.Span.Clear();
 
         for (int slot = 0; slot < lots.Rows.SlotCount; slot++)
         {
@@ -116,7 +154,9 @@ public sealed class Frontage
 
             if (segment != Rows.NoSlot)
             {
-                Claim(segment, (StreetSide)lots.Side[slot]);
+                EnsureSegment(segment);
+                SegmentList(lots).Append(segment, slot);
+                _claimed[segment] |= Bit((StreetSide)lots.Side[slot]);
             }
         }
     }
@@ -134,14 +174,62 @@ public sealed class Frontage
         Attach(lots, streets, segments, laid: default, onlyLaid: false);
 
     /// <summary>
+    /// Saves one of the Segments in <paramref name="laid"/> under every unfronted Lot sitting near it,
+    /// using <see cref="LotResidency"/> to avoid a whole-world Lot scan and updating this index.
+    /// </summary>
+    /// <returns>How many Lots gained frontage.</returns>
+    public int AttachTo(LotTable lots, LotResidency residency, RoadGraph roads, ReadOnlySpan<int> laid)
+    {
+        ArgumentNullException.ThrowIfNull(lots);
+        ArgumentNullException.ThrowIfNull(residency);
+        ArgumentNullException.ThrowIfNull(roads);
+
+        if (laid.IsEmpty)
+        {
+            return 0;
+        }
+
+        int fronted = 0;
+
+        foreach (int laidSegment in laid)
+        {
+            if (laidSegment == Rows.NoSlot || !roads.Segments.Rows.IsLive(laidSegment))
+            {
+                continue;
+            }
+
+            StreetArc arc = roads.Segments.Centerline[laidSegment];
+            long sagitta = roads.Segments.Sagitta[laidSegment].Raw;
+            if (sagitta < 0) { sagitta = -sagitta; }
+            long margin = IntegerMath.CeilDiv(sagitta, Fixed.One) + 2;
+            long aEast = IntegerMath.FloorDiv(arc.A.East, Fixed.One);
+            long aNorth = IntegerMath.FloorDiv(arc.A.North, Fixed.One);
+            long bEast = IntegerMath.FloorDiv(arc.B.East, Fixed.One);
+            long bNorth = IntegerMath.FloorDiv(arc.B.North, Fixed.One);
+            long west = (aEast < bEast ? aEast : bEast) - margin;
+            long south = (aNorth < bNorth ? aNorth : bNorth) - margin;
+            long eastEnd = (aEast > bEast ? aEast : bEast) + margin;
+            long northEnd = (aNorth > bNorth ? aNorth : bNorth) + margin;
+
+            foreach (int slot in residency.Near(lots, west, south, eastEnd, northEnd))
+            {
+                if (!lots.Rows.IsLive(slot) || lots.HasFrontage(slot)) { continue; }
+
+                int best = BestLaidSegment(lots, roads, laid, slot, out int bestOffset);
+                if (best == Rows.NoSlot) { continue; }
+
+                lots.Front(slot, roads.Segments.Rows.At(best), new Tiles((int)IntegerMath.FloorDiv(bestOffset, Fixed.One)));
+                Add(lots, best, slot);
+                fronted++;
+            }
+        }
+
+        return fronted;
+    }
+
+    /// <summary>
     /// Saves one of the Segments in <paramref name="laid"/> under every unfronted Lot sitting on it.
     /// </summary>
-    /// <remarks>
-    /// <b>What gives frontage back after a lay</b>, and narrow because a Street edit may only front
-    /// ground it names. A Lot fronts the nearest laid Segment within 1.5 Tiles of its address,
-    /// strictly between the Segment's ends, with its ground on the Lot's saved side. Ties go to the
-    /// lower Segment id.
-    /// </remarks>
     /// <returns>How many Lots gained frontage.</returns>
     public static int AttachTo(LotTable lots, RoadGraph roads, ReadOnlySpan<int> laid)
     {
@@ -153,29 +241,40 @@ public sealed class Frontage
         {
             if (!lots.Rows.IsLive(slot) || lots.HasFrontage(slot)) { continue; }
 
-            long east = (long)lots.East[slot].Raw * Fixed.One, north = (long)lots.North[slot].Raw * Fixed.One;
-            int best = Rows.NoSlot, bestDistance = int.MaxValue, bestOffset = 0;
-            foreach (int segment in roads.Residency.Near(lots.East[slot], lots.North[slot], new Tiles(2)))
-            {
-                if (!laid.Contains(segment)) { continue; }
-                StreetArc line = roads.Segments.Centerline[segment];
-                int distance = line.DistanceTo(east, north);
-                int along = line.OffsetAlong(east, north);
-                if (distance > Fixed.One + (Fixed.One >> 1) || along <= 0 || along >= line.Length
-                    || OnSide(line, along, lots.Parcel(slot).Center) != (StreetSide)lots.Side[slot]) { continue; }
-                if (distance < bestDistance || (distance == bestDistance
-                    && roads.Segments.Rows.IdAt(segment) < roads.Segments.Rows.IdAt(best)))
-                {
-                    (best, bestDistance, bestOffset) = (segment, distance, along);
-                }
-            }
-
+            int best = BestLaidSegment(lots, roads, laid, slot, out int bestOffset);
             if (best == Rows.NoSlot) { continue; }
+
             lots.Front(slot, roads.Segments.Rows.At(best), new Tiles((int)IntegerMath.FloorDiv(bestOffset, Fixed.One)));
             fronted++;
         }
 
         return fronted;
+    }
+
+    private static int BestLaidSegment(
+        LotTable lots, RoadGraph roads, ReadOnlySpan<int> laid, int slot, out int bestOffset)
+    {
+        long east = (long)lots.East[slot].Raw * Fixed.One;
+        long north = (long)lots.North[slot].Raw * Fixed.One;
+        int best = Rows.NoSlot, bestDistance = int.MaxValue;
+        bestOffset = 0;
+
+        foreach (int segment in roads.Residency.Near(lots.East[slot], lots.North[slot], new Tiles(2)))
+        {
+            if (!laid.Contains(segment)) { continue; }
+            StreetArc line = roads.Segments.Centerline[segment];
+            int distance = line.DistanceTo(east, north);
+            int along = line.OffsetAlong(east, north);
+            if (distance > Fixed.One + (Fixed.One >> 1) || along <= 0 || along >= line.Length
+                || OnSide(line, along, lots.Parcel(slot).Center) != (StreetSide)lots.Side[slot]) { continue; }
+            if (distance < bestDistance || (distance == bestDistance
+                && roads.Segments.Rows.IdAt(segment) < roads.Segments.Rows.IdAt(best)))
+            {
+                (best, bestDistance, bestOffset) = (segment, distance, along);
+            }
+        }
+
+        return best;
     }
 
     private static StreetSide OnSide(StreetArc line, int along, (int East, int North) point)
@@ -226,13 +325,61 @@ public sealed class Frontage
     }
 
     /// <summary>
+    /// Unfronts every Lot listed on <paramref name="segmentSlot"/> whose Segment has been freed,
+    /// in <c>O(lots_on_segment)</c>.
+    /// </summary>
+    public int Sever(LotTable lots, int segmentSlot)
+    {
+        ArgumentNullException.ThrowIfNull(lots);
+
+        if (segmentSlot < 0 || segmentSlot >= _segHead.Length)
+        {
+            return 0;
+        }
+
+        int severed = 0;
+        Span<int> next = lots.FrontageNext.Span;
+        int encoded = _segHead[segmentSlot];
+        _segHead[segmentSlot] = 0;
+        _segTail[segmentSlot] = 0;
+        _claimed[segmentSlot] = 0;
+
+        while (encoded != 0)
+        {
+            int slot = encoded - 1;
+            encoded = next[slot];
+            next[slot] = 0;
+
+            if (!lots.Rows.IsLive(slot) || lots.FrontageSegment[slot].IsNone || lots.HasFrontage(slot))
+            {
+                continue;
+            }
+
+            lots.Unfront(slot);
+            severed++;
+        }
+
+        return severed;
+    }
+
+    /// <summary>Unfronts every Lot listed on any Segment in <paramref name="segments"/>.</summary>
+    public int Sever(LotTable lots, ReadOnlySpan<int> segments)
+    {
+        ArgumentNullException.ThrowIfNull(lots);
+
+        int severed = 0;
+
+        foreach (int segment in segments)
+        {
+            severed += Sever(lots, segment);
+        }
+
+        return severed;
+    }
+
+    /// <summary>
     /// Unfronts every Lot whose Segment has been freed under it.
     /// </summary>
-    /// <remarks>
-    /// <b>A severed handle already reads as no frontage</b>, so this is about what the row holds
-    /// rather than about what it answers. A bulldoze is the city changing, and the state it leaves is
-    /// <em>this Lot fronts nothing</em> rather than <em>this Lot fronts a Street that is gone</em>.
-    /// </remarks>
     /// <returns>How many Lots lost frontage.</returns>
     public static int Sever(LotTable lots)
     {
@@ -255,44 +402,128 @@ public sealed class Frontage
     }
 
     /// <summary>
-    /// Moves the Lots past a Segment split onto the Segment the split created.
+    /// Moves the Lots past a Segment split onto <paramref name="created"/> in
+    /// <c>O(lots_on_segment)</c>, updating both Segments' lists and claim masks.
     /// </summary>
-    /// <remarks>
-    /// <b><c>adr/0174</c>'s split rule.</b> The original keeps its id and the A part,
-    /// <paramref name="retainedTiles"/> long; a Lot sitting beyond that fronts
-    /// <paramref name="created"/> at its offset minus that length. The side does not move, because
-    /// both parts run in the original's A→B direction. ⚠ <b>The claim mask does not follow on its
-    /// own</b> — a caller that reads it calls <see cref="Rebuild"/> afterwards.
-    /// </remarks>
     /// <returns>How many Lots moved.</returns>
-    public static int Split(
+    public int Split(
         LotTable lots, RoadSegmentTable segments, int original, int created, Tiles retainedTiles)
     {
         ArgumentNullException.ThrowIfNull(lots);
         ArgumentNullException.ThrowIfNull(segments);
 
+        if (original < 0 || original >= _segHead.Length)
+        {
+            return 0;
+        }
+
+        EnsureSegment(created);
+
         Handle<RoadSegment> target = segments.Rows.At(created);
         int moved = 0;
+        Span<int> next = lots.FrontageNext.Span;
+        int encoded = _segHead[original];
+        int prevKept = 0;
+        int newOrigHead = 0;
+        int newOrigTail = 0;
+        byte origClaim = 0;
+        IndexList list = SegmentList(lots);
 
-        for (int slot = 0; slot < lots.Rows.SlotCount; slot++)
+        while (encoded != 0)
         {
+            int slot = encoded - 1;
+            int following = next[slot];
+            next[slot] = 0;
+
             if (!lots.Rows.IsLive(slot) || lots.FrontageOn(slot) != original)
             {
+                encoded = following;
                 continue;
             }
 
             Tiles offset = lots.FrontageOffset[slot];
 
-            if (offset.Raw <= retainedTiles.Raw)
+            if (offset.Raw > retainedTiles.Raw)
             {
-                continue;
+                lots.Front(slot, target, new Tiles(offset.Raw - retainedTiles.Raw));
+                list.InsertOrdered(created, slot);
+                _claimed[created] |= Bit((StreetSide)lots.Side[slot]);
+                moved++;
+            }
+            else
+            {
+                if (prevKept == 0)
+                {
+                    newOrigHead = slot + 1;
+                }
+                else
+                {
+                    next[prevKept - 1] = slot + 1;
+                }
+
+                prevKept = slot + 1;
+                newOrigTail = slot + 1;
+                origClaim |= Bit((StreetSide)lots.Side[slot]);
             }
 
-            lots.Front(slot, target, new Tiles(offset.Raw - retainedTiles.Raw));
-            moved++;
+            encoded = following;
         }
 
+        _segHead[original] = newOrigHead;
+        _segTail[original] = newOrigTail;
+        _claimed[original] = origClaim;
+
         return moved;
+    }
+
+    private IndexList SegmentList(LotTable lots) =>
+        new(_segHead.AsSpan(), _segTail.AsSpan(), lots.FrontageNext);
+
+    private void EnsureSegment(int segmentSlot)
+    {
+        if (segmentSlot < _claimed.Length)
+        {
+            return;
+        }
+
+        // No Math.Max -- BOR0202 bans System.Math outright in the core.
+        int doubled = _claimed.Length * 2;
+        int size = doubled > segmentSlot ? doubled : segmentSlot + 1;
+
+        Array.Resize(ref _claimed, size);
+        Array.Resize(ref _segHead, size);
+        Array.Resize(ref _segTail, size);
+    }
+
+    /// <summary>Zero-allocation enumerator over the Lots fronting one Road Segment.</summary>
+    public ref struct SegmentLots
+    {
+        private readonly ReadOnlySpan<int> _next;
+        private int _encoded;
+
+        internal SegmentLots(int head, ReadOnlySpan<int> next)
+        {
+            _encoded = head;
+            _next = next;
+            Current = Rows.NoSlot;
+        }
+
+        public readonly SegmentLots GetEnumerator() => this;
+
+        public int Current { get; private set; }
+
+        public bool MoveNext()
+        {
+            if (_encoded == 0)
+            {
+                return false;
+            }
+
+            int slot = _encoded - 1;
+            _encoded = _next[slot];
+            Current = slot;
+            return true;
+        }
     }
 
     /// <summary>

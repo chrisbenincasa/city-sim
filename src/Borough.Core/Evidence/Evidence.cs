@@ -423,54 +423,11 @@ public static class Evidence
         bool declared = world.Rules.Declares(kind);
         int occupancy = declared && world.TryDeclaredOccupancy(kind, slot, out int held) ? held : 0;
 
-        // ⚠ SUMMED OVER THE TENANTS, because premises declare no jobs any more (adr/0141). A
-        // Building's employment is whatever the trades inside it declare between them, so a Building
-        // with no tenant employs nobody -- which is the honest answer rather than a missing one.
-        int jobs = 0;
+        Ticks now = world.Tick;
+        ushort today = BusinessAccounts.DayOf(now);
 
-        foreach (int tenant in world.BuildingBusinesses.Walk(slot))
-        {
-            if (world.Rules.DeclaresBusiness(world.Businesses.Kind[tenant]))
-            {
-                jobs += world.DeclaredJobs(tenant);
-            }
-        }
-
-        Handle<Household>[] occupants = new Handle<Household>[world.Occupants.Length(slot)];
-        int at = 0;
-
-        foreach (int household in world.Occupants.Walk(slot))
-        {
-            occupants[at++] = world.Households.Rows.At(household);
-        }
-
-        // 🔴 The tenants' worker lists, NOT the Building's -- `Workers` is indexed by Business slot
-        // since milestone 27 task 7, so walking it at a Building slot read out of bounds the moment
-        // the two tables differed in width. A Building's staff is the union of its tenants' staff.
-        int staff = 0;
-
-        foreach (int tenant in world.BuildingBusinesses.Walk(slot))
-        {
-            staff += world.Workers.Length(tenant);
-        }
-
-        Handle<Citizen>[] workers = new Handle<Citizen>[staff];
-        at = 0;
-
-        foreach (int tenant in world.BuildingBusinesses.Walk(slot))
-        {
-            foreach (int citizen in world.Workers.Walk(tenant))
-            {
-                workers[at++] = world.Citizens.Rows.At(citizen);
-            }
-        }
-
-        // The premises' Bins and then every tenant's, in occupant order. ⚠ THE SECOND HALF IS WHY
-        // THIS IS TWO WALKS: a tenant's Bin hangs off the Household (adr/0143) and is in no
-        // Building's list, so the panel showed Rules drawing from Bins it did not print until
-        // milestone 25 task 4. The tenant's balance is skipped -- it is money, it is unbounded, and
-        // the Household finances panel is where a reader meets it.
         var bins = new List<BinEvidence>(world.BuildingBins.Length(slot));
+        var waste = new List<WasteEvidence>();
 
         foreach (int bin in world.BuildingBins.Walk(slot))
         {
@@ -479,13 +436,18 @@ public static class Evidence
                 world.Bins.LevelAt(bin),
                 world.Bins.Capacity[bin],
                 default));
+            AddWaste(world, waste, bin, default, default, today);
         }
 
-        foreach (Handle<Household> tenant in occupants)
-        {
-            Handle<Bin> owned = world.Households.BinHead[world.Households.Rows.Resolve(tenant)];
+        Handle<Household>[] occupants = new Handle<Household>[world.Occupants.Length(slot)];
+        int at = 0;
 
-            while (!owned.IsNone)
+        foreach (int household in world.Occupants.Walk(slot))
+        {
+            Handle<Household> tenant = world.Households.Rows.At(household);
+            occupants[at++] = tenant;
+
+            for (Handle<Bin> owned = world.Households.BinHead[household]; !owned.IsNone;)
             {
                 int bin = world.Bins.Rows.Resolve(owned);
 
@@ -498,16 +460,51 @@ public static class Evidence
                         tenant));
                 }
 
+                AddWaste(world, waste, bin, default, tenant, today);
+                owned = world.Bins.OwnerNext[bin];
+            }
+        }
+
+        int jobs = 0;
+        var workers = new List<Handle<Citizen>>();
+
+        // Single walk over the Building's Businesses collects jobs, workers, stock Bins, and waste.
+        foreach (int business in world.BuildingBusinesses.Walk(slot))
+        {
+            if (world.Rules.DeclaresBusiness(world.Businesses.Kind[business]))
+            {
+                jobs += world.DeclaredJobs(business);
+            }
+
+            foreach (int citizen in world.Workers.Walk(business))
+            {
+                workers.Add(world.Citizens.Rows.At(citizen));
+            }
+
+            Handle<Business> owner = world.Businesses.Rows.At(business);
+
+            for (Handle<Bin> owned = world.Businesses.BinHead[business]; !owned.IsNone;)
+            {
+                int bin = world.Bins.Rows.Resolve(owned);
+
+                if (!world.Rules.IsConserved(world.Bins.Resource[bin]))
+                {
+                    bins.Add(new BinEvidence(
+                        world.Bins.Resource[bin],
+                        world.Bins.LevelAt(bin),
+                        world.Bins.Capacity[bin],
+                        default,
+                        owner));
+                }
+
+                AddWaste(world, waste, bin, owner, default, today);
                 owned = world.Bins.OwnerNext[bin];
             }
         }
 
         RuleEvidence[] rules = new RuleEvidence[world.BuildingRules.Length(slot)];
-        Ticks now = world.Tick;
 
-        // Two maxima and not one, because milestone 25 task 4 made them two verdicts: the premises'
-        // pressure condemns the BUILDING and a tenant's ends a TENANCY (adr/0141). Folding them
-        // together would print one number against a condemn_after that governs only half of it.
+        // Premises pressure condemns the Building; Household and Business tenant pressure ends a tenancy.
         long pressure = 0;
         long tenantPressure = 0;
         at = 0;
@@ -520,7 +517,7 @@ public static class Evidence
 
             AddUtilities(world, utilities, instance, evidence.Rule);
 
-            if (evidence.Tenant.IsNone)
+            if (evidence.Tenant.IsNone && evidence.Business.IsNone)
             {
                 if (evidence.MissedFirings > pressure)
                 {
@@ -535,40 +532,9 @@ public static class Evidence
             rules[at++] = evidence;
         }
 
-        var waste = new List<WasteEvidence>();
-        ushort today = BusinessAccounts.DayOf(now);
-
-        foreach (int bin in world.BuildingBins.Walk(slot))
-        {
-            AddWaste(world, waste, bin, default, default, today);
-        }
-
-        foreach (Handle<Household> tenant in occupants)
-        {
-            for (Handle<Bin> owned = world.Households.BinHead[world.Households.Rows.Resolve(tenant)];
-                 !owned.IsNone;)
-            {
-                int bin = world.Bins.Rows.Resolve(owned);
-                AddWaste(world, waste, bin, default, tenant, today);
-                owned = world.Bins.OwnerNext[bin];
-            }
-        }
-
-        foreach (int business in world.BuildingBusinesses.Walk(slot))
-        {
-            Handle<Business> owner = world.Businesses.Rows.At(business);
-
-            for (Handle<Bin> owned = world.Businesses.BinHead[business]; !owned.IsNone;)
-            {
-                int bin = world.Bins.Rows.Resolve(owned);
-                AddWaste(world, waste, bin, owner, default, today);
-                owned = world.Bins.OwnerNext[bin];
-            }
-        }
-
         return new BuildingEvidence(
             building, kind, world.Buildings.Lot[slot], declared, occupancy, jobs,
-            occupants, workers, [.. bins], rules, [.. waste], [.. utilities],
+            occupants, [.. workers], [.. bins], rules, [.. waste], [.. utilities],
             pressure, tenantPressure);
     }
 
@@ -642,8 +608,8 @@ public static class Evidence
         // ask, and the neutral value would say "wanted nothing in particular" about somebody nobody
         // can ask at all.
         int? taste = world.Households.Rows.TryResolve(household, out int tasteSlot)
-            ? world.Rules.CentralityTaste(
-                world.Key, world.Households.Rows.IdAt(tasteSlot), world.Households.LifeStage[tasteSlot])
+            ? PlacementEngine.CentralityTaste(
+                world.Rules, world.Key, world.Households.Rows.IdAt(tasteSlot), world.Households.LifeStage[tasteSlot])
             : null;
 
         return new CitizenEvidence(
@@ -880,37 +846,8 @@ public static class Evidence
     private static RuleEvidence ReadRule(World world, int instance, Ticks now)
     {
         RuleId id = world.RuleInstances.Rule[instance];
-        uint rate = world.Rules.Rule(id).Rate;
-        var blocked = (Blocking)world.RuleInstances.Blocked[instance];
-        bool succeeded = blocked == Blocking.Nothing;
-        Ticks due = world.RuleInstances.NextTick[instance];
+        RuleEngine.RuleTimingInfo timing = RuleEngine.RuleTiming(world, instance, now);
 
-        Ticks lastRan = succeeded && due.Raw >= rate
-            ? new Ticks(due.Raw - rate)
-            : due;
-
-        Ticks starvedSince = world.RuleInstances.StarvedSince[instance];
-
-        // adr/0053: pressure is in MISSED FIRINGS rather than in Ticks, so that a Ruleset which
-        // retunes every rate does not silently retune every Building's lifespan. Zero rather than a
-        // division by zero on a rate the loader should already have refused.
-        //
-        // ZoneRuleEngine.Condemn deliberately does NOT divide -- it cross-multiplies, because the
-        // quotient is an answer it throws away. Here the quotient IS the answer, so the division is
-        // spelled rather than avoided, and FloorDiv states the rounding (05 §4 lint 3). Both operands
-        // are non-negative, so floor and truncation agree; naming the rounding is the point.
-        long missed = starvedSince.Raw == 0 || rate == 0
-            ? 0
-            : IntegerMath.FloorDiv((long)(now.Raw - starvedSince.Raw), rate);
-
-        // adr/0137: the wait list has always known which Bin, and this type did not. Resolved rather
-        // than handed out as a handle, for BinEvidence.Resource's reason -- Evidence is the read the
-        // shell may enumerate, and a handle it has to dereference against a live world is not one.
-        //
-        // TryResolve rather than Resolve, and the unset case is the ordinary one: a Rule that
-        // SUCCEEDED is armed on the Event Wheel with WaitingOn cleared by World.Unlink, so most rows
-        // in a healthy Building take this branch. A stale handle is the same answer for a different
-        // reason and neither is worth a throw on a panel read.
         ResourceId waitingFor = default;
         BinOwnerKind waitingOn = BinOwnerKind.None;
 
@@ -924,13 +861,13 @@ public static class Evidence
         return new RuleEvidence(
             id,
             world.RuleInstances.Household[instance],
-            lastRan,
-            succeeded,
-            blocked,
+            timing.LastRan,
+            timing.Succeeded,
+            timing.Blocked,
             world.RuleInstances.Reported[instance],
-            starvedSince,
-            rate,
-            missed,
+            timing.StarvedSince,
+            timing.Rate,
+            timing.MissedFirings,
             waitingFor,
             waitingOn)
         {
@@ -949,28 +886,9 @@ public static class Evidence
         bool measured = false;
         foreach (ZoneRuleDefinition definition in world.Rules.ZoneRules)
         {
-            if (!definition.ReadsDemand && world.UnplacedPool.Count == 0) { continue; }
-            if (!definition.ReadsDemand && world.Rules.HousingConstruction is not null
-                && world.Rules.Declares(definition.Kind) && world.Rules.Kind(definition.Kind).Houses)
-            {
-                if ((definition.Admits & LotTable.Housing) == 0) { continue; }
-                Space.LocalLayoutProposal? proposal = HousingConstruction.Select(world, world.Key, world.Lots.Rows.At(lot), definition.Kind);
-                if (proposal is null) { continue; }
-                measured = true;
-                Space.LocalLot door = proposal.Sources[0];
-                int source = world.Lots.Rows.Resolve(door.Handle);
-                Money land = world.LandPrice(new Tiles(door.East), new Tiles(door.North),
-                    (long)proposal.Building.Footprint.Width * proposal.Building.Footprint.Height);
-                if (world.ConstructionBuyer(source, world.Lots.LandownerOn(source), land,
-                    world.ConstructionCharge(proposal.FloorTiles), world.Tick, draw: false, capitalBuyer) != Rows.NoSlot) { return false; }
-            }
-            else if (world.ConstructionPermission(lot, definition.Admits) == Space.PermissionRefusal.None)
-            {
-                measured = true;
-                if (world.ConstructionBuyer(lot, world.Lots.LandownerOn(lot), world.LandPrice(lot),
-                    world.ConstructionCharge(world.Lots.FloorTiles(lot)), world.Tick, draw: false, capitalBuyer) != Rows.NoSlot)
-                { return false; }
-            }
+            bool canFinance = HousingConstruction.CanFinanceLot(world, definition, lot, out bool measuredHere, capitalBuyer);
+            measured |= measuredHere;
+            if (canFinance) { return false; }
         }
         return measured;
     }
