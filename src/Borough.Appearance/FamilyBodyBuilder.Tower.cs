@@ -88,6 +88,7 @@ public static partial class FamilyBodyBuilder
             }
         }
 
+        if (detail == FamilyBodyDetail.Near) EmitTowerSockets(mesh, plan, frontage, depth);
         return mesh;
     }
 

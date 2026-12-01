@@ -21,17 +21,23 @@ public sealed class FamilyBodyMesh
 {
     private readonly List<(string Part, ShellMesh Mesh)> _parts = [];
     private readonly List<FamilyDoor> _doors = [];
+    private readonly List<BodySocket> _sockets = [];
 
     public IReadOnlyList<(string Part, ShellMesh Mesh)> Parts => _parts;
 
     /// <summary>The street doors, west to east along the frontage.</summary>
     public IReadOnlyList<FamilyDoor> Doors => _doors;
 
+    /// <summary>Near-band architectural detail attachment sockets in Godot Y-up local space.</summary>
+    public IReadOnlyList<BodySocket> Sockets => _sockets;
+
     internal void AddDoor(FamilyDoor door)
     {
         int at = _doors.FindIndex(d => d.Across > door.Across);
         _doors.Insert(at < 0 ? _doors.Count : at, door);
     }
+
+    internal void AddSocket(BodySocket socket) => _sockets.Add(socket);
 
     internal ShellMesh Part(string name)
     {
@@ -190,6 +196,7 @@ public static partial class FamilyBodyBuilder
             }
         }
 
+        EmitBlockSockets(mesh, body, frontage, depth, storeys);
         return mesh;
     }
 

@@ -1,0 +1,327 @@
+using System.Numerics;
+
+namespace Borough.Appearance;
+
+public static partial class FamilyBodyBuilder
+{
+    private static uint SocketHash(uint a, uint b, uint c)
+    {
+        uint x = (a * 0x9E3779B1U) ^ (b * 0x85EBCA77U) ^ (c * 0xC2B2AE3DU);
+        x ^= x >> 15;
+        x *= 0x2C1B3C6DU;
+        x ^= x >> 12;
+        return x;
+    }
+
+    private static void EmitBlockSockets(FamilyBodyMesh mesh, FamilyBody body, float frontage, float depth, int storeys)
+    {
+        float height = storeys * Storey;
+        bool flatRoof = body.GableDegrees <= 0f;
+        if (flatRoof && frontage >= 6f && depth >= 6f)
+        {
+            EmitFlatRoofSockets(mesh, -frontage / 2f, -depth / 2f, frontage / 2f, depth / 2f, height,
+                allowWaterTank: false, allowPergola: storeys >= 3 && frontage >= 12f,
+                allowSolar: !body.Rooflights, salt: 11U);
+        }
+
+        EmitDoorCanopySockets(mesh, modern: flatRoof);
+        if (body.Shopfront)
+        {
+            EmitStreetShopSockets(mesh, frontage, depth / 2f, salt: 23U);
+        }
+        else if (storeys >= 2 && frontage >= 5f)
+        {
+            EmitWindowBoxSockets(mesh, frontage, depth / 2f, storeys, salt: 31U);
+        }
+    }
+
+    private static void EmitTerraceSockets(FamilyBodyMesh mesh, TerraceBody terrace, float frontage, float depth, int storeys)
+    {
+        bool modern = terrace.Form == TerraceForm.Parapet;
+        EmitDoorCanopySockets(mesh, modern);
+
+        if (modern && frontage >= 5f && depth >= 6f)
+        {
+            float roofY = storeys * Storey;
+            mesh.AddSocket(new BodySocket(BodySocketKind.RoofSkylight, new Vector3(0f, roofY, 0f), 0f, MathF.Min(frontage - 2f, 3.2f), SocketHash(41U, (uint)(frontage * 10f), (uint)storeys)));
+        }
+
+        if (terrace.Form is TerraceForm.SideGable or TerraceForm.FrontGable or TerraceForm.PairedGable or TerraceForm.Mansard or TerraceForm.Parapet
+            && storeys >= 2 && frontage >= 4.5f)
+        {
+            // Place flowering sill window boxes on upper street windows (shell filters per Building id for natural variation).
+            float wallZ = mesh.Doors.Count > 0 ? mesh.Doors[0].Forward : depth / 2f;
+            EmitWindowBoxSockets(mesh, frontage, wallZ, storeys, salt: 47U);
+        }
+    }
+
+    private static void EmitApartmentSockets(FamilyBodyMesh mesh, ApartmentBody apartment, float frontage, float depth, int storeys)
+    {
+        bool flat = apartment.Form is ApartmentForm.Parapet or ApartmentForm.BayFront or ApartmentForm.Forecourt or ApartmentForm.Setback;
+        EmitDoorCanopySockets(mesh, modern: flat);
+
+        if (flat && frontage >= 8f && depth >= 8f)
+        {
+            float roofY = apartment.Form == ApartmentForm.Setback ? Math.Max(1, storeys - 1) * Storey : storeys * Storey;
+            if (apartment.Form == ApartmentForm.Setback)
+            {
+                // Setback roof terrace gets a rooftop pergola on the front terrace deck.
+                if (frontage >= 10f)
+                {
+                    mesh.AddSocket(new BodySocket(BodySocketKind.RoofPergola, new Vector3(0f, roofY, (depth / 2f) - 1.9f), 0f, 4.4f, SocketHash(53U, (uint)(frontage * 10f), (uint)storeys)));
+                }
+            }
+            else
+            {
+                EmitFlatRoofSockets(mesh, -frontage / 2f, -depth / 2f, frontage / 2f, depth / 2f, roofY,
+                    allowWaterTank: false, allowPergola: storeys >= 4 && frontage >= 14f, allowSolar: true, salt: 59U);
+            }
+        }
+
+        if (storeys >= 2 && frontage >= 8f)
+        {
+            float wallZ = mesh.Doors.Count > 0 ? mesh.Doors[0].Forward : depth / 2f;
+            EmitWindowBoxSockets(mesh, frontage, wallZ, storeys, salt: 67U);
+        }
+    }
+
+    private static void EmitMidriseSockets(FamilyBodyMesh mesh, MidriseBody shape, Rect bounds, Rect[] rects, int storeys, bool ring)
+    {
+        if (shape.Variant == MidriseVariant.GableFront) return;
+
+        bool prewar = shape.Variant == MidriseVariant.PrewarApartments;
+        bool slab = shape.Variant == MidriseVariant.PanelSlab;
+        float roofY = (storeys * Storey) + .05f;
+        if (prewar && shape.Attic)
+        {
+            // Attic roof sits flush atop the recessed top storey; inset inward by 2.6 m so sockets sit on the attic roof deck.
+            for (int i = 0; i < rects.Length; i++)
+            {
+                Rect r = rects[i];
+                if (r.Width < 9f || r.Depth < 9f) continue;
+                EmitFlatRoofSockets(mesh, r.X0 + 2.6f, r.Y0 + 2.6f, r.X1 - 2.6f, r.Y1 - 2.6f, roofY,
+                    allowWaterTank: i == 0 || i == 1, allowPergola: false, allowSolar: false, salt: 71U + (uint)i);
+            }
+        }
+        else
+        {
+            for (int i = 0; i < rects.Length; i++)
+            {
+                Rect r = rects[i];
+                if (r.Width < 7f || r.Depth < 7f) continue;
+                float inset = shape.Variant is MidriseVariant.BrickLoggia or MidriseVariant.TimberFrame ? 2.6f : 1.8f;
+                bool hasSlabPlant = slab && (!ring || r.Width > r.Depth);
+                EmitFlatRoofSockets(mesh, r.X0 + inset, r.Y0 + inset, r.X1 - inset, r.Y1 - inset, roofY,
+                    allowWaterTank: prewar && (i == 0 || i == 1),
+                    allowPergola: !slab && !prewar && i == 0,
+                    allowSolar: !prewar,
+                    salt: 79U + (uint)i,
+                    skipCenter: hasSlabPlant);
+            }
+        }
+
+        if (shape.Shops)
+        {
+            EmitStreetShopSockets(mesh, bounds.Width, -bounds.Y0, salt: 89U);
+            if (ring)
+            {
+                // Opposite street face of a hollow perimeter ring (+Y in Blender -> -Z in Godot, facing -Z / yaw PI).
+                EmitStreetShopSockets(mesh, bounds.Width, bounds.Y1, salt: 97U, yaw: MathF.PI, zSign: -1f);
+            }
+        }
+    }
+
+    private static void EmitTowerSockets(FamilyBodyMesh mesh, TowerPlan plan, float frontage, float depth)
+    {
+        // Shaft crown mechanical screens and chillers on the tallest wings.
+        for (int i = 0; i < plan.Wings.Count; i++)
+        {
+            TowerWing wing = plan.Wings[i];
+            if (wing.Name.EndsWith("-front", StringComparison.Ordinal))
+            {
+                // Stepped front terrace gets a contemporary pergola if wide enough.
+                if (wing.Rect.Width >= 8f && wing.Rect.Depth >= 6f)
+                {
+                    float cx = .5f * (wing.Rect.X0 + wing.Rect.X1);
+                    float cz = -.5f * (wing.Rect.Y0 + wing.Rect.Y1);
+                    mesh.AddSocket(new BodySocket(BodySocketKind.RoofPergola, new Vector3(cx, wing.Top + .20f, cz), 0f, 4.4f, SocketHash(101U, (uint)i, (uint)plan.PodiumStoreys)));
+                }
+
+                continue;
+            }
+
+            if (wing.Rect.Width >= 10f && wing.Rect.Depth >= 8f)
+            {
+                float cx = .5f * (wing.Rect.X0 + wing.Rect.X1);
+                float cz = -.5f * (wing.Rect.Y0 + wing.Rect.Y1);
+                float topY = wing.Top + .05f;
+                mesh.AddSocket(new BodySocket(BodySocketKind.RoofPlantScreen, new Vector3(cx, topY, cz), 0f, 4.2f, SocketHash(107U, (uint)i, (uint)(wing.Top * 10f))));
+                if (wing.Rect.Width >= 14f)
+                {
+                    mesh.AddSocket(new BodySocket(BodySocketKind.RoofHvac, new Vector3(cx + 4.2f, topY, cz), 0f, 2.6f, SocketHash(109U, (uint)i, (uint)(wing.Top * 10f))));
+                }
+            }
+        }
+
+        // Active podium roof terrace outside shaft wings: probe centre, mid-edges and corners so both central-shaft
+        // and corner-shaft towers receive rooftop pergolas and skylights on clear podium deck areas.
+        float podiumY = plan.PodiumStoreys * Storey;
+        float halfX = (frontage / 2f) - 4.2f;
+        float halfY = (depth / 2f) - 4.2f;
+        if (halfX > 3f && halfY > 3f)
+        {
+            (float BX, float BY)[] candidates =
+            [
+                (0f, 0f),
+                (0f, -halfY), (0f, halfY), (-halfX, 0f), (halfX, 0f),
+                (-halfX, -halfY), (halfX, -halfY), (-halfX, halfY), (halfX, halfY),
+            ];
+            var placed = new List<(float BX, float BY)>(4);
+            for (int c = 0; c < candidates.Length && placed.Count < 4; c++)
+            {
+                (float bx, float by) = candidates[c];
+                bool clear = true;
+                foreach (TowerWing wing in plan.Wings)
+                {
+                    if (bx >= wing.Rect.X0 - 2.8f && bx <= wing.Rect.X1 + 2.8f
+                        && by >= wing.Rect.Y0 - 2.4f && by <= wing.Rect.Y1 + 2.4f)
+                    {
+                        clear = false;
+                        break;
+                    }
+                }
+
+                if (clear)
+                {
+                    foreach ((float px, float py) in placed)
+                    {
+                        if (MathF.Abs(bx - px) < 6.5f && MathF.Abs(by - py) < 5.5f)
+                        {
+                            clear = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (!clear) continue;
+                placed.Add((bx, by));
+                BodySocketKind kind = placed.Count % 2 == 1 ? BodySocketKind.RoofPergola : BodySocketKind.RoofSkylight;
+                mesh.AddSocket(new BodySocket(kind, new Vector3(bx, podiumY, -by), 0f, 4.4f, SocketHash(113U, (uint)c, (uint)plan.PodiumStoreys)));
+            }
+        }
+    }
+
+    private static void EmitShopSockets(FamilyBodyMesh mesh, ShopBody shop, float frontage, float depth, int storeys)
+    {
+        EmitStreetShopSockets(mesh, frontage, depth / 2f, salt: 127U);
+
+        bool flat = shop.Form is ShopForm.MainStreet or ShopForm.InterwarCurve or ShopForm.SixtiesCanopy;
+        if (flat && frontage >= 7f && depth >= 7f)
+        {
+            EmitFlatRoofSockets(mesh, -frontage / 2f, -depth / 2f, frontage / 2f, depth / 2f, storeys * Storey,
+                allowWaterTank: false, allowPergola: false, allowSolar: true, salt: 131U);
+        }
+
+        if (storeys >= 2 && shop.Form is ShopForm.VictorianGable or ShopForm.PantileHipped or ShopForm.MainStreet or ShopForm.Mansard)
+        {
+            EmitWindowBoxSockets(mesh, frontage, depth / 2f, storeys, salt: 137U);
+        }
+    }
+
+    private static void EmitFlatRoofSockets(FamilyBodyMesh mesh, float x0, float y0, float x1, float y1, float roofY,
+        bool allowWaterTank, bool allowPergola, bool allowSolar, uint salt, bool skipCenter = false)
+    {
+        float w = x1 - x0;
+        float d = y1 - y0;
+        if (w < 4.5f || d < 4.5f) return;
+
+        float cx = .5f * (x0 + x1);
+        float cy = .5f * (y0 + y1);
+        uint h = SocketHash(salt, (uint)MathF.Round(w * 10f), (uint)MathF.Round(d * 10f));
+        float longSpan = MathF.Max(w, d);
+        float shortSpan = MathF.Min(w, d);
+
+        // Mechanical equipment, solar banks, skylights, water tanks and rooftop pergolas along clear roof spans.
+        if (longSpan >= 12f && shortSpan >= 6.5f)
+        {
+            bool alongX = w >= d;
+            int slots = Math.Clamp((int)(longSpan / 9.5f), 2, 5);
+            for (int i = 0; i < slots; i++)
+            {
+                // Avoid colliding with built-in PanelSlab PlantRooms positioned along the wing centreline.
+                if (skipCenter && slots % 2 == 1 && i == slots / 2) continue;
+
+                float frac = ((i + .5f) / slots) - .5f;
+                float bx = alongX ? cx + (frac * (w - 5.5f)) : cx;
+                float by = alongX ? cy : cy + (frac * (d - 5.5f));
+                uint sh = SocketHash(h, (uint)i, 17U);
+                BodySocketKind kind;
+                if (allowWaterTank && i == 0) kind = BodySocketKind.RoofWaterTank;
+                else if (allowPergola && i == slots - 1) kind = BodySocketKind.RoofPergola;
+                else if (!skipCenter && i == slots / 2 && shortSpan >= 8.5f && longSpan >= 14f) kind = BodySocketKind.RoofPlantScreen;
+                else if (allowSolar && (sh % 5 <= 1)) kind = BodySocketKind.RoofSolarBank;
+                else if (sh % 3 == 0) kind = BodySocketKind.RoofPlantScreen;
+                else if (sh % 2 == 0) kind = BodySocketKind.RoofHvac;
+                else kind = BodySocketKind.RoofSkylight;
+
+                float yaw = alongX ? 0f : MathF.PI * .5f;
+                mesh.AddSocket(new BodySocket(kind, new Vector3(bx, roofY, -by), yaw, 4.0f, sh));
+            }
+        }
+        else if (!skipCenter)
+        {
+            BodySocketKind kind = allowWaterTank && (h % 2 == 0) ? BodySocketKind.RoofWaterTank
+                : allowSolar && (h % 3 == 0) ? BodySocketKind.RoofSolarBank
+                : BodySocketKind.RoofHvac;
+            mesh.AddSocket(new BodySocket(kind, new Vector3(cx, roofY, -cy), 0f, MathF.Min(shortSpan - 1.5f, 3.4f), h));
+        }
+    }
+
+    private static void EmitDoorCanopySockets(FamilyBodyMesh mesh, bool modern)
+    {
+        BodySocketKind kind = modern ? BodySocketKind.EntryCanopyModern : BodySocketKind.EntryPortico;
+        for (int i = 0; i < mesh.Doors.Count; i++)
+        {
+            FamilyDoor door = mesh.Doors[i];
+            if (door.Sill > StreetDoorSill) continue;
+            mesh.AddSocket(new BodySocket(kind, new Vector3(door.Across, door.Sill + 2.42f, door.Forward), 0f,
+                Math.Clamp(door.Width + .9f, 1.8f, 2.6f), SocketHash(151U, (uint)i, (uint)MathF.Round((door.Across + 50f) * 10f))));
+        }
+    }
+
+    private static void EmitStreetShopSockets(FamilyBodyMesh mesh, float frontage, float wallZ, uint salt, float yaw = 0f, float zSign = 1f)
+    {
+        int bays = Math.Max(1, (int)MathF.Floor(frontage / 5.2f));
+        float step = frontage / bays;
+        for (int b = 0; b < bays; b++)
+        {
+            float across = (-frontage / 2f) + ((b + .5f) * step);
+            uint sh = SocketHash(salt, (uint)b, (uint)MathF.Round(frontage * 10f));
+            float awningSpan = Math.Clamp(step - 1.2f, 2.4f, 4.0f);
+            mesh.AddSocket(new BodySocket(BodySocketKind.ShopAwning, new Vector3(across, 2.38f, wallZ * zSign), yaw, awningSpan, sh, UnitIndex: b));
+            // Hanging blade sign on the pier to the right of the shopfront.
+            if (step >= 4.2f)
+            {
+                float pierX = across + (step * .42f);
+                mesh.AddSocket(new BodySocket(BodySocketKind.BladeSign, new Vector3(pierX, 2.95f, wallZ * zSign), yaw, .95f, sh ^ 0x5A5AU, UnitIndex: b));
+            }
+        }
+    }
+
+    private static void EmitWindowBoxSockets(FamilyBodyMesh mesh, float frontage, float wallZ, int storeys, uint salt)
+    {
+        int bays = Math.Clamp((int)MathF.Floor(frontage / 3.4f), 1, 6);
+        float step = frontage / bays;
+        int topFloor = Math.Min(storeys - 1, 2);
+        for (int f = 1; f <= topFloor; f++)
+        {
+            float sillY = (f * Storey) + .78f;
+            for (int b = 0; b < bays; b++)
+            {
+                float across = (-frontage / 2f) + ((b + .5f) * step);
+                mesh.AddSocket(new BodySocket(BodySocketKind.WindowBox, new Vector3(across, sillY, wallZ), 0f, 1.45f,
+                    SocketHash(salt, (uint)(f * 16 + b), (uint)MathF.Round(frontage * 10f))));
+            }
+        }
+    }
+}

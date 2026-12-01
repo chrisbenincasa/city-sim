@@ -190,6 +190,7 @@ public static partial class FamilyBodyBuilder
                 break;
         }
 
+        EmitShopSockets(mesh, shop, frontage, depth, storeys);
         return mesh;
     }
 

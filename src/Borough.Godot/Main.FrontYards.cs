@@ -167,6 +167,7 @@ public partial class Main
         ulong id = one.Id;
         _frontGroundEdits.Clear();
         _frontTreeEdits.Clear();
+        foreach (List<InstanceValue> edits in _treeKitEdits) edits.Clear();
         foreach (List<InstanceValue> edits in _furnitureEdits) edits.Clear();
         foreach (List<InstanceValue> edits in _frontKitEdits) edits.Clear();
         FrontSetback setback = SetbackOf(building);
@@ -208,6 +209,7 @@ public partial class Main
 
         _frontGround.Multimesh.Replace(id, _frontGroundEdits);
         _frontTrees.Multimesh.Replace(id, _frontTreeEdits);
+        for (int i = 0; i < _treeKitLayers.Length; i++) _treeKitLayers[i].Multimesh.Replace(id, _treeKitEdits[i]);
         for (int i = 0; i < _furniture.Length; i++) _furniture[i].Multimesh.Replace(id, _furnitureEdits[i]);
         for (int i = 0; i < _frontKit.Length; i++) _frontKit[i].Multimesh.Replace(id, _frontKitEdits[i]);
         if (_frontGroundEdits.Count > 0) _frontYardIds.Add(id);
@@ -396,7 +398,7 @@ public partial class Main
                 if (next - prior >= 5f)
                 {
                     float tone = .88f + ((h + (uint)k) % 7 * .04f);
-                    _frontTreeEdits.Add(draw.Tree((prior + next) * .5f, middle, 5.5f + ((h + (uint)k) % 3), new Color(tone, tone, tone)));
+                    AddVariedYardTree(draw, (prior + next) * .5f, middle, 5.5f + ((h + (uint)k) % 3), h + (uint)(k * 13), new Color(tone, tone, tone));
                 }
                 if (k < gaps.Count) prior = gaps[k].To;
             }
@@ -492,7 +494,7 @@ public partial class Main
                     break;
                 case ForecourtEdge.Trees when !end:
                     Furnish(Furniture.TreeGrate, draw.Module(u, far - .8f, 0f, 0f, Colors.White));
-                    _frontTreeEdits.Add(draw.Tree(u, far - .8f, 4.5f + (pick % 3 * .5f), Colors.White));
+                    AddVariedYardTree(draw, u, far - .8f, 4.8f + (pick % 3 * .5f), pick, Colors.White);
                     break;
                 case ForecourtEdge.Trees:
                     Planter(draw, u, far - .4f, planter, null, pick);
@@ -618,6 +620,7 @@ public partial class Main
         _frontYardIds.Remove(id);
         _frontGround.Multimesh.Replace(id, []);
         _frontTrees.Multimesh.Replace(id, []);
+        for (int i = 0; i < _treeKitLayers.Length; i++) _treeKitLayers[i].Multimesh.Replace(id, []);
         foreach (InstanceLayer layer in _furniture) layer.Multimesh.Replace(id, []);
         foreach (InstanceLayer layer in _frontKit) layer.Multimesh.Replace(id, []);
     }

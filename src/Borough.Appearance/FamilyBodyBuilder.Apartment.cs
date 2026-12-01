@@ -91,6 +91,7 @@ public static partial class FamilyBodyBuilder
                 break;
         }
 
+        EmitApartmentSockets(mesh, apartment, frontage, depth, storeys);
         return mesh;
     }
 

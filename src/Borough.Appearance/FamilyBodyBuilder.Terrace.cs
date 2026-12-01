@@ -67,6 +67,7 @@ public static partial class FamilyBodyBuilder
                 break;
         }
 
+        EmitTerraceSockets(mesh, terrace, frontage, depth, storeys);
         return mesh;
     }
 

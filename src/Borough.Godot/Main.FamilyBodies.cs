@@ -96,7 +96,8 @@ public partial class Main
         string? RoofPart,
         bool RoofPaintable,
         FamilyBody Body,
-        IReadOnlyList<FamilyDoor> Doors);
+        IReadOnlyList<FamilyDoor> Doors,
+        IReadOnlyList<BodySocket> Sockets);
 
     private readonly record struct PlacedBody(
         ulong Id,
@@ -239,6 +240,7 @@ public partial class Main
             placed.FarLayer?.Multimesh.Replace(id, []);
         }
         _bodyNeighbours.Remove(id);
+        ClearBuildingSockets(id);
         return stood;
     }
 
@@ -630,7 +632,7 @@ public partial class Main
                 if (!_familyBodyMeshes.ContainsKey(key) && seen.Add(key)) missing.Add(request);
             }
 
-            var surfaces = new (List<BodySurface>, IReadOnlyList<FamilyDoor>)[missing.Count];
+            var surfaces = new (List<BodySurface>, IReadOnlyList<FamilyDoor>, IReadOnlyList<BodySocket>)[missing.Count];
             System.Threading.Tasks.Parallel.For(0, missing.Count,
                 i => surfaces[i] = BodySurfaces(missing[i], detail));
             for (int i = 0; i < missing.Count; i++) BodyMesh(missing[i], detail, surfaces[i]);
@@ -641,7 +643,7 @@ public partial class Main
     private readonly record struct BodySurface(string Part, Godot.Collections.Array Arrays, int VertexCount);
 
     /// <summary>A body's surfaces with tangents and no colour. Touches no scene or rendering server, so any thread may call it.</summary>
-    private static (List<BodySurface> Surfaces, IReadOnlyList<FamilyDoor> Doors) BodySurfaces(BodyRequest request, FamilyBodyDetail detail)
+    private static (List<BodySurface> Surfaces, IReadOnlyList<FamilyDoor> Doors, IReadOnlyList<BodySocket> Sockets) BodySurfaces(BodyRequest request, FamilyBodyDetail detail)
     {
         var surfaces = new List<BodySurface>();
         TerracePlace normalizedTerrace = BodyGeometryKey.NormalizeTerrace(request.Body, request.Terrace);
@@ -702,7 +704,7 @@ public partial class Main
             surfaces.Add(new BodySurface(part, tool.CommitToArrays(), source.VertexCount));
         }
 
-        return (surfaces, request.Ring ? [] : built.Doors);
+        return (surfaces, request.Ring ? [] : built.Doors, built.Sockets);
     }
 
     /// <summary>
@@ -786,12 +788,12 @@ public partial class Main
 
 
     private BodyShape BodyMesh(BodyRequest request, FamilyBodyDetail detail,
-        (List<BodySurface> Surfaces, IReadOnlyList<FamilyDoor> Doors)? built = null)
+        (List<BodySurface> Surfaces, IReadOnlyList<FamilyDoor> Doors, IReadOnlyList<BodySocket> Sockets)? built = null)
     {
         BodyKey key = request.Key(detail);
         if (_familyBodyMeshes.TryGetValue(key, out BodyShape? cached)) return cached;
 
-        (List<BodySurface> surfaces, IReadOnlyList<FamilyDoor> doors) = built ?? BodySurfaces(request, detail);
+        (List<BodySurface> surfaces, IReadOnlyList<FamilyDoor> doors, IReadOnlyList<BodySocket> sockets) = built ?? BodySurfaces(request, detail);
 
         (AppearanceFamily family, FamilyBody body) = (request.Family, request.Body);
         Dictionary<string, Material> library = BodyLibrary(body.Library);
@@ -900,7 +902,8 @@ public partial class Main
             roofPart,
             roofPart is not null && !IsVertexPainted(body) && IsPartPaintable(body, roofPart),
             body,
-            doors);
+            doors,
+            sockets);
         _familyBodyMeshes[key] = shape;
         return shape;
     }

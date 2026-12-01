@@ -34,6 +34,7 @@ public partial class Main
             PlanGardens();
             _drawnBuildings = Massings(Buildings());
             PlaceFrontYards();
+            PlaceFamilySockets();
             _vacantLots = Fill(_plots, Plots(), _plotIds);
             Fill(_zones, ZonedBlocks());
             FillCarParks();

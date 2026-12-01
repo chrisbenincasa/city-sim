@@ -614,6 +614,9 @@ public partial class Main
             case "coherence":
                 CoherenceStudy(words);
                 break;
+            case "sockets":
+                FamilySocketsStudy(words);
+                break;
             case "exact-bodies":
                 ExactBodyStudy(words);
                 break;
