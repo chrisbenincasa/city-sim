@@ -249,12 +249,11 @@ public sealed partial class World
         {
             Handle<Bin> recipient = seller == Rows.NoSlot
                 ? Bins.Rows.At(FindTreasuryBin(MoneyResourceOf(Rules))) : Households.Balance[seller];
-            Transfer(balance, recipient, land.Raw, tick);
+            Settlement.Transfer(balance, recipient, land.Raw, MoneyChannel.LandSale, tick);
         }
         if (charge.Raw > 0)
         {
-            Withdraw(balance, charge.Raw, tick);
-            PayOutside(charge);
+            Settlement.PayOutside(balance, charge.Raw, MoneyChannel.ConstructionCharge, tick);
         }
         RefreshLandCapital(buyer, previousBuyer);
         if (seller != Rows.NoSlot && seller != buyer) { RefreshLandCapital(seller, previousSeller); }

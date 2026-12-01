@@ -544,6 +544,7 @@ public sealed partial class World
         // World rather than beside the other engines in Simulation, because the engines that credit
         // a tenancy hold a World and not each other -- BusinessAccounts' position, one door along.
         Arrears = new RentAccounts(this);
+        Settlement = new MoneySettlement(this);
 
         WorldInvariants.RegisterAll(Invariants);
 
@@ -1779,11 +1780,14 @@ public sealed partial class World
     /// a Household or a Business, each holds a <see cref="World"/> and none holds another engine, so
     /// this is the one place all of them can reach — <c>BusinessAccounts</c>' position for the same
     /// reason. ⚠ <b>Not simulation state.</b> It carries a walk marker, which is scratch within one
-    /// settlement, and the interval totals behind <c>LastRent</c> and the treasury's rent flow,
-    /// which run across Ticks until their next drain. None of it is saved or hashed, so a reload
+    /// settlement, and the interval totals behind <c>LastRent</c>, which run across Ticks until
+    /// their next drain. None of it is saved or hashed, so a reload
     /// mid-interval matches a continuous run in State Hash but not in the first readings after it.
     /// </remarks>
     internal RentAccounts Arrears { get; }
+
+    /// <summary>Every movement of Money, and the flow accounting the instruments read.</summary>
+    public MoneySettlement Settlement { get; }
 
     /// <summary>
     /// The State Hash: every saved column of every table, folded through slice 2's <c>mix</c>.
@@ -2032,8 +2036,8 @@ public sealed partial class World
             // Out before in, as Found orders its transfer.
             if (grant.Raw > 0)
             {
-                Withdraw(Bins.Rows.At(treasury), grant.Raw, Tick);
-                Deposit(balance, grant.Raw, Tick);
+                Settlement.Transfer(
+                    Bins.Rows.At(treasury), balance, grant.Raw, MoneyChannel.OpeningGrant, Tick);
             }
         }
 
@@ -2086,7 +2090,14 @@ public sealed partial class World
     /// <param name="amount">Money to add to its balance.</param>
     /// <exception cref="ArgumentOutOfRangeException">The amount is negative.</exception>
     /// <exception cref="InvalidOperationException">The Ruleset in force names no money.</exception>
-    public void Endow(Handle<Household> household, Money amount)
+    public void Endow(Handle<Household> household, Money amount) =>
+        Endow(household, amount, MoneyChannel.Issuance);
+
+    /// <inheritdoc cref="Endow(Handle{Household}, Money)"/>
+    /// <param name="household">Who is being endowed.</param>
+    /// <param name="amount">Money to add to its balance.</param>
+    /// <param name="channel">Why the money arrives.</param>
+    internal void Endow(Handle<Household> household, Money amount, MoneyChannel channel)
     {
         // Refused rather than treated as a withdrawal. A negative endowment would be money leaving the
         // world through the door money comes in by, which is the gate's job and the gate does not
@@ -2108,9 +2119,7 @@ public sealed partial class World
         // Through Deposit rather than into the level, for Deposit's own reason: a Bin written without
         // draining its wait list leaves whoever was short of money asleep for ever. Founding a balance
         // is exactly the arrival a waiter is waiting for.
-        Deposit(balance, amount.Raw, Tick);
-
-        MoneySupply.Issued[MoneySupplyTable.Slot] += amount;
+        Settlement.ReceiveOutside(balance, amount.Raw, channel, Tick);
     }
 
     /// <summary>
@@ -2158,9 +2167,7 @@ public sealed partial class World
 
         // Through Deposit rather than into the level, for Endow's reason: a Bin written without
         // draining its wait list leaves whoever was short of money asleep for ever.
-        Deposit(Bins.Rows.At(bin), amount.Raw, Tick);
-
-        MoneySupply.Issued[MoneySupplyTable.Slot] += amount;
+        Settlement.ReceiveOutside(Bins.Rows.At(bin), amount.Raw, MoneyChannel.Issuance, Tick);
     }
 
     /// <summary>
@@ -2230,14 +2237,9 @@ public sealed partial class World
                 + "a caller that did not ask.");
         }
 
-        // Through Withdraw rather than out of the level, for Deposit's mirror reason: a Bin written
-        // without draining its wait list strands whoever was waiting for the space.
-        Withdraw(Bins.Rows.At(bin), amount.Raw, Tick);
-
-        // Paired with the withdrawal and never left to the caller. The money buys imported
-        // Materials and leaves through a gate that is not built (adr/0035 section 2), so it leaves
-        // the supply here rather than arriving in somebody else's Bin.
-        MoneySupply.Issued[MoneySupplyTable.Slot] -= amount;
+        // The money buys imported Materials and leaves through a gate that is not built
+        // (adr/0035 section 2), so it leaves the supply rather than arriving in somebody else's Bin.
+        Settlement.PayOutside(Bins.Rows.At(bin), amount.Raw, MoneyChannel.PlacementSpend, Tick);
     }
 
     /// <summary>
@@ -2267,8 +2269,7 @@ public sealed partial class World
             return Money.Zero;
         }
 
-        Withdraw(Bins.Rows.At(bin), paid, Tick);
-        MoneySupply.Issued[MoneySupplyTable.Slot] -= new Money(paid);
+        Settlement.PayOutside(Bins.Rows.At(bin), paid, MoneyChannel.UpkeepSpend, Tick);
 
         return new Money(paid);
     }
@@ -2333,7 +2334,7 @@ public sealed partial class World
         {
             if (Bins.Rows.TryResolve(Households.Balance[household], out int to))
             {
-                Transfer(from, Bins.Rows.At(to), share + (remainder-- > 0 ? 1 : 0), tick);
+                Compensate(from, Bins.Rows.At(to), share + (remainder-- > 0 ? 1 : 0), tick);
             }
         }
 
@@ -2341,17 +2342,16 @@ public sealed partial class World
         {
             if (Bins.Rows.TryResolve(Businesses.Balance[business], out int to))
             {
-                Transfer(from, Bins.Rows.At(to), share + (remainder-- > 0 ? 1 : 0), tick);
+                Compensate(from, Bins.Rows.At(to), share + (remainder-- > 0 ? 1 : 0), tick);
             }
         }
     }
 
-    private void Transfer(Handle<Bin> from, Handle<Bin> to, long amount, Ticks tick)
+    private void Compensate(Handle<Bin> from, Handle<Bin> to, long amount, Ticks tick)
     {
         if (amount > 0)
         {
-            Withdraw(from, amount, tick);
-            Deposit(to, amount, tick);
+            Settlement.Transfer(from, to, amount, MoneyChannel.DemolitionCompensation, tick);
         }
     }
 
@@ -2607,14 +2607,6 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// Sends Money for an import out of the city, after the buyer's Bin has paid it.
-    /// </summary>
-    /// <remarks>
-    /// The Hinterland holds no balance, so the Money leaves the supply of record here.
-    /// </remarks>
-    internal void PayOutside(Money amount) => MoneySupply.Issued[MoneySupplyTable.Slot] -= amount;
-
-    /// <summary>
     /// The Hinterland that pays most for <paramref name="resource"/> through a gated edge and can
     /// still pay today for <paramref name="quantity"/> units, its price and the budget it has left.
     /// Ties go to the Hinterland declared first.
@@ -2661,8 +2653,8 @@ public sealed partial class World
     /// </remarks>
     internal void PayForExport(int businessSlot, int hinterland, Money amount, Ticks tick)
     {
-        Deposit(Businesses.Balance[businessSlot], amount.Raw, tick);
-        MoneySupply.Issued[MoneySupplyTable.Slot] += amount;
+        Settlement.ReceiveOutside(
+            Businesses.Balance[businessSlot], amount.Raw, MoneyChannel.ExportProceeds, tick);
         Hinterlands.ExportedToday[HinterlandTable.SlotOf(Rules.Hinterlands[hinterland].Edge)] += amount;
         BusinessAccounts.Serve(this, businessSlot, amount.Raw, tick);
     }
@@ -2818,10 +2810,6 @@ public sealed partial class World
         // default handle is what BusinessTable.Building's severable declaration already expects.
         Handle<Business> business = CreateBusiness(default, kind);
 
-        // Out before in, so no instant exists in which the band is in two Bins at once. A reader
-        // folding the State Hash between the two would see money that is not there.
-        Withdraw(from, band.Raw, now);
-
         int slot = Businesses.Rows.Resolve(business);
         Handle<Bin> into = Businesses.Balance[slot];
 
@@ -2833,7 +2821,9 @@ public sealed partial class World
                 + "and the loader refuses [founding] without one, so the two have drifted.");
         }
 
-        Deposit(into, band.Raw, now);
+        // Out before in, so no instant exists in which the band is in two Bins at once. A reader
+        // folding the State Hash between the two would see money that is not there.
+        Settlement.Transfer(from, into, band.Raw, MoneyChannel.BusinessFounding, now);
         Businesses.Owner[slot] = Households.Rows.At(founderSlot);
 
         // No gate: see UnpremisedTable.Gate. A founder came from inside the city.
@@ -3090,7 +3080,7 @@ public sealed partial class World
 
         if (carried.Raw > 0 && !Households.Balance[slot].IsNone)
         {
-            Endow(handle, carried);
+            Endow(handle, carried, MoneyChannel.Arrival);
         }
 
         // The people. A Household with no members is a Household nobody lives in, and it is also a
@@ -3191,7 +3181,7 @@ public sealed partial class World
         // That seam is what made the old path's affordability test a statement about somebody else.
         if (prospect.Purse.Raw > 0 && !Households.Balance[slot].IsNone)
         {
-            Endow(handle, prospect.Purse);
+            Endow(handle, prospect.Purse, MoneyChannel.Arrival);
         }
 
         HinterlandComposition who = prospect.Composition;
@@ -3780,8 +3770,8 @@ public sealed partial class World
             return;
         }
 
-        Withdraw(Bins.Rows.At(estate), moved, now);
-        Deposit(Bins.Rows.At(purse), moved, now);
+        Settlement.Transfer(
+            Bins.Rows.At(estate), Bins.Rows.At(purse), moved, MoneyChannel.Endowment, now);
     }
 
     /// <summary>
@@ -4001,8 +3991,8 @@ public sealed partial class World
             {
                 long estate = Bins.LevelAt(balance);
 
-                Withdraw(Households.Balance[slot], estate, now);
-                Deposit(Bins.Rows.At(into), estate, now);
+                Settlement.Transfer(
+                    Households.Balance[slot], Bins.Rows.At(into), estate, MoneyChannel.Estate, now);
             }
         }
 
@@ -4126,7 +4116,7 @@ public sealed partial class World
         // has not emigrated.
         if (Bins.Rows.TryResolve(Households.Balance[slot], out int balance))
         {
-            MoneySupply.Issued[MoneySupplyTable.Slot] -= new Money(Bins.LevelAt(balance));
+            Settlement.WriteOff(balance, MoneyChannel.Departure, Tick);
         }
 
         // The emigration, counted where the money leaves and for the same reason it is written there.
@@ -4411,7 +4401,7 @@ public sealed partial class World
         // read a freed row. Depart(Household)'s line and its reason.
         if (Bins.Rows.TryResolve(Businesses.Balance[slot], out int balance))
         {
-            MoneySupply.Issued[MoneySupplyTable.Slot] -= new Money(Bins.LevelAt(balance));
+            Settlement.WriteOff(balance, MoneyChannel.Departure, Tick);
         }
 
         // The membership goes first, because DestroyBusiness frees the row the membership holds a
@@ -4549,7 +4539,7 @@ public sealed partial class World
         // Before DestroyBusiness, which frees the Bin. Depart's line and its reason.
         if (Bins.Rows.TryResolve(Businesses.Balance[slot], out int balance))
         {
-            MoneySupply.Issued[MoneySupplyTable.Slot] -= new Money(Bins.LevelAt(balance));
+            Settlement.WriteOff(balance, MoneyChannel.RazeWriteOff, Tick);
         }
 
         DestroyBusiness(business);
@@ -4966,7 +4956,7 @@ public sealed partial class World
         Bins.BinNext.Span.Clear();
         RuleInstances.RuleNext.Span.Clear();
         Lots.BuildingSlot.Span.Clear();
-        Bins.Capacity.Span.Clear();
+        Bins.ClearCapacities();
 
         // Before anything below that reads a Lot's floor.
         Lots.RebuildPodiums(Rules.Lots, Key);

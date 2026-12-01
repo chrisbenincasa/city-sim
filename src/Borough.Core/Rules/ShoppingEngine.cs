@@ -103,7 +103,7 @@ public sealed class ShoppingEngine
             long daily = DailyUse(hh, home, good);
             if (bin < 0 || daily <= 0) { continue; }
             long level = _world.Bins.LevelAt(bin);
-            if (level >= daily * rules.LowDays || level >= _world.Bins.Capacity[bin]) { continue; }
+            if (level >= daily * rules.LowDays || level >= _world.Bins.CapacityAt(bin)) { continue; }
             if (chosen >= 0 && level * chosenDaily >= chosenLevel * daily) { continue; }
             chosen = bin; chosenDaily = daily; chosenLevel = level;
         }
@@ -123,7 +123,7 @@ public sealed class ShoppingEngine
         if (citizen < 0) { return; }
         State.Good[row] = _world.Bins.Resource[chosen];
         long target = chosenDaily * rules.TargetDays;
-        target = Min(target, _world.Bins.Capacity[chosen]);
+        target = Min(target, _world.Bins.CapacityAt(chosen));
         State.Wanted[row] = target - chosenLevel;
         State.Severe[row] = severe ? (byte)1 : (byte)0;
         State.Citizen[row] = _world.Citizens.Rows.At(citizen);
@@ -391,7 +391,7 @@ public sealed class ShoppingEngine
                 }
                 if (State.Cargo[row] > 0 && bin >= 0)
                 {
-                    long amount = Min(State.Cargo[row], _world.Bins.Capacity[bin] - _world.Bins.LevelAt(bin));
+                    long amount = Min(State.Cargo[row], _world.Bins.CapacityAt(bin) - _world.Bins.LevelAt(bin));
                     if (amount > 0)
                     {
                         _world.Deposit(_world.Bins.Rows.At(bin), amount, tick);
@@ -439,7 +439,7 @@ public sealed class ShoppingEngine
         if (price > 0)
         {
             amount = Min(amount, IntegerMath.FloorDiv(_world.Bins.LevelAt(purse), price));
-            amount = Min(amount, IntegerMath.FloorDiv(_world.Bins.Capacity[till] - _world.Bins.LevelAt(till), price));
+            amount = Min(amount, IntegerMath.FloorDiv(_world.Bins.CapacityAt(till) - _world.Bins.LevelAt(till), price));
         }
         if (amount <= 0) { Failure(row, ShoppingFailure.Unaffordable); return; }
 
@@ -452,8 +452,9 @@ public sealed class ShoppingEngine
         _world.Withdraw(_world.Bins.Rows.At(bin), amount, tick);
         if (price > 0)
         {
-            _world.Withdraw(_world.Bins.Rows.At(purse), amount * price, tick);
-            _world.Deposit(_world.Bins.Rows.At(till), amount * price, tick);
+            _world.Settlement.Transfer(
+                _world.Bins.Rows.At(purse), _world.Bins.Rows.At(till), amount * price,
+                MoneyChannel.Trade, tick);
         }
 
         BusinessAccounts.Deliver(_world, business, bin, amount, stock, amount * price, tick);

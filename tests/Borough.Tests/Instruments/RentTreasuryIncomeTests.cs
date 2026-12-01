@@ -301,10 +301,9 @@ public sealed class RentTreasuryIncomeTests
     /// one number.
     /// </summary>
     /// <remarks>
-    /// <b>A Census and <c>Simulation.DrainTreasuryFlows</c> are two readers of one drain</b>, so a
-    /// run has exactly one of them — this is the Census side, and the tests above are the shell's.
-    /// Summed across readings rather than taken off the last one, because a flow reading covers the
-    /// interval since the previous one.
+    /// <b>A Census and <c>Simulation.DrainTreasuryFlows</c> read independently</b>, so the shell's
+    /// reading after every Tick takes nothing from the Census. Summed across readings rather than
+    /// taken off the last one, because a flow reading covers the interval since the previous one.
     /// </remarks>
     [Fact]
     public void The_census_reports_the_rent_the_treasury_collected()
@@ -314,12 +313,16 @@ public sealed class RentTreasuryIncomeTests
         var census = new Census(world, 8);
 
         census.Observe(simulation);
+        simulation.DrainTreasuryFlows();
+
+        long drained = 0;
 
         for (int day = 0; day < 4; day++)
         {
             for (int tick = 0; tick < Ticks.PerDay; tick++)
             {
                 simulation.Step(TickInput.Empty);
+                drained += simulation.DrainTreasuryFlows().Rent;
             }
 
             census.Observe(simulation);
@@ -335,6 +338,7 @@ public sealed class RentTreasuryIncomeTests
         }
 
         Assert.Equal(Treasury(world), rent);
+        Assert.Equal(rent, drained);
         Assert.True(rent > 0, "no rent reached the treasury, so this proved nothing.");
 
         simulation.CheckEndOfRun();

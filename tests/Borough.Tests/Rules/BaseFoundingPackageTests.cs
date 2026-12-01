@@ -600,7 +600,7 @@ public sealed class BaseFoundingPackageTests
     {
         foreach (int bin in SellerBins(world, good))
         {
-            long room = world.Bins.Capacity[bin] - world.Bins.LevelAt(bin);
+            long room = world.Bins.CapacityAt(bin) - world.Bins.LevelAt(bin);
             world.Deposit(world.Bins.Rows.At(bin), Math.Min(amount, room), world.Tick);
         }
     }

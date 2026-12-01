@@ -511,12 +511,12 @@ public static class WorldInvariants
             if (bins.OwnerKind[bin] == BinOwnerKind.WaterBody)
             {
                 report.Require(
-                    bins.Capacity[bin] == (world.Rules.IsConserved(bins.Resource[bin])
+                    bins.CapacityAt(bin) == (world.Rules.IsConserved(bins.Resource[bin])
                         ? long.MaxValue
                         : world.WaterCapacityOf(bin)),
                     Invariant.BinCapacityMatchesItsDeclaration,
                     bin,
-                    bins.Capacity[bin]);
+                    bins.CapacityAt(bin));
 
                 continue;
             }
@@ -528,10 +528,10 @@ public static class WorldInvariants
             if (bins.OwnerKind[bin] != BinOwnerKind.Building)
             {
                 report.Require(
-                    bins.Capacity[bin] == long.MaxValue,
+                    bins.CapacityAt(bin) == long.MaxValue,
                     Invariant.BinCapacityMatchesItsDeclaration,
                     bin,
-                    bins.Capacity[bin]);
+                    bins.CapacityAt(bin));
 
                 continue;
             }
@@ -541,10 +541,10 @@ public static class WorldInvariants
                 : (byte)0;
 
             report.Require(
-                bins.Capacity[bin] == world.DeclaredCapacity(kind, bins.Resource[bin]),
+                bins.CapacityAt(bin) == world.DeclaredCapacity(kind, bins.Resource[bin]),
                 Invariant.BinCapacityMatchesItsDeclaration,
                 bin,
-                bins.Capacity[bin]);
+                bins.CapacityAt(bin));
         }
 
         // The tenants' Bins, walked from the owner -- which is RebuildCapacities' own second
@@ -577,10 +577,10 @@ public static class WorldInvariants
                 if (held.Raw <= world.Rules.ResourceCount && !world.Rules.IsConserved(held))
                 {
                     report.Require(
-                        bins.Capacity[owned] == world.DeclaredCapacity(kind, held),
+                        bins.CapacityAt(owned) == world.DeclaredCapacity(kind, held),
                         Invariant.BinCapacityMatchesItsDeclaration,
                         owned,
-                        bins.Capacity[owned]);
+                        bins.CapacityAt(owned));
                 }
 
                 at = bins.OwnerNext[owned];
@@ -615,10 +615,10 @@ public static class WorldInvariants
                 if (held.Raw <= world.Rules.ResourceCount && !world.Rules.IsConserved(held))
                 {
                     report.Require(
-                        bins.Capacity[owned] == world.DeclaredCapacity(kind, held),
+                        bins.CapacityAt(owned) == world.DeclaredCapacity(kind, held),
                         Invariant.BinCapacityMatchesItsDeclaration,
                         owned,
-                        bins.Capacity[owned]);
+                        bins.CapacityAt(owned));
                 }
 
                 at = bins.OwnerNext[owned];

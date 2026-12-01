@@ -279,7 +279,7 @@ public sealed class BusinessTenancyTests
 
         Assert.NotEqual(Rows.NoSlot, resolved);
         Assert.Equal(BinOwnerKind.Business, world.Bins.OwnerKind[resolved]);
-        Assert.Equal(96, world.Bins.Capacity[resolved]);
+        Assert.Equal(96, world.Bins.CapacityAt(resolved));
     }
 
     /// <summary>

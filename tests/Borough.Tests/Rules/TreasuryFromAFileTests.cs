@@ -112,7 +112,7 @@ public sealed class TreasuryFromAFileTests
         Assert.True(rules.IsConserved(world.Bins.Resource[bins[0]]));
         Assert.Equal("money", names.Resource(world.Bins.Resource[bins[0]]));
         Assert.Equal(rules.Treasury.OpeningBalance.Raw, world.Bins.LevelAt(bins[0]));
-        Assert.Equal(long.MaxValue, world.Bins.Capacity[bins[0]]);
+        Assert.Equal(long.MaxValue, world.Bins.CapacityAt(bins[0]));
         Assert.Equal(BinOwnerKind.Treasury, world.Bins.OwnerKind[bins[0]]);
     }
 

@@ -55,18 +55,6 @@ public sealed class SubsidyEngine(World world)
     // Building), so the slot is carried alongside rather than recovered.
     private int[] _subject = new int[world.Businesses.Rows.Capacity];
 
-    private MoneyFlow _paidFlow;
-
-    /// <summary>What has left the treasury as subsidy since the last reading.</summary>
-    public MoneyFlow DrainPaid()
-    {
-        MoneyFlow flow = _paidFlow;
-
-        _paidFlow = default;
-
-        return flow;
-    }
-
     /// <summary>Pays every subsidy due on this Tick.</summary>
     public SubsidyReading Sweep(Ticks tick)
     {
@@ -96,8 +84,6 @@ public sealed class SubsidyEngine(World world)
             claimants += one.Claimants;
             rationed += one.Rationed;
         }
-
-        _paidFlow = _paidFlow.Fold(paid);
 
         return new SubsidyReading(claimed, paid, claimants, rationed);
     }
@@ -156,12 +142,11 @@ public sealed class SubsidyEngine(World world)
 
             int till = _claimant[at];
 
-            _world.Withdraw(_world.Bins.Rows.At(treasury), award, tick);
-            _world.Deposit(_world.Bins.Rows.At(till), award, tick);
-
             // L16: a subsidy is income, and rent arrears are settled where income lands rather
-            // than at the next Day boundary. Returns zero where the Ruleset states no [rent].
-            _world.Arrears.SettleBusiness(_subject[at], tick);
+            // than at the next Day boundary. Settles nothing where the Ruleset states no [rent].
+            _world.Settlement.Transfer(
+                _world.Bins.Rows.At(treasury), _world.Bins.Rows.At(till), award,
+                MoneyChannel.Subsidy, tick, ArrearsPayer.Business(_subject[at]));
 
             paid += award;
         }

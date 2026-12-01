@@ -164,7 +164,7 @@ public sealed class WaterRunoffTests
                 && world.Bins.Rows.TryResolve(world.Water.Bin[slot], out int bin))
             {
                 Assert.True(
-                    world.Bins.LevelAt(bin) <= world.Bins.Capacity[bin],
+                    world.Bins.LevelAt(bin) <= world.Bins.CapacityAt(bin),
                     $"body {slot} holds more than it can");
             }
         }

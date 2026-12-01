@@ -103,33 +103,10 @@ public readonly record struct RuleFlow(long Sum, int Peak)
 /// <param name="Due">Rule Instances taken off the Event Wheel.</param>
 /// <param name="Evaluations">Evaluations performed — a head, each non-terminal link, each re-check.</param>
 /// <param name="ChainRungs">Chain rungs descended, the reporting terminal included.</param>
-/// <param name="ToTreasury">
-/// Money a fired Bin Rule <em>deposited</em> into the treasury over the interval — every output term
-/// naming <c>scope = "global"</c> in a money-family Resource, summed at the count it actually fired
-/// at.
-/// <para>
-/// 🔴 <b>It is here because it was nowhere, and the hole was 89% of a shipped world's treasury.</b>
-/// On <c>rulesets/taxing.toml</c> over 24,576 Ticks the treasury closed at <b>1,621,850</b> against a
-/// withheld column of <b>180,058</b>; the missing <b>1,441,792</b> was 88 firings of that file's
-/// <c>rates</c> Rule, whose output names <c>global</c>. Every flow the instrument carried was folded
-/// from the Policy sweeps and the paydays, so a budget's balance column could not be explained by the
-/// flow columns beside it.
-/// </para>
-/// </param>
-/// <param name="FromTreasury">
-/// Money a fired Bin Rule <em>withdrew</em> from the treasury over the interval — an input term
-/// naming <c>global</c>, on the same terms. Reported apart from <paramref name="ToTreasury"/> rather
-/// than netted, for <c>MoneyFlowCounter.FromTreasury</c>'s reason: a net cannot distinguish a city
-/// that taxed nothing and paid nothing from one that taxed heavily and paid it all back.
-/// </param>
-/// <param name="Tariff">Utility tariffs paid to the treasury at firing.</param>
 public readonly record struct RuleActivity(
     RuleFlow Due,
     RuleFlow Evaluations,
-    RuleFlow ChainRungs,
-    MoneyFlow ToTreasury = default,
-    MoneyFlow FromTreasury = default,
-    MoneyFlow Tariff = default);
+    RuleFlow ChainRungs);
 
 /// <summary>
 /// Bin Rule evaluation and application: Phase 2 decides, Phase 3 applies, and nothing is partial.
@@ -325,17 +302,6 @@ public sealed class RuleEngine
     private RuleFlow _evaluationFlow;
     private RuleFlow _rungFlow;
 
-    // The same shape in Money's width, and PolicyEngine's fields exactly. Accumulated in Fire --
-    // where the deposit and the withdrawal actually happen -- and never in Check, because a Rule that
-    // is evaluated and then blocked has moved nothing and must appear in no flow.
-    private long _tickTariff;
-    private MoneyFlow _tariffFlow;
-    private long _tickToTreasury;
-    private long _tickFromTreasury;
-
-    private MoneyFlow _toTreasuryFlow;
-    private MoneyFlow _fromTreasuryFlow;
-
     /// <param name="world">The tables this evaluates against. Not copied.</param>
     /// <param name="key">The world seed, for Phase 3's settle order.</param>
     public RuleEngine(World world, WorldKey key)
@@ -372,14 +338,11 @@ public sealed class RuleEngine
     public RuleActivity Drain()
     {
         var activity = new RuleActivity(
-            _dueFlow, _evaluationFlow, _rungFlow, _toTreasuryFlow, _fromTreasuryFlow, _tariffFlow);
+            _dueFlow, _evaluationFlow, _rungFlow);
 
         _dueFlow = default;
         _evaluationFlow = default;
         _rungFlow = default;
-        _toTreasuryFlow = default;
-        _fromTreasuryFlow = default;
-        _tariffFlow = default;
 
         return activity;
     }
@@ -534,17 +497,11 @@ public sealed class RuleEngine
         _dueFlow = _dueFlow.Fold(_tickDue);
         _evaluationFlow = _evaluationFlow.Fold(_tickEvaluations);
         _rungFlow = _rungFlow.Fold(_tickRungs);
-        _toTreasuryFlow = _toTreasuryFlow.Fold(_tickToTreasury);
-        _fromTreasuryFlow = _fromTreasuryFlow.Fold(_tickFromTreasury);
 
-        _tariffFlow = _tariffFlow.Fold(_tickTariff);
-        _tickTariff = 0;
 
         _tickDue = 0;
         _tickEvaluations = 0;
         _tickRungs = 0;
-        _tickToTreasury = 0;
-        _tickFromTreasury = 0;
     }
 
     /// <summary>Evaluates a Rule and, if it fails, its <c>on_fail</c> chain.</summary>
@@ -810,7 +767,7 @@ public sealed class RuleEngine
             }
             else if (delta > 0)
             {
-                long headroom = _world.Bins.Capacity[bin] - level;
+                long headroom = _world.Bins.CapacityAt(bin) - level;
                 affordable = IntegerMath.FloorDiv(headroom, delta);
 
                 if (affordable < floor)
@@ -1713,7 +1670,7 @@ public sealed class RuleEngine
 
             if (_tradeSeller[i] == Rows.NoSlot)
             {
-                _world.PayOutside(new Money(paid));
+                _world.Settlement.LeaveOutside(paid, MoneyChannel.Import, tick);
             }
             else if (_tradeStock[i] == Rows.NoSlot)
             {
@@ -1791,7 +1748,7 @@ public sealed class RuleEngine
                 // taxed nothing and paid nothing from one that taxed heavily and paid it all back.
                 if (_touchedTreasury[i])
                 {
-                    _tickFromTreasury += -delta;
+                    _world.Settlement.Record(MoneyChannel.RuleFromTreasury, -delta, tick);
                 }
 
                 // 04 section 6 step 6, the recovery half: a Household that DREW the Good had its
@@ -1805,7 +1762,7 @@ public sealed class RuleEngine
 
                 if (_touchedTreasury[i])
                 {
-                    _tickToTreasury += delta;
+                    _world.Settlement.Record(MoneyChannel.RuleToTreasury, delta, tick);
                 }
             }
         }
@@ -1897,11 +1854,10 @@ public sealed class RuleEngine
         long paid = long.Min(bill, _world.Bins.LevelAt(payer));
         if (paid > 0)
         {
-            _world.Withdraw(purse, paid, tick);
             int treasury = _world.FindTreasuryBin(policy.Resource);
-            _world.Deposit(_world.Bins.Rows.At(treasury), paid, tick);
+            _world.Settlement.Transfer(
+                purse, _world.Bins.Rows.At(treasury), paid, MoneyChannel.UtilityTariff, tick);
             BusinessAccounts.Consume(_world, business, paid, tick);
-            _tickTariff = checked(_tickTariff + paid);
         }
 
         int building = _world.Buildings.Rows.Resolve(_world.RuleInstances.Building[instance]);

@@ -267,8 +267,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         int slot = world.Households.Rows.Resolve(debtor);
         var purse = world.Households.Balance[world.Households.Rows.Resolve(neighbour)];
         long savings = world.Bins.LevelAt(world.Bins.Rows.Resolve(purse));
-        world.Withdraw(purse, savings, world.Tick);
-        world.PayOutside(new Money(savings));
+        world.Settlement.PayOutside(purse, savings, MoneyChannel.Departure, world.Tick);
         world.Endow(debtor, new Money(1_000_000));
         long treasury = world.TreasuryBalance()!.Value.Raw;
         long price = world.LotPrice(row).Raw;
