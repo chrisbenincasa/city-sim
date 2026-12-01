@@ -422,15 +422,14 @@ public sealed class Simulation
     private readonly ShoppingEngine _shopping;
     public ShoppingEngine Shopping => _shopping;
     public TripEngine Trips => _trips;
-    /// <summary>Commute and hiring search concurrency limit; change only between Steps on the owning caller.</summary>
+    /// <summary>
+    /// How many threads answer a batch of route searches, from 1 to 8. Change only between Steps on
+    /// the owning caller. Every count produces the same city.
+    /// </summary>
     public int RouteWorkerCount
     {
-        get => _commutes.RouteWorkerCount;
-        set
-        {
-            _commutes.RouteWorkerCount = value;
-            _employment.RouteWorkerCount = value;
-        }
+        get => World.Router.WorkerCount;
+        set => World.Router.WorkerCount = value;
     }
     public RouteBatchReading LastRouteBatch => _commutes.LastBatch;
 

@@ -16,7 +16,6 @@ public sealed class ShoppingEngine
     private readonly TripEngine _trips;
     private readonly CommuteEngine _commutes;
     private readonly Dictionary<ulong, int> _byHousehold = new();
-    private readonly WalkScratch _walk = new();
     private ulong[] _order = [];
     private int[] _active = [];
 
@@ -53,7 +52,6 @@ public sealed class ShoppingEngine
 
     public void Step(Ticks tick)
     {
-        _walk.Work = Work?.Estimates;
         _reading = default;
         int count = State.Rows.SlotCount;
         if (_active.Length < count) { _active = new int[count]; _order = new ulong[count]; }
@@ -489,8 +487,10 @@ public sealed class ShoppingEngine
     {
         _reading = _reading with { Searches = _reading.Searches + 1 };
         TravelMode mode = _world.ModeOf(citizen);
-        return WalkRouting.Cost(_world.Roads, mode, _world.AccessPoint(from, mode), _world.AccessPoint(to, mode),
-            _world.Rules.Trips.CrossingCost, _walk);
+
+        // Capped at the Commute Budget: both callers refuse a cost above it exactly as they refuse no route.
+        return _world.Router.Cost(mode, _world.AccessPoint(from, mode), _world.AccessPoint(to, mode),
+            _world.Rules.Trips.CrossingCost, _world.Rules.Trips.CommuteBudget, Work?.Estimates);
     }
 
     private int StockBin(int business, ResourceId good)

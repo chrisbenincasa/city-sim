@@ -3,111 +3,171 @@ using Borough.Core.Space;
 
 namespace Borough.Core.Movement;
 
-// Fixed scratch window, never saved or hashed. Workers read the stable Road Graph;
-// only the coordinator mutates world state.
+// Host scratch, never saved or hashed. Workers read the Road Graph and the cache and write only
+// their own entries; the coordinator alone stores answers and folds counters, in enqueue order.
 internal sealed class RouteBatch
 {
-    internal const int TripLimit = 128;
-    private readonly RoadGraph _graph;
-    private readonly PreparedRoute[] _routes = new PreparedRoute[TripLimit * 3];
-    private readonly WalkScratch[] _scratch;
-    private readonly ParallelOptions _options;
-    private readonly Action<int> _execute;
-    private int _length;
+    private const int MaxWorkers = 8;
+    private const int MinimumParallel = 8;
 
-    internal RouteBatch(RoadGraph graph, int workers)
+    private RouteQuery[] _queries = [];
+    private RouteWork?[] _works = [];
+    private TravelTime[] _cost = [];
+    private bool[] _capped = [];
+    private bool[] _searched = [];
+    private int[][] _arcs = [];
+    private int[] _arcCount = [];
+    private int[] _relaxed = [];
+    private long[] _tally = [];
+    private int _count;
+    private int _next;
+
+    private readonly WalkScratch[] _scratch = new WalkScratch[MaxWorkers];
+    private readonly RouteWork[] _workerTally = new RouteWork[MaxWorkers];
+    private readonly ParallelOptions[] _options = new ParallelOptions[MaxWorkers + 1];
+    private readonly Action<int> _execute;
+    private RoadGraph? _graph;
+    private RouteCache? _cache;
+    private int _workers;
+
+    // Searches, Settled, Pops, Pushes.
+    private const int TallyWidth = 4;
+
+    internal RouteBatch()
     {
-        _graph = graph;
-        _options = new ParallelOptions { MaxDegreeOfParallelism = workers };
-        _scratch = new WalkScratch[workers];
-        for (int i = 0; i < workers; i++) { _scratch[i] = new WalkScratch(); }
-        for (int i = 0; i < _routes.Length; i++) { _routes[i] = new PreparedRoute(); }
+        for (int i = 0; i < MaxWorkers; i++)
+        {
+            _scratch[i] = new WalkScratch();
+            _workerTally[i] = new RouteWork();
+            _scratch[i].Work = _workerTally[i];
+        }
+
         _execute = Execute;
     }
 
-    internal int Prepared { get; private set; }
-    internal int Used { get; private set; }
-    internal int Fallback { get; private set; }
+    internal int Count => _count;
     internal Action<int>? WorkerStarting { get; set; }
     internal Action<int>? WorkerCompleted { get; set; }
 
-    internal void ResetReading() => Prepared = Used = Fallback = 0;
+    internal void Clear() => _count = 0;
 
-    internal void Clear()
+    internal int Add(in RouteQuery query, RouteWork? work)
     {
-        for (int i = 0; i < _length; i++) { _routes[i].Active = false; }
-        _length = 0;
+        if (_count == _queries.Length) { Grow(_count == 0 ? 64 : _count * 2); }
+        _queries[_count] = query;
+        _works[_count] = work;
+        return _count++;
     }
 
-    internal void Add(int trip, int leg, TravelMode mode, Address from, Address to, TravelTime crossing)
-    {
-        int index = trip * 3 + leg;
-        _routes[index].Set(_graph.Version, mode, from, to, crossing);
-        if (index >= _length) { _length = index + 1; }
-    }
+    internal TravelTime CostAt(int index) => _cost[index];
 
-    internal void Run()
+    internal int Run(RoadGraph graph, RouteCache cache, int workers)
     {
-        if (_length == 0) { return; }
-        Parallel.For(0, _scratch.Length, _options, _execute);
-        for (int i = 0; i < _length; i++)
-        { if (_routes[i].Active) { Prepared++; } }
+        if (_count == 0) { return 0; }
+
+        _graph = graph;
+        _cache = cache;
+        _workers = workers;
+        _next = 0;
+
+        // Scheduling overhead has no useful work to amortize in a tiny batch.
+        if (workers == 1 || _count < MinimumParallel) { _execute(0); }
+        else { Parallel.For(0, workers, _options[workers] ??= new() { MaxDegreeOfParallelism = workers }, _execute); }
+
+        _graph = null;
+        _cache = null;
+        return Commit(graph, cache);
     }
 
     private void Execute(int worker)
     {
         WorkerStarting?.Invoke(worker);
         WalkScratch scratch = _scratch[worker];
-        // Assign whole itineraries: striding individual Legs by 3 or 6 workers would put all
-        // expensive car searches on one subset and the short flanking walks on another.
-        for (int first = worker * 3; first < _length; first += _scratch.Length * 3)
-        {
-            for (int i = first; i < first + 3 && i < _length; i++)
-            { if (_routes[i].Active) { _routes[i].Search(_graph, scratch); } }
-        }
+        RouteWork tally = _workerTally[worker];
+
+        // Claimed one at a time rather than strided: answers do not depend on which thread computes
+        // them, and a car Leg costs far more than the walks beside it.
+        for (int i = Interlocked.Increment(ref _next) - 1; i < _count; i = Interlocked.Increment(ref _next) - 1)
+        { Answer(i, scratch, tally); }
+
         WorkerCompleted?.Invoke(worker);
     }
 
-    internal PreparedRoute? Take(int trip, int leg, TravelMode mode, Address from, Address to, TravelTime crossing)
+    private void Answer(int i, WalkScratch scratch, RouteWork tally)
     {
-        var route = _routes[trip * 3 + leg];
-        if (route.Matches(_graph.Version, mode, from, to, crossing))
-        { Used++; return route; }
-        Fallback++;
-        return null;
+        ref readonly RouteQuery query = ref _queries[i];
+        _searched[i] = false;
+        _arcCount[i] = 0;
+
+        if (!Router.Cacheable(query))
+        {
+            _cost[i] = Router.Search(_graph!, query, scratch);
+            return;
+        }
+
+        if (_cache!.TryLookup(_graph!, Router.KeyOf(query), query.Ceiling, query.RecordPath, out _, out TravelTime cached))
+        {
+            _cost[i] = cached;
+            return;
+        }
+
+        tally.Reset();
+        _cost[i] = Router.Search(_graph!, query, scratch);
+        _capped[i] = scratch.Capped;
+        _relaxed[i] = scratch.Relaxed;
+        if (query.RecordPath) { _arcCount[i] = Router.CopyPath(scratch, ref _arcs[i]); }
+
+        int at = i * TallyWidth;
+        _tally[at] = tally.Searches;
+        _tally[at + 1] = tally.Settled;
+        _tally[at + 2] = tally.Pops;
+        _tally[at + 3] = tally.Pushes;
+        _searched[i] = true;
     }
 
-    internal sealed class PreparedRoute
+    private int Commit(RoadGraph graph, RouteCache cache)
     {
-        private uint _version;
-        private TravelMode _mode;
-        private Address _from, _to;
-        private TravelTime _crossing;
-        private int[] _arcs = [];
-        private int _length;
-        private bool _ready;
-        internal bool Active { get; set; }
-        internal TravelTime Cost { get; private set; }
-        internal ReadOnlySpan<int> Arcs => _arcs.AsSpan(0, _length);
+        int searched = 0;
 
-        internal void Set(uint version, TravelMode mode, Address from, Address to, TravelTime crossing)
+        for (int i = 0; i < _count; i++)
         {
-            _version = version; _mode = mode; _from = from; _to = to; _crossing = crossing;
-            Active = true; _ready = false;
+            if (!_searched[i]) { continue; }
+            searched++;
+            ref readonly RouteQuery query = ref _queries[i];
+            cache.Store(graph, Router.KeyOf(query), _cost[i], _capped[i], query.Ceiling,
+                _arcs[i].AsSpan(0, _arcCount[i]), query.RecordPath);
+
+            if (_works[i] is not { } work) { continue; }
+            int at = i * TallyWidth;
+
+            // The serial pass that reads this answer counts the request; the search is counted here.
+            if (_tally[at] > 0)
+            {
+                work.StartingSearch(graph, query.Mode, query.From, query.To);
+                work.FinishedSearch(_relaxed[i]);
+            }
+
+            work.Searches += _tally[at];
+            work.Settled += _tally[at + 1];
+            work.Pops += _tally[at + 2];
+            work.Pushes += _tally[at + 3];
         }
 
-        internal void Search(RoadGraph graph, WalkScratch scratch)
-        {
-            Cost = WalkRouting.Cost(graph, _mode, _from, _to, _crossing, scratch, recordPath: true);
-            int length = scratch.Arrived == WalkScratch.NoNode ? 0 : scratch.ArcsTo(scratch.Arrived, []);
-            _length = length > 0 ? length : 0;
-            if (_arcs.Length < _length) { _arcs = new int[_length]; }
-            if (_length > 0) { scratch.ArcsTo(scratch.Arrived, _arcs); }
-            _ready = true;
-        }
+        return searched;
+    }
 
-        internal bool Matches(uint version, TravelMode mode, Address from, Address to, TravelTime crossing) =>
-            Active && _ready && _version == version && _mode == mode && _from == from && _to == to
-            && _crossing == crossing;
+    private void Grow(int length)
+    {
+        int old = _queries.Length;
+        Array.Resize(ref _queries, length);
+        Array.Resize(ref _works, length);
+        Array.Resize(ref _cost, length);
+        Array.Resize(ref _capped, length);
+        Array.Resize(ref _searched, length);
+        Array.Resize(ref _arcs, length);
+        Array.Resize(ref _arcCount, length);
+        Array.Resize(ref _relaxed, length);
+        Array.Resize(ref _tally, length * TallyWidth);
+        for (int i = old; i < length; i++) { _arcs[i] = []; }
     }
 }

@@ -57,12 +57,14 @@ public sealed class RouteWorkerTests
         }
         Assert.True(to >= 0);
         var mode = exhaustParking ? TravelMode.Car : TravelMode.Foot;
-        var batch = new RouteBatch(subject.Roads, 8);
+        var router = subject.Router;
+        router.WorkerCount = 8;
         ulong before = subject.HashState();
-        parallel.PrepareRoutes(batch, 0, 0, from, to, mode);
-        batch.Run();
+        router.BeginBatch();
+        parallel.PrepareRoutes(0, from, to, mode);
+        int prepared = router.RunBatch();
         Assert.Equal(before, subject.HashState());
-        Assert.True(batch.Prepared > 0);
+        Assert.True(prepared > 0);
         if (exhaustParking)
         {
             Assert.True(control.CarParks.Rows.LiveCount > 0);
@@ -70,23 +72,27 @@ public sealed class RouteWorkerTests
             { control.CarParks.Capacity[p] = 0; subject.CarParks.Capacity[p] = 0; }
         }
         else { (from, to) = (to, from); }
+        long served = router.Served, searched = router.Searched;
         var expected = serial.Start(0, from, to, mode, TripPurpose.Commute, Ticks.Zero);
-        var actual = parallel.StartPrepared(0, from, to, mode, Ticks.Zero, batch, 0);
+        var actual = parallel.Start(0, from, to, mode, TripPurpose.Commute, Ticks.Zero);
         Assert.Equal(expected, actual);
         Assert.Equal(control.HashState(), subject.HashState());
-        Assert.Equal(0, batch.Used);
+        Assert.Equal(served, router.Served);
         if (exhaustParking) { Assert.Equal(TripFate.ExceededCommuteBudget, actual); }
-        else { Assert.True(batch.Fallback > 0); }
+        else { Assert.True(router.Searched > searched); }
     }
 
     [Fact]
     public void Completion_order_does_not_change_paths_and_stale_requests_are_refused()
     {
         var graph = RoadFixtures.Chain(24);
-        var batch = new RouteBatch(graph, 8);
+        var router = new Router(graph) { WorkerCount = 8 };
+        var batch = router.Batch;
         var from = Address.On(0, new Tiles(4), StreetSide.Left);
         var to = Address.On(22, new Tiles(20), StreetSide.Right);
-        for (int i = 0; i < 32; i++) { batch.Add(i, 0, TravelMode.Foot, from, to, TravelTime.Zero); }
+        router.BeginBatch();
+        for (int i = 0; i < 32; i++)
+        { router.Enqueue(new RouteQuery(TravelMode.Foot, from, to, TravelTime.Zero, TravelTime.Impassable, RecordPath: true)); }
         using var lastCompleted = new ManualResetEventSlim();
         var threads = new HashSet<int>();
         batch.WorkerStarting = worker =>
@@ -102,7 +108,7 @@ public sealed class RouteWorkerTests
 
         ThreadPool.GetMinThreads(out int minWorkers, out int minPorts);
         ThreadPool.SetMinThreads(Math.Max(minWorkers, ThreadPool.ThreadCount + 8), minPorts);
-        try { batch.Run(); }
+        try { router.RunBatch(); }
         finally { ThreadPool.SetMinThreads(minWorkers, minPorts); }
         Assert.True(threads.Count > 1);
         var scratch = new WalkScratch();
@@ -110,19 +116,23 @@ public sealed class RouteWorkerTests
         var arcs = new int[scratch.ArcsTo(scratch.Arrived, [])];
         scratch.ArcsTo(scratch.Arrived, arcs);
         Assert.NotEmpty(arcs);
-        for (int i = 0; i < 32; i++)
+        for (int i = 0; i < 32; i++) { Assert.Equal(cost, router.BatchCost(i)); }
+        for (int i = 0; i < 4; i++)
         {
-            var route = Assert.IsType<RouteBatch.PreparedRoute>(batch.Take(i, 0, TravelMode.Foot, from, to, TravelTime.Zero));
-            Assert.Equal(cost, route.Cost);
-            Assert.Equal(arcs, route.Arcs.ToArray());
+            Assert.Equal(cost, router.Route(TravelMode.Foot, from, to, TravelTime.Zero, out ReadOnlySpan<int> route));
+            Assert.Equal(arcs, route.ToArray());
         }
-        Assert.Null(batch.Take(0, 0, TravelMode.Car, from, to, TravelTime.Zero));
-        Assert.Null(batch.Take(0, 0, TravelMode.Foot, to, from, TravelTime.Zero));
-        Assert.Null(batch.Take(0, 0, TravelMode.Foot, from, to, TravelTime.FromTicks(1)));
+        Assert.Equal(4, router.Served);
+        Assert.Equal(0, router.Searched);
+
+        // Every input is part of the key, and a road edit flushes what the old graph answered.
+        router.Cost(TravelMode.Car, from, to, TravelTime.Zero);
+        router.Cost(TravelMode.Foot, to, from, TravelTime.Zero);
+        router.Cost(TravelMode.Foot, from, to, TravelTime.FromTicks(1));
+        Assert.Equal(3, router.Searched);
         graph.RebuildDerived();
-        Assert.Null(batch.Take(0, 0, TravelMode.Foot, from, to, TravelTime.Zero));
-        batch.Clear();
-        Assert.Null(batch.Take(0, 0, TravelMode.Foot, from, to, TravelTime.Zero));
+        Assert.Equal(cost, router.Cost(TravelMode.Foot, from, to, TravelTime.Zero));
+        Assert.Equal(4, router.Searched);
     }
 
     [Fact]

@@ -75,14 +75,17 @@ public sealed class TripEngine
     /// <summary>How many bands the cost histogram has.</summary>
     private const int Buckets = (int)TripCostBucket.ThirtyTwoMinutesOrMore + 1;
 
-    /// <summary>Reusable scratch for synchronous searches; RouteBatch owns worker scratch.</summary>
-    private readonly WalkScratch _walk = new();
     public RouteWork? RouteWork { get; set; }
     public RouteWork? ShoppingRouteWork { get; set; }
-    private RouteBatch? _preparedBatch;
-    private int _preparedTrip;
 
-    internal void PrepareRoutes(RouteBatch batch, int index, int citizen, int origin, int destination, TravelMode mode)
+    /// <summary>
+    /// Adds a commute's Legs to the Router's batch, so <see cref="Start"/> finds them answered.
+    /// </summary>
+    /// <remarks>
+    /// Speculative and read-only: nothing is reserved. If parking or the Itinerary differs by the time
+    /// <see cref="Start"/> runs, its queries differ too and simply miss the cache.
+    /// </remarks>
+    internal void PrepareRoutes(int citizen, int origin, int destination, TravelMode mode)
     {
         Address from = _world.PedestrianAccessPoint(origin), to = _world.PedestrianAccessPoint(destination);
         if (!from.Exists || !to.Exists) { return; }
@@ -90,19 +93,14 @@ public sealed class TripEngine
         Span<TravelMode> modes = stackalloc TravelMode[3];
         int count = Itinerary(citizen, origin, destination, from, to, mode, waypoints, modes);
         for (int i = 0; i < count; i++)
-        { batch.Add(index, i, modes[i], waypoints[i], waypoints[i + 1], _world.Rules.Trips.CrossingCost); }
-    }
-
-    internal TripFate StartPrepared(int citizen, int origin, int destination, TravelMode mode,
-        Ticks tick, RouteBatch batch, int index)
-    {
-        _preparedBatch = batch; _preparedTrip = index;
-        try { return Start(citizen, origin, destination, mode, TripPurpose.Commute, tick); }
-        finally { _preparedBatch = null; }
+        {
+            _world.Router.Enqueue(new RouteQuery(modes[i], waypoints[i], waypoints[i + 1],
+                _world.Rules.Trips.CrossingCost, TravelTime.Impassable, RecordPath: true), RouteWork);
+        }
     }
 
     /// <summary>
-    /// The Parking Shed's scratch. <b>One per engine, never shared</b>, on <see cref="_walk"/>'s rule.
+    /// The Parking Shed's scratch. <b>One per engine, never shared</b>, because a shed search mutates it.
     /// </summary>
     private readonly Parking.ShedScratch _shed = new();
 
@@ -194,7 +192,7 @@ public sealed class TripEngine
         int citizen, int fromBuilding, int toBuilding, TravelMode mode, TripPurpose purpose,
         Ticks tick)
     {
-        _walk.Work = purpose == TripPurpose.Shopping ? ShoppingRouteWork : RouteWork;
+        RouteWork? work = purpose == TripPurpose.Shopping ? ShoppingRouteWork : RouteWork;
         TripRuleset rules = _world.Rules.Trips;
 
         // 🔴 ON THE ROAD, WHOEVER SENT THEM. CommuteEngine wrote a travelling Activity before calling
@@ -273,11 +271,13 @@ public sealed class TripEngine
             // never entered or left. What the route buys is that a walking Traveller HAS A PLACE --
             // without it the only thing stored about one is that it left one Address for another,
             // and VisibleAgents drew it on a straight line through the middle of the blocks.
-            var prepared = _preparedBatch?.Take(_preparedTrip, i, modes[i], waypoints[i],
-                waypoints[i + 1], rules.CrossingCost);
-            TravelTime step = prepared is not null ? prepared.Cost : WalkRouting.Cost(
-                _world.Roads, modes[i], waypoints[i], waypoints[i + 1], rules.CrossingCost, _walk,
-                recordPath: true);
+            //
+            // ⚠ NO CEILING, although the Trip is judged against the Commute Budget below. A Leg's cost
+            // is saved state and an over-budget Trip resolves as ExceededCommuteBudget, not
+            // NoRouteFound, so a capped answer would change both.
+            TravelTime step = _world.Router.Route(
+                modes[i], waypoints[i], waypoints[i + 1], rules.CrossingCost, out ReadOnlySpan<int> route,
+                work);
 
             // Eagerly, per adr/0075: every Leg of a Trip is created at Trip creation, which is what
             // makes mean-Legs-per-Trip countable at all. The impassable one is created too, because
@@ -288,12 +288,10 @@ public sealed class TripEngine
 
             _world.Trips.Append(_world.Legs, tripSlot, legSlot);
 
-            // Serial scratch must be read before the next query; prepared results hold copied Arcs.
-            // Both paths append to the same saved table in Trip/Leg order.
+            // The route span lives only until the next Router call, so it is recorded before one.
             if (!step.IsImpassable)
             {
-                if (prepared is null) { RecordRoute(legSlot, waypoints[i], waypoints[i + 1]); }
-                else { RecordRoute(legSlot, waypoints[i], waypoints[i + 1], prepared.Arcs); }
+                RecordRoute(legSlot, waypoints[i], waypoints[i + 1], route);
             }
 
             if (driving)
@@ -374,15 +372,6 @@ public sealed class TripEngine
     /// at all. ***Absent is not zero and it is not impassable.***
     /// </para>
     /// </remarks>
-    private void RecordRoute(int legSlot, Address from, Address to)
-    {
-        int length = _walk.Arrived == WalkScratch.NoNode ? 0 : _walk.ArcsTo(_walk.Arrived, []);
-        if (length <= 0) { RecordRoute(legSlot, from, to, []); return; }
-        Span<int> route = length <= 64 ? stackalloc int[length] : new int[length];
-        _walk.ArcsTo(_walk.Arrived, route);
-        RecordRoute(legSlot, from, to, route);
-    }
-
     private void RecordRoute(int legSlot, Address from, Address to, ReadOnlySpan<int> route)
     {
         RoadArcs arcs = _world.Roads.Arcs;

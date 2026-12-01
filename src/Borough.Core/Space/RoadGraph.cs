@@ -1,3 +1,4 @@
+using Borough.Core.Arithmetic;
 using Borough.Core.Quantities;
 using Borough.Core.Rules;
 using Borough.Core.Tables;
@@ -41,6 +42,9 @@ public sealed partial class RoadGraph
     private readonly SegmentResidency _residency = new();
     private readonly RoadFaces _faces = new();
     private readonly RoutingPartition _partition = new(RoutingPartition.DesignEdge);
+    private uint _partitionVersion;
+    private int _footUnit;
+    private int _carUnit;
 
     private RoadRuleset _ruleset;
     private readonly Determinism.WorldKey _key;
@@ -111,12 +115,36 @@ public sealed partial class RoadGraph
     /// The routing partition — the tiling the travel-time matrix keys on (<c>adr/0040</c>).
     /// </summary>
     /// <remarks>
-    /// <b>Derived, rebuilt, and read by nothing until 5c task 2.</b> It is owned here rather than by
-    /// the matrix because it is a function of the graph and the map, both of which this class already
-    /// holds, and because two consumers are foreseen — the matrix and the hierarchical router — so a
-    /// tiling living inside the first of them would acquire that consumer's shape and be rewritten.
+    /// <para>
+    /// It is owned here rather than by the matrix because it is a function of the graph and the map,
+    /// both of which this class already holds, and because two consumers are foreseen — the matrix and
+    /// the hierarchical router — so a tiling living inside the first of them would acquire that
+    /// consumer's shape and be rewritten.
+    /// </para>
+    /// <para>
+    /// <b>Rebuilt on first read after a road edit, never by the edit itself.</b> No simulation path
+    /// reads it, so an eager rebuild charged every edit for a structure nobody consulted. Reads are
+    /// serial: a rebuild writes the partition in place.
+    /// </para>
     /// </remarks>
-    public RoutingPartition Partition => _partition;
+    public RoutingPartition Partition
+    {
+        get
+        {
+            EnsurePartition();
+            return _partition;
+        }
+    }
+
+    /// <summary>
+    /// A consistent A* lower bound for <paramref name="mode"/>: the smallest cost per Manhattan Tile
+    /// raw unit over every traversable Arc, or zero where a zero-cost Arc forbids a heuristic.
+    /// </summary>
+    /// <remarks>
+    /// Computed once per rebuild and shared by every search, so it is read-only between edits and
+    /// safe for parallel route workers.
+    /// </remarks>
+    public int HeuristicUnit(TravelMode mode) => mode == TravelMode.Foot ? _footUnit : _carUnit;
 
     /// <summary>The Segments. Registered with <c>World</c> and folded.</summary>
     public RoadSegmentTable Segments => _segments;
@@ -392,21 +420,56 @@ public sealed partial class RoadGraph
         _streets.Rebuild(_nodes, _segments, _lattice);
         _residency.Rebuild(_segments);
         _faces.Rebuild(_nodes, _segments, _arcs);
-
-        // Last, and it must run after RebuildAdjacency because it reads the Arcs.
-        //
-        // ⚠ This comment said the opposite one commit ago -- "it reads only the nodes ... so it has
-        // no ordering constraint against anything above it" -- and task 1 put the call last for that
-        // (wrong) reason. The dependency arrived with the per-mode access node: an anchor has to be a
-        // node some Arc leaves in that mode, and the Arcs are what says so. Corrected rather than
-        // quietly overwritten, because a stated absence of a constraint is the thing a later reader
-        // reorders against.
-        _partition.Rebuild(_nodes, _arcs);
+        _footUnit = UnitBound(TravelMode.Foot);
+        _carUnit = UnitBound(TravelMode.Car);
 
         // After everything, so a consumer that compares versions and then reads is never handed a
         // half-rebuilt structure under a fresh number.
         Version++;
     }
+
+    /// <summary>Whether the partition matches the current graph without a rebuild.</summary>
+    internal bool PartitionCurrent => _partitionVersion == Version;
+
+    private void EnsurePartition()
+    {
+        if (_partitionVersion == Version) { return; }
+
+        // The partition reads the Arcs, so it can only be built from a finished adjacency.
+        _partition.Rebuild(_nodes, _arcs);
+        _partitionVersion = Version;
+    }
+
+    // The floor of cost / Manhattan displacement on EVERY traversable Arc is a consistent lower
+    // bound, including diagonal roads, authored lengths and mode-specific speeds. Zero-cost Arcs
+    // disable it so equal-cost predecessor cycles retain the original Dijkstra order.
+    private int UnitBound(TravelMode mode)
+    {
+        int unit = int.MaxValue;
+
+        for (int n = 0; n < _nodes.Rows.SlotCount; n++)
+        {
+            if (!_nodes.Rows.IsLive(n)) { continue; }
+            int end = _nodes.ArcStart[n] + _nodes.ArcCount[n];
+            for (int arc = _nodes.ArcStart[n]; arc < end; arc++)
+            {
+                if (!_arcs.Admits(arc, mode)) { continue; }
+                TravelTime cost = _arcs.TimeFor(arc, mode);
+                if (cost.IsImpassable) { continue; }
+                if (cost.Raw <= 0) { return 0; }
+                int target = _arcs.Target[arc];
+                long distance = Abs((long)_nodes.East[n].Raw - _nodes.East[target].Raw)
+                    + Abs((long)_nodes.North[n].Raw - _nodes.North[target].Raw);
+                if (distance == 0) { continue; }
+                int bound = (int)IntegerMath.FloorDiv(cost.Raw, distance);
+                if (bound < unit) { unit = bound; }
+            }
+        }
+
+        return unit == int.MaxValue ? 0 : unit;
+    }
+
+    private static long Abs(long value) => value < 0 ? -value : value;
 
     private void DeriveSegmentAttributes()
     {
