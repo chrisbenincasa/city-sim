@@ -313,7 +313,40 @@
               },
               "shape": {
                 "description": "The body's geometry. Defaults to block.",
-                "enum": ["block", "house", "shop", "workshop", "midrise", "tower"]
+                "enum": ["block", "house", "shop", "workshop", "midrise", "tower", "composed"]
+              },
+              "plan": {
+                "description": "Stage-1 massing topology for a composed body.",
+                "enum": ["block", "forecourt", "bay-projection", "setback-top", "l-shape", "stepped-terrace", "perimeter-ring", "podium-tower"]
+              },
+              "roof": {
+                "description": "Stage-2 roof grammar for a composed body.",
+                "enum": ["flat-parapet", "side-gable", "front-gable", "hipped", "mansard", "mono-pitch", "butterfly", "sawtooth", "setback-attic"]
+              },
+              "facade": {
+                "description": "Stage-2 facade grammar for a composed body.",
+                "enum": ["punched-bay", "ribbon-band", "grid-frame", "shopfront-base", "timber-batten", "articulated-brick"]
+              },
+              "corner": {
+                "description": "Stage-2 street-corner grammar for a composed body. Defaults to square.",
+                "enum": ["square", "splay", "rounded", "cantilever-balcony", "turret"]
+              },
+              "articulation_metres": {
+                "description": "Maximum unbroken street facade length before automatic recessed shadow breaks are inserted on a composed body. Defaults to 24.",
+                "type": "number",
+                "minimum": 8
+              },
+              "ground_shops": {
+                "description": "Whether the ground floor of a composed body carries glazed street shopfronts.",
+                "type": "boolean"
+              },
+              "balconies": {
+                "description": "Whether upper street bays of a composed body include projecting balconies. Defaults to true.",
+                "type": "boolean"
+              },
+              "clerestory": {
+                "description": "Whether pitched/contemporary roofs of a composed body include upper clerestory glazing.",
+                "type": "boolean"
               },
               "variant": {
                 "description": "The tower layout, the mid-rise type, the house form, the shop form or the workshop form. Required for a tower, mid-rise, house, shop or workshop body and refused for a block.",

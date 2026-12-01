@@ -109,6 +109,14 @@ internal static class BodyExportDump
     internal static FamilyBodyMesh BuildForExport(FamilyBody body, float frontage, float depth, int storeys,
         AttachedSides attached, int seed, int index, int count)
     {
+        if (body.Composed is not null)
+        {
+            bool ring = frontage >= 48f && depth >= 48f;
+            int pitchC = DefaultPitch(body, seed);
+            var placeC = new TerracePlace(pitchC, index, count);
+            return FamilyBodyBuilder.BuildComposed(body, frontage, depth, storeys, attached, corner: index == 0, ring, placeC);
+        }
+
         if (body.Tower is not null)
         {
             int podium = Math.Min(3, Math.Max(1, storeys / 10));

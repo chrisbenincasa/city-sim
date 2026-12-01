@@ -287,14 +287,15 @@ public partial class Main
         bool alongA = LotGeometry.Front(_world, lot).Y != 0;
         float frontage = alongA ? size.X : size.Z;
         float depth = alongA ? size.Z : size.X;
-        TowerSite? site = body.Tower is null ? null : TowerSiteOf(slot, alongA);
+        bool isTowerBody = body.Tower is not null || body.Composed is { Plan: PlanForm.PodiumTower };
+        TowerSite? site = isTowerBody ? TowerSiteOf(slot, alongA) : null;
         if (body.Tower is not null && site is null) return null;
         Vector3 origin = one.Body.Origin;
         float turn = Mathf.Atan2(faceEast, faceSouth);
         bool ring = false;
         if (site is null && parts.MoveNext())
         {
-            if (body.Midrise is null || RingOf(slot) is not { } footprint) return null;
+            if ((body.Midrise is null && body.Composed is null) || RingOf(slot) is not { } footprint) return null;
 
             // Every outer face of a ring is a street face, so the ring is built facing south.
             ring = true;
@@ -332,7 +333,8 @@ public partial class Main
     private void PlaceBody(BodyRequest request)
     {
         Massing one = request.One;
-        bool fades = request.Body.Midrise is not null || request.Body.Tower is not null;
+        bool fades = request.Body.Midrise is not null || request.Body.Tower is not null
+            || request.Body.Composed is { Plan: PlanForm.PerimeterRing or PlanForm.PodiumTower };
         BodyShape nearShape = BodyMesh(request, FamilyBodyDetail.Near);
         InstanceLayer nearLayer = BodyLayer(nearShape.Mesh, one.Abandoned, far: false, fades);
         var at = new Transform3D(new Basis(Vector3.Up, request.Turn), request.Origin with { Y = 0f });
@@ -619,7 +621,8 @@ public partial class Main
         Build(FamilyBodyDetail.Near, requests);
         long farStart = System.Diagnostics.Stopwatch.GetTimestamp();
         int farMeshes = Build(FamilyBodyDetail.Far,
-            requests.Where(request => request.Body.Midrise is not null || request.Body.Tower is not null));
+            requests.Where(request => request.Body.Midrise is not null || request.Body.Tower is not null
+                || request.Body.Composed is { Plan: PlanForm.PerimeterRing or PlanForm.PodiumTower }));
         GD.Print($"far_body_meshes\t{farMeshes}\t{System.Diagnostics.Stopwatch.GetElapsedTime(farStart).TotalMilliseconds:F1} ms");
 
         int Build(FamilyBodyDetail detail, IEnumerable<BodyRequest> source)
@@ -649,6 +652,8 @@ public partial class Main
         TerracePlace normalizedTerrace = BodyGeometryKey.NormalizeTerrace(request.Body, request.Terrace);
         FamilyBodyMesh built = request switch
         {
+            { Body.Composed: not null } => FamilyBodyBuilder.BuildComposed(request.Body, request.Frontage, request.Depth,
+                request.Storeys, request.Attached, request.Corner, request.Ring, normalizedTerrace, detail),
             { Site: { } tower } => FamilyBodyBuilder.BuildTower(request.Body, request.Frontage, request.Depth,
                 request.Storeys, tower.PodiumStoreys, tower.ShaftFrontage, tower.ShaftDepth, detail),
             { Body.Midrise: not null } => FamilyBodyBuilder.BuildMidrise(request.Body, request.Frontage, request.Depth,
@@ -799,10 +804,11 @@ public partial class Main
         Dictionary<string, Material> library = BodyLibrary(body.Library);
         var mesh = new ArrayMesh();
         bool usesPalette = UsesPalette(family, body);
-        IReadOnlyDictionary<string, Color>? farPaints = detail == FamilyBodyDetail.Far
+        bool usesFarCells = detail == FamilyBodyDetail.Far && (body.Midrise is not null || body.Tower is not null);
+        IReadOnlyDictionary<string, Color>? farPaints = usesFarCells
             ? FarPaintColors(body, library, scheme: null)
             : null;
-        FamilyBodyFarFacade? farFacade = detail == FamilyBodyDetail.Far
+        FamilyBodyFarFacade? farFacade = usesFarCells
             ? FamilyBodyBuilder.FarFacadeDescription(body)
             : null;
         FarWindowFactoryInput? farInput = farFacade is null

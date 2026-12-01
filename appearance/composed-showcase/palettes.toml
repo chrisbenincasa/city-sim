@@ -1,0 +1,136 @@
+# Composed Showcase Style Preset — reusable architectural palettes for Lane 5.
+# Demonstrates combining 8 Plans x 9 Roofs x 6 Facades x 5 Corners with rich material palettes.
+
+[[palette]]
+id = "nordic-brick"
+
+[[palette.scheme]]
+wall = "c9a88c"
+wall-end = "a8876d"
+trim = "ebe5d8"
+roof = "42484e"
+door = "344a42"
+
+[[palette.scheme]]
+wall = "b5785e"
+wall-end = "96604a"
+trim = "efe8da"
+roof = "3d4247"
+door = "2b3d4a"
+
+[[palette.scheme]]
+wall = "d4c8b4"
+wall-end = "b8ab96"
+trim = "f4efe6"
+roof = "524943"
+door = "5e3a2c"
+
+[[palette.scheme]]
+wall = "a3927e"
+wall-end = "877867"
+trim = "ede7dc"
+roof = "3e454a"
+door = "384d58"
+
+[[palette]]
+id = "warm-terracotta"
+
+[[palette.scheme]]
+wall = "d48c6a"
+wall-end = "b67456"
+trim = "f2eadc"
+roof = "7e4736"
+door = "2e473e"
+
+[[palette.scheme]]
+wall = "dbb684"
+wall-end = "bd9b6d"
+trim = "f5eee2"
+roof = "88523d"
+door = "324656"
+
+[[palette.scheme]]
+wall = "e3d6c1"
+wall-end = "c8baa4"
+trim = "f7f2e8"
+roof = "784534"
+door = "5a382c"
+
+[[palette.scheme]]
+wall = "c49b7c"
+wall-end = "a78165"
+trim = "f0e8da"
+roof = "6e4132"
+door = "3a4f44"
+
+[[palette]]
+id = "timber-atelier"
+
+[[palette.scheme]]
+wall = "dfd7c8"
+wall-end = "c2b8a6"
+trim = "3f4448"
+roof = "484f54"
+door = "8a5e3c"
+
+[[palette.scheme]]
+wall = "cfd4cc"
+wall-end = "b1b8ae"
+trim = "383d42"
+roof = "41484d"
+door = "7c5234"
+
+[[palette.scheme]]
+wall = "e5dccb"
+wall-end = "c7beac"
+trim = "45494d"
+roof = "505559"
+door = "946742"
+
+[[palette]]
+id = "civic-limestone"
+
+[[palette.scheme]]
+wall = "dcd5c4"
+wall-end = "c2baa8"
+trim = "f2ede2"
+roof = "4a5258"
+door = "2f4452"
+
+[[palette.scheme]]
+wall = "c8c2b4"
+wall-end = "ada799"
+trim = "eeeadf"
+roof = "52595e"
+door = "3b4d42"
+
+[[palette.scheme]]
+wall = "e4ded0"
+wall-end = "cbc4b5"
+trim = "f6f2e8"
+roof = "444c52"
+door = "563a30"
+
+[[palette]]
+id = "modern-bronze"
+
+[[palette.scheme]]
+wall = "b8a894"
+wall-end = "8c765c"
+trim = "423b34"
+roof = "3b3e42"
+door = "5c4632"
+
+[[palette.scheme]]
+wall = "c9bfb0"
+wall-end = "7a6856"
+trim = "3a3632"
+roof = "363a3e"
+door = "4f3e2e"
+
+[[palette.scheme]]
+wall = "d6cdc0"
+wall-end = "998268"
+trim = "4a4138"
+roof = "404448"
+door = "684e36"

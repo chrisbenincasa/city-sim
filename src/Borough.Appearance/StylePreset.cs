@@ -274,7 +274,8 @@ public sealed record FamilyBody(
     TerraceBody? Terrace = null,
     ApartmentBody? Apartment = null,
     ShopBody? Shop = null,
-    WorkshopBody? Workshop = null);
+    WorkshopBody? Workshop = null,
+    ComposedBody? Composed = null);
 
 /// <summary>An attached house's roof and plan. Every house of one terrace shares them and its pitch.</summary>
 /// <param name="PitchDegrees">The range a terrace's pitch is drawn from, or <c>null</c> for a flat or mansard roof.</param>

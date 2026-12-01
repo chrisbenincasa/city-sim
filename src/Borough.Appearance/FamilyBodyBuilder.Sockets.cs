@@ -228,6 +228,49 @@ public static partial class FamilyBodyBuilder
         }
     }
 
+    private static void EmitComposedSockets(FamilyBodyMesh mesh, MassPlan plan, ComposedBody spec, int storeys)
+    {
+        bool modern = spec.Roof is ComposedRoof.FlatParapet or ComposedRoof.MonoPitch or ComposedRoof.Butterfly or ComposedRoof.Sawtooth or ComposedRoof.SetbackAttic
+            || spec.Facade is FacadeStyle.RibbonBand or FacadeStyle.GridFrame or FacadeStyle.TimberBatten;
+
+        EmitDoorCanopySockets(mesh, modern);
+
+        for (int i = 0; i < plan.Roofs.Count; i++)
+        {
+            MassRoofDeck deck = plan.Roofs[i];
+            if (!deck.AllowSockets) continue;
+            if (deck.Roof == ComposedRoof.FlatParapet)
+            {
+                MassRect r = deck.Footprint;
+                float inset = MathF.Min(1.6f, MathF.Min(r.Width, r.Depth) * .22f);
+                EmitFlatRoofSockets(mesh, r.X0 + inset, r.Y0 + inset, r.X1 - inset, r.Y1 - inset, deck.EavesZ + .05f,
+                    allowWaterTank: !modern && i == 0 && storeys >= 4,
+                    allowPergola: storeys >= 3 && MathF.Max(r.Width, r.Depth) >= 10f,
+                    allowSolar: true,
+                    salt: 163U + (uint)i);
+            }
+            else if (deck.Roof == ComposedRoof.SetbackAttic && deck.Footprint.Width >= 8f)
+            {
+                // Front terrace deck of a setback attic gets a rooftop pergola overlooking the street.
+                float terraceZ = deck.Footprint.Y0 + 1.15f;
+                mesh.AddSocket(new BodySocket(BodySocketKind.RoofPergola,
+                    new Vector3(deck.Footprint.CenterX, deck.EavesZ + .04f, -terraceZ),
+                    0f, MathF.Min(deck.Footprint.Width - 2.4f, 4.2f),
+                    SocketHash(173U, (uint)i, (uint)storeys)));
+            }
+        }
+
+        if (spec.GroundShops || spec.Facade == FacadeStyle.ShopfrontBase)
+        {
+            EmitStreetShopSockets(mesh, plan.Bounds.Width, -plan.Bounds.Y0, salt: 181U);
+        }
+        else if (storeys >= 2 && plan.Bounds.Width >= 5f && spec.Facade is FacadeStyle.PunchedBay or FacadeStyle.ArticulatedBrick or FacadeStyle.TimberBatten)
+        {
+            float wallZ = mesh.Doors.Count > 0 ? mesh.Doors[0].Forward : -plan.Bounds.Y0;
+            EmitWindowBoxSockets(mesh, plan.Bounds.Width, wallZ, storeys, salt: 191U);
+        }
+    }
+
     private static void EmitFlatRoofSockets(FamilyBodyMesh mesh, float x0, float y0, float x1, float y1, float roofY,
         bool allowWaterTank, bool allowPergola, bool allowSolar, uint salt, bool skipCenter = false)
     {

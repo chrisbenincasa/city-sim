@@ -1,0 +1,343 @@
+# Composed Showcase Style Preset (Lane 5): 14 combinatorial architectural recipes authored purely
+# through `shape = "composed"` (Plan x Roof x Facade x Corner x Palette) with zero custom C# per form.
+
+[preset]
+name = "composed-showcase"
+era_days = 10
+attached = ["perimeter", "back-to-back", "shop-house-parade", "high-street-block"]
+terrace_houses = [4, 7]
+apartment_lots = [3, 6]
+shop_lots = [2, 5]
+workshop_lots = [2, 4]
+coherence = { cell_metres = 160, family_bias = 3.0, palette_bias = 4.0 }
+
+# --- Rowhouses & Attached Dwellings (Recipes 1-4) ---
+
+[[family]]
+id = "composed-row-monopitch-batten"
+kinds = ["dwelling"]
+weight = 3
+storeys = [1, 3]
+frontage_metres = [4, 12]
+depth_metres = [6, 20]
+patterns = ["perimeter", "back-to-back", "detached"]
+palette = "timber-atelier"
+
+[family.body]
+library = "test-street/rowhouses"
+shape = "composed"
+plan = "block"
+roof = "mono-pitch"
+facade = "timber-batten"
+corner = "square"
+bay_metres = 3.0
+gable_degrees = 15
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "standing-seam" }
+
+[[family]]
+id = "composed-row-butterfly-grid"
+kinds = ["dwelling"]
+weight = 3
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [6, 20]
+patterns = ["perimeter", "back-to-back", "detached"]
+palette = "nordic-brick"
+
+[family.body]
+library = "test-street/rowhouses"
+shape = "composed"
+plan = "bay-projection"
+roof = "butterfly"
+facade = "grid-frame"
+corner = "square"
+bay_metres = 3.2
+gable_degrees = 16
+materials = { wall = "bricks-088", wall-end = "bricks-088", roof = "standing-seam" }
+
+[[family]]
+id = "composed-row-mansard-brick"
+kinds = ["dwelling"]
+weight = 2
+storeys = [2, 4]
+frontage_metres = [4, 12]
+depth_metres = [6, 20]
+patterns = ["perimeter", "back-to-back", "detached"]
+palette = "civic-limestone"
+
+[family.body]
+library = "test-street/rowhouses"
+shape = "composed"
+plan = "block"
+roof = "mansard"
+facade = "articulated-brick"
+corner = "turret"
+bay_metres = 3.0
+materials = { wall = "bricks-088", wall-end = "bricks-088", roof = "roofing-tiles-003" }
+
+[[family]]
+id = "composed-row-gable-bay"
+kinds = ["dwelling"]
+weight = 2
+storeys = [1, 3]
+frontage_metres = [4, 12]
+depth_metres = [6, 20]
+patterns = ["perimeter", "back-to-back", "detached"]
+palette = "warm-terracotta"
+
+[family.body]
+library = "test-street/rowhouses"
+shape = "composed"
+plan = "bay-projection"
+roof = "front-gable"
+facade = "punched-bay"
+corner = "splay"
+bay_metres = 3.0
+gable_degrees = 32
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "clay-roof-tiles-02" }
+
+# --- Mid-scale Apartments & Urban Blocks (Recipes 5-9) ---
+
+[[family]]
+id = "composed-apt-forecourt-butterfly"
+kinds = ["dwelling"]
+weight = 3
+storeys = [2, 6]
+frontage_metres = [13, 36]
+depth_metres = [8, 28]
+palette = "timber-atelier"
+
+[family.body]
+library = "test-street/corridor-apartments"
+shape = "composed"
+plan = "forecourt"
+roof = "butterfly"
+facade = "grid-frame"
+corner = "cantilever-balcony"
+bay_metres = 3.4
+gable_degrees = 15
+articulation_metres = 22
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "standing-seam", membrane = "bitumen" }
+
+[[family]]
+id = "composed-apt-stepped-ribbon"
+kinds = ["dwelling"]
+weight = 3
+storeys = [3, 6]
+frontage_metres = [13, 36]
+depth_metres = [8, 28]
+palette = "modern-bronze"
+
+[family.body]
+library = "test-street/corridor-apartments"
+shape = "composed"
+plan = "stepped-terrace"
+roof = "setback-attic"
+facade = "ribbon-band"
+corner = "rounded"
+bay_metres = 3.4
+articulation_metres = 20
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen" }
+
+[[family]]
+id = "composed-apt-setback-batten"
+kinds = ["dwelling"]
+weight = 2
+storeys = [3, 6]
+frontage_metres = [13, 36]
+depth_metres = [8, 28]
+palette = "nordic-brick"
+
+[family.body]
+library = "test-street/two-unit-apartments"
+shape = "composed"
+plan = "setback-top"
+roof = "mono-pitch"
+facade = "timber-batten"
+corner = "cantilever-balcony"
+bay_metres = 3.2
+gable_degrees = 14
+articulation_metres = 22
+materials = { wall = "bricks-088", wall-end = "bricks-088", roof = "standing-seam", membrane = "bitumen" }
+
+[[family]]
+id = "composed-apt-lshape-hipped"
+kinds = ["dwelling"]
+weight = 2
+storeys = [2, 5]
+frontage_metres = [13, 36]
+depth_metres = [8, 28]
+palette = "warm-terracotta"
+
+[family.body]
+library = "test-street/walkup-apartments"
+shape = "composed"
+plan = "l-shape"
+roof = "hipped"
+facade = "articulated-brick"
+corner = "splay"
+bay_metres = 3.2
+gable_degrees = 26
+articulation_metres = 22
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "clay-roof-tiles-02" }
+
+[[family]]
+id = "composed-apt-sawtooth-loft"
+kinds = ["dwelling"]
+weight = 2
+storeys = [2, 5]
+frontage_metres = [13, 36]
+depth_metres = [8, 28]
+palette = "nordic-brick"
+
+[family.body]
+library = "test-street/corridor-apartments"
+shape = "composed"
+plan = "block"
+roof = "sawtooth"
+facade = "grid-frame"
+corner = "square"
+bay_metres = 3.6
+articulation_metres = 22
+materials = { wall = "bricks-088", wall-end = "bricks-088", roof = "standing-seam" }
+
+# --- Shops & Mixed-Use Corners (Recipes 10-11) ---
+
+[[family]]
+id = "composed-shop-turret-mansard"
+kinds = ["shop", "trade", "office"]
+weight = 3
+storeys = [1, 5]
+frontage_metres = [4, 36]
+depth_metres = [6, 32]
+palette = "civic-limestone"
+
+[family.body]
+library = "test-street/corner-shops-with-flats"
+shape = "composed"
+plan = "bay-projection"
+roof = "mansard"
+facade = "shopfront-base"
+corner = "turret"
+bay_metres = 3.4
+ground_shops = true
+materials = { wall = "bricks-088", wall-end = "bricks-088", roof = "roofing-tiles-003", membrane = "bitumen" }
+
+[[family]]
+id = "composed-shop-rounded-ribbon"
+kinds = ["shop", "trade", "office"]
+weight = 3
+storeys = [1, 5]
+frontage_metres = [4, 36]
+depth_metres = [6, 32]
+palette = "modern-bronze"
+
+[family.body]
+library = "test-street/corner-shops-with-flats"
+shape = "composed"
+plan = "setback-top"
+roof = "flat-parapet"
+facade = "ribbon-band"
+corner = "rounded"
+bay_metres = 3.6
+ground_shops = true
+articulation_metres = 20
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen" }
+
+# --- Workshops & Industrial Lofts (Recipe 12) ---
+
+[[family]]
+id = "composed-workshop-sawtooth"
+kinds = ["workshop", "warehouse", "factory", "depot"]
+weight = 3
+storeys = [1, 4]
+frontage_metres = [6, 64]
+depth_metres = [6, 64]
+palette = "timber-atelier"
+
+[family.body]
+library = "test-street/workshop"
+shape = "composed"
+plan = "block"
+roof = "sawtooth"
+facade = "grid-frame"
+corner = "square"
+bay_metres = 4.0
+articulation_metres = 24
+balconies = false
+materials = { wall = "bricks-088", wall-end = "bricks-088", roof = "standing-seam" }
+
+# --- Perimeter Courtyard Mid-rises & Podium Towers (Recipes 13-14) ---
+
+[[family]]
+id = "composed-perimeter-setback-grid"
+kinds = ["dwelling", "office", "shop", "trade"]
+weight = 4
+storeys = [4, 24]
+frontage_metres = [32, 240]
+depth_metres = [20, 240]
+patterns = ["perimeter", "courtyard", "slab", "high-street-block", "back-to-back"]
+palette = "warm-terracotta"
+
+[family.body]
+library = "test-street/corridor-apartments"
+shape = "composed"
+plan = "perimeter-ring"
+roof = "setback-attic"
+facade = "articulated-brick"
+corner = "cantilever-balcony"
+bay_metres = 3.6
+articulation_metres = 22
+ground_shops = true
+materials = { wall = "bricks-088", wall-end = "bricks-088", membrane = "bitumen" }
+
+[[family]]
+id = "composed-perimeter-ribbon-courtyard"
+kinds = ["dwelling", "office", "shop", "trade"]
+weight = 3
+storeys = [4, 24]
+frontage_metres = [32, 240]
+depth_metres = [20, 240]
+patterns = ["perimeter", "courtyard", "slab", "high-street-block", "back-to-back"]
+palette = "nordic-brick"
+
+[family.body]
+library = "test-street/corridor-apartments"
+shape = "composed"
+plan = "perimeter-ring"
+roof = "flat-parapet"
+facade = "ribbon-band"
+corner = "rounded"
+bay_metres = 3.6
+articulation_metres = 22
+ground_shops = true
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen" }
+
+[[family]]
+id = "composed-podium-tower-bronze"
+kinds = ["dwelling", "office", "shop", "trade"]
+weight = 5
+storeys = [6, 80]
+frontage_metres = [12, 240]
+depth_metres = [12, 240]
+patterns = ["tower"]
+palette = "modern-bronze"
+
+[family.body]
+library = "test-street/corridor-apartments"
+shape = "composed"
+plan = "podium-tower"
+roof = "flat-parapet"
+facade = "grid-frame"
+corner = "cantilever-balcony"
+bay_metres = 3.6
+articulation_metres = 22
+ground_shops = true
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen" }
+
+# --- Fallbacks ---
+
+[[family]]
+id = "fallback-all"
+kinds = ["dwelling", "shop", "trade", "office", "workshop", "warehouse", "factory", "depot", "civic", "school", "clinic", "hospital", "park", "port"]
+fallback = true

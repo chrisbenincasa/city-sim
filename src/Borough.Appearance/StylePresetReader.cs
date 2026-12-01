@@ -736,10 +736,15 @@ public static class StylePresetReader
                 Paints: initialPaints, Units: units, Anchored: anchored, Parking: parking, Corner: corner, Group: groupId);
         }
 
+        private static readonly string[] ComposedBodyKeys =
+        [
+            "plan", "roof", "facade", "corner", "articulation_metres", "ground_shops", "balconies", "clerestory",
+        ];
+
         public FamilyBody? Body(Dictionary<string, FacadeRuleDef> facadeRules, Dictionary<string, RoofRuleDef> roofRules)
         {
             int before = errors.Count;
-            Collect(["library", "shape", "variant", "tile_metres", "materials", "bay_metres", "parapet_metres", "pilasters", "plant", "roof_hatch", "vents", "openings", "gable_degrees", "chimney", "steps", "party_line", "shopfront", "panels", "rooflights", "receiving_canopy", "terrace", "apartment", "workshop", "pitch_degrees", "facade_rule", "roof_rule", "wide", .. MansionYardKeys, .. MidriseBodyKeys, .. Rows]);
+            Collect(["library", "shape", "variant", "tile_metres", "materials", "bay_metres", "parapet_metres", "pilasters", "plant", "roof_hatch", "vents", "openings", "gable_degrees", "chimney", "steps", "party_line", "shopfront", "panels", "rooflights", "receiving_canopy", "terrace", "apartment", "workshop", "pitch_degrees", "facade_rule", "roof_rule", "wide", .. ComposedBodyKeys, .. MansionYardKeys, .. MidriseBodyKeys, .. Rows]);
             string? library = Text("library", required: true);
             Dictionary<string, (float, float)> tiles = Tiles("tile_metres");
             Dictionary<string, string> materials = Materials("materials");
@@ -751,9 +756,10 @@ public static class StylePresetReader
             bool houseShape = shape == "house";
             bool shopShape = shape == "shop";
             bool workshopShape = shape == "workshop";
-            if (!towerShape && !midriseShape && !blockShape && !houseShape && !shopShape && !workshopShape && authoredShape is not null)
+            bool composedShape = shape == "composed";
+            if (!towerShape && !midriseShape && !blockShape && !houseShape && !shopShape && !workshopShape && !composedShape && authoredShape is not null)
             {
-                Refuse(LineOf(_keys["shape"]), "'shape' must be \"block\", \"house\", \"shop\", \"workshop\", \"midrise\" or \"tower\".");
+                Refuse(LineOf(_keys["shape"]), "'shape' must be \"block\", \"house\", \"shop\", \"workshop\", \"midrise\", \"tower\" or \"composed\".");
             }
 
             TowerBody? tower = null;
@@ -761,6 +767,7 @@ public static class StylePresetReader
             HouseBody? house = null;
             ShopBody? shop = null;
             WorkshopBody? workshop = null;
+            ComposedBody? composed = null;
             if (towerShape)
             {
                 string? variant = Text("variant", required: true);
@@ -877,9 +884,24 @@ public static class StylePresetReader
             {
                 workshop = Workshop();
             }
+            else if (composedShape)
+            {
+                composed = Composed();
+            }
             else if (_keys.TryGetValue("variant", out KeyValueSyntax? strayVariant))
             {
                 Refuse(LineOf(strayVariant), "'variant' is only valid when 'shape' is \"tower\", \"midrise\", \"house\", \"shop\" or \"workshop\".");
+            }
+
+            if (!composedShape)
+            {
+                foreach (string key in ComposedBodyKeys)
+                {
+                    if (_keys.TryGetValue(key, out KeyValueSyntax? refused))
+                    {
+                        Refuse(LineOf(refused), $"'{key}' is only valid for a composed body.");
+                    }
+                }
             }
 
             if (house is null || !FamilyBodyBuilder.IsMansion(house.Variant))
@@ -909,11 +931,12 @@ public static class StylePresetReader
                 }
             }
 
-            if (towerShape || midriseShape || houseShape || shopShape || workshopShape)
+            if (towerShape || midriseShape || houseShape || shopShape || workshopShape || composedShape)
             {
                 foreach (string key in LowRiseBodyKeys)
                 {
                     if ((shopShape || workshopShape) && key == "pitch_degrees") continue;
+                    if (composedShape && key is "bay_metres" or "parapet_metres" or "gable_degrees") continue;
                     if (_keys.TryGetValue(key, out KeyValueSyntax? refused))
                     {
                         Refuse(LineOf(refused), $"'{key}' is only valid for a block body.");
@@ -1008,11 +1031,103 @@ public static class StylePresetReader
                 ];
             }
 
-            return errors.Count > before || library is null || !blockShape && tower is null && midrise is null && house is null && shop is null && workshop is null
+            else if (composedShape && composed is not null)
+            {
+                bay = Metres("bay_metres", required: false, least: 1.5f) ?? 3.2f;
+                parapet = Metres("parapet_metres", required: false, least: 0f) ?? (composed.Roof == ComposedRoof.FlatParapet ? .65f : 0f);
+                gable = Metres("gable_degrees", required: false, least: 8f, unit: "degrees") ?? composed.PitchDegrees;
+                composed = composed with { PitchDegrees = gable };
+                shopfront = composed.GroundShops || composed.Facade == FacadeStyle.ShopfrontBase;
+            }
+
+            return errors.Count > before || library is null || !blockShape && tower is null && midrise is null && house is null && shop is null && workshop is null && composed is null
                 ? null
                 : new FamilyBody(library, tiles, materials, bay, parapet, pilasters, (int)plant,
                     new WallRule(rows[0], rows[1]), new WallRule(rows[2], rows[3]), new WallRule(rows[4], rows[5]),
-                    hatch, (int)vents, openings, gable, chimney, steps, partyLine, shopfront, panels, rooflights, receiving, tower, midrise, house, terrace, apartment, shop, workshop);
+                    hatch, (int)vents, openings, gable, chimney, steps, partyLine, shopfront, panels, rooflights, receiving, tower, midrise, house, terrace, apartment, shop, workshop, composed);
+        }
+
+        private ComposedBody? Composed()
+        {
+            string? planName = Text("plan", required: true);
+            PlanForm? plan = planName switch
+            {
+                "block" => PlanForm.Block,
+                "forecourt" => PlanForm.Forecourt,
+                "bay-projection" => PlanForm.BayProjection,
+                "setback-top" => PlanForm.SetbackTop,
+                "l-shape" => PlanForm.LShape,
+                "stepped-terrace" => PlanForm.SteppedTerrace,
+                "perimeter-ring" => PlanForm.PerimeterRing,
+                "podium-tower" => PlanForm.PodiumTower,
+                _ => null,
+            };
+            if (planName is not null && plan is null)
+            {
+                Refuse(LineOf(_keys["plan"]), "'plan' must be \"block\", \"forecourt\", \"bay-projection\", \"setback-top\", \"l-shape\", \"stepped-terrace\", \"perimeter-ring\" or \"podium-tower\".");
+            }
+
+            string? roofName = Text("roof", required: true);
+            ComposedRoof? roof = roofName switch
+            {
+                "flat-parapet" => ComposedRoof.FlatParapet,
+                "side-gable" => ComposedRoof.SideGable,
+                "front-gable" => ComposedRoof.FrontGable,
+                "hipped" => ComposedRoof.Hipped,
+                "mansard" => ComposedRoof.Mansard,
+                "mono-pitch" => ComposedRoof.MonoPitch,
+                "butterfly" => ComposedRoof.Butterfly,
+                "sawtooth" => ComposedRoof.Sawtooth,
+                "setback-attic" => ComposedRoof.SetbackAttic,
+                _ => null,
+            };
+            if (roofName is not null && roof is null)
+            {
+                Refuse(LineOf(_keys["roof"]), "'roof' must be \"flat-parapet\", \"side-gable\", \"front-gable\", \"hipped\", \"mansard\", \"mono-pitch\", \"butterfly\", \"sawtooth\" or \"setback-attic\".");
+            }
+
+            string? facadeName = Text("facade", required: true);
+            FacadeStyle? facade = facadeName switch
+            {
+                "punched-bay" => FacadeStyle.PunchedBay,
+                "ribbon-band" => FacadeStyle.RibbonBand,
+                "grid-frame" => FacadeStyle.GridFrame,
+                "shopfront-base" => FacadeStyle.ShopfrontBase,
+                "timber-batten" => FacadeStyle.TimberBatten,
+                "articulated-brick" => FacadeStyle.ArticulatedBrick,
+                _ => null,
+            };
+            if (facadeName is not null && facade is null)
+            {
+                Refuse(LineOf(_keys["facade"]), "'facade' must be \"punched-bay\", \"ribbon-band\", \"grid-frame\", \"shopfront-base\", \"timber-batten\" or \"articulated-brick\".");
+            }
+
+            string? cornerName = Text("corner", required: false);
+            CornerForm corner = CornerForm.Square;
+            if (cornerName is not null)
+            {
+                CornerForm? parsedCorner = cornerName switch
+                {
+                    "square" => CornerForm.Square,
+                    "splay" => CornerForm.Splay,
+                    "rounded" => CornerForm.Rounded,
+                    "cantilever-balcony" => CornerForm.CantileverBalcony,
+                    "turret" => CornerForm.Turret,
+                    _ => null,
+                };
+                if (parsedCorner is null)
+                {
+                    Refuse(LineOf(_keys["corner"]), "'corner' must be \"square\", \"splay\", \"rounded\", \"cantilever-balcony\" or \"turret\".");
+                }
+                else corner = parsedCorner.Value;
+            }
+
+            float articulation = Metres("articulation_metres", required: false, least: 8f) ?? 24f;
+            bool groundShops = Boolean("ground_shops") ?? false;
+            bool balconies = Boolean("balconies") ?? true;
+            bool clerestory = Boolean("clerestory") ?? false;
+            if (plan is null || roof is null || facade is null) return null;
+            return new ComposedBody(plan.Value, roof.Value, facade.Value, corner, 28f, articulation, groundShops, balconies, clerestory);
         }
 
         private TerraceBody? Terrace(Bounds? inheritedPitch = null)
