@@ -90,9 +90,14 @@ public static class WalkRouting
     /// absence of a second output rather than a wrong answer to the question asked, so a caller that
     /// forgets it gets nothing instead of getting something plausible.
     /// </param>
+    /// <param name="maxCost">
+    /// The most the caller will accept, or <c>null</c> for no ceiling. A journey costing more answers
+    /// <see cref="TravelTime.Impassable"/> and sets <see cref="WalkScratch.Capped"/>. Pass a ceiling
+    /// only where the caller treats a cost above it exactly as it treats no route.
+    /// </param>
     public static TravelTime Cost(
         RoadGraph graph, TravelMode mode, Address from, Address to, TravelTime crossingCost,
-        WalkScratch scratch, bool recordPath = false)
+        WalkScratch scratch, bool recordPath = false, TravelTime? maxCost = null)
     {
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(scratch);
@@ -133,8 +138,15 @@ public static class WalkRouting
         {
             Tiles along = (from.Offset - to.Offset).Magnitude;
             TravelTime direct = TravelTime.Over(along, SpeedOn(graph, fromSegment, mode));
+            TravelTime closed = from.Side == to.Side || mode != TravelMode.Foot ? direct : direct + crossingCost;
 
-            return from.Side == to.Side || mode != TravelMode.Foot ? direct : direct + crossingCost;
+            if (maxCost is { } ceiling && closed > ceiling)
+            {
+                scratch.Cap();
+                return TravelTime.Impassable;
+            }
+
+            return closed;
         }
 
         // The reachability reject. Two Addresses in different components have no route, so the
@@ -146,7 +158,7 @@ public static class WalkRouting
             return TravelTime.Impassable;
         }
 
-        return Across(graph, mode, from, to, fromSegment, toSegment, scratch, recordPath);
+        return Across(graph, mode, from, to, fromSegment, toSegment, scratch, recordPath, maxCost);
     }
 
     /// <summary>
@@ -207,25 +219,15 @@ public static class WalkRouting
     /// </remarks>
     private static TravelTime Across(
         RoadGraph graph, TravelMode mode, Address from, Address to, int fromSegment, int toSegment,
-        WalkScratch scratch, bool recordPath)
+        WalkScratch scratch, bool recordPath, TravelTime? maxCost)
     {
         RoadSegmentTable segments = graph.Segments;
         RoadNodeTable nodes = graph.Nodes;
 
+        // Severance was already refused by Connected: every live node is labelled and both ends of
+        // an admitting Segment share a label, so a second component test here can never disagree.
         if (!Endpoints(graph, fromSegment, out int fromA, out int fromB)
             || !Endpoints(graph, toSegment, out int toA, out int toB))
-        {
-            return TravelTime.Impassable;
-        }
-
-        // Severance, answered in constant time. Union-find components over the mode's subgraph are
-        // rebuilt with the adjacency, so *is this reachable at all* is a comparison rather than an
-        // exhausted search — which matters because the severed case is the one 5b exists to report
-        // and would otherwise be the most expensive query in the city.
-        Column<int> component = Component(nodes, mode);
-        int destination = component[toA];
-
-        if (component[fromA] != destination && component[fromB] != destination)
         {
             return TravelTime.Impassable;
         }
@@ -243,7 +245,7 @@ public static class WalkRouting
         TravelTime inA = TravelTime.Over(to.Offset, toSpeed);
         TravelTime inB = TravelTime.Over(toLength - to.Offset, toSpeed);
 
-        TravelTime result = scratch.Search(graph, mode, toA, toB, inA, inB);
+        TravelTime result = scratch.Search(graph, mode, toA, toB, inA, inB, maxCost);
         scratch.Work?.FinishedSearch(scratch.Relaxed);
         return result;
     }

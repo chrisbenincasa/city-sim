@@ -1547,7 +1547,8 @@ public sealed class RuleEngine
             _world.AccessPoint(from, TravelMode.Foot),
             _world.AccessPoint(to, TravelMode.Foot),
             _world.Rules.Trips.CrossingCost,
-            _reachWalk);
+            _reachWalk,
+            maxCost: budget);
 
         return !cost.IsImpassable && cost <= budget;
     }

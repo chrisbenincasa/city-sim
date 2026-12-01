@@ -12,7 +12,7 @@
 | Lane | Deepening | Strength | Status | Phase A (Hash-neutral) | Phase B (Re-baseline) |
 |---|---|---|---|---|---|
 | **1** | Per-Tick activity scheduling (Wheel & Active Roster) | Strong *(Top pick)* | **Ready (spec complete)** | Generalised Wheel; `Derived` active lists & wheels (`Civic`, `Shopping`, `Travellers`, `Trips`); `Rows.Derived` back-links (`PendingRetire`); occupancy counters; `Booked` route cache; `AnySeller` dirty flag; drop `CommuteRoster.Order` loop | Event-driven per-Citizen wages + `Business.OnDutyLabourRate`; eager unlink/free in `World.Retire*`; split `WorkSchedule` across `Movement/` and `Rules/` |
-| **2** | Budgeted, cached, parallel-ready Routing seam | Strong | **Ready (spec complete)** | Single `Routing` module; `RoadGraph`-cached `UnitBound`; `maxCost` cutoff; mode-aware `Exact` `RouteCache`; single parallel batch pool (`Commute`, `Employment`, `Service` + sibling dedupe); lazy `RoutingPartition`/`TravelTimeMatrix`; geometric `CarParkResidency.Grow` | `TripFate.Stranded` on bulldozed Segments (closes `TrafficIsConserved` hole) |
+| **2** | Budgeted, cached, parallel-ready Routing seam | Strong | **2A implemented (branch `sim-deepen-lane-2a`); 2B ready** | Single `Routing` module; `RoadGraph`-cached `UnitBound`; `maxCost` cutoff; mode-aware `Exact` `RouteCache`; single parallel batch pool (`Commute`, `Employment`, `Service` + sibling dedupe); lazy `RoutingPartition`/`TravelTimeMatrix`; geometric `CarParkResidency.Grow` | `TripFate.Stranded` on bulldozed Segments (closes `TrafficIsConserved` hole) |
 | **3** | Bin Rule evaluation vs. settlement & parallel `Decide` | Strong | **Ready (spec complete)** | Pre-`Decide` barrier; parallel `Decide` → `RulePlan` → fast `Settle` (per-Bin/market touched stamp); 5 internal term adapters; `ServiceAllowance` & non-empty seller indexing | Decouple `ShoppingEngine.IsReplenishment` off `EventWheel`; fix 3 `RuleEngine`/wake bugs; bounded market wake budgets (`adr/0139`) |
 | **4** | Canonical money settlement & treasury flow accounting | Strong | **Ready (spec complete)** | Single `MoneySettlement` module (sole `MoneySupply.Issued` writer); non-destructive per-channel flow counters; `BinTable.DrawCost` `MulDivFloor` + `Capacity` encapsulation | Unconditional L16 rent-arrears settlement on export/land-sale/demolition credits; `BinTable._cost` drawdown on spoilage & consumption |
 | **5** | Narrow `World`, Land Market, Road Edit & staggered Day sweeps | Worth exploring | **Ready (spec complete)** | `Landowner → Lots` intrusive list; `RebuildDerived` `O(1)` `Append`; unified `RoadEditor` (`ApplyConnect` + `World.Streets`); extract `LandMarket`, `UtilityNetwork`, `Hydrology`; delete `World.Land.cs` pass-throughs; `BlockPattern` descriptor table | `O(1)` log2-wealth land-buyer buckets + uniform draw (`adr/0178`); move `TimeCutOffBuildings` before `Commit`; move `BusinessTaxEngine` out of `Wake`; stagger independent Day sweeps off midnight |
@@ -168,6 +168,21 @@ Seven callers (`CommuteEngine`, `EmploymentEngine`, `ShoppingEngine`, `CivicEngi
    - Migrate `CommuteEngine`, `EmploymentEngine` (deleting its bespoke `_workerWalks`/`_prepared*` arrays!), and `ServiceEngine` (batching school/service queries AND deduplicating siblings at the same Home address!) onto `Router`.
    - Route `ShoppingEngine`, `CivicEngine`, `RuleEngine`, and `TripEngine` single queries through `Router.Cost(...)`.
 5. **Fix `CarParkResidency.Grow` (`Parking/CarParkResidency.cs:152-168`):** Geometric doubling (`Math.Max(wanted, _head.Length * 2)`) instead of exact `Array.Resize`.
+
+### Phase 2A — Outcome
+State Hash unchanged; golden fixtures untouched. Departures from the spec above:
+
+| Spec item | As built | Why |
+|---|---|---|
+| `TripEngine.Start` capped at `max(CommuteBudget, 32 min)` | Uncapped | Leg `travel_time` is Saved state. A cap turns `ExceededCommuteBudget` into `NoRouteFound`, which changes the hash. |
+| Cache key `(originNodeId, destNodeId, TravelMode)` | Whole query: mode, both Addresses with sides, crossing cost | Address queries seed two endpoints each, so a node-pair key cannot return bit-identical answers. The node-pair `Find` API also gained the mode. |
+| `RuleEngine` through `Router.Cost` | Private scratch kept; budget cutoff added | Lane 3A runs Rule `Decide` in parallel with a per-worker scratch. A shared serial `Router` would race there. |
+| Callers listed | `SchoolingEngine` also routed through `Router` | It held the same private scratch and budget check. |
+
+- Capped cache entries record "cost above this ceiling". A lower ceiling is refused from the entry; a higher one searches again.
+- Batches prefetch into the cache. The engine's serial pass then reads the same answers, so worker count cannot reach simulation state.
+- `ServiceEngine` siblings with the same home, mode and level copy the first sibling's candidate list.
+- `Simulation.RouteWorkerCount` now sets the one `World.Router` worker count shared by every engine.
 
 ### Phase 2B — Deliberate re-baseline (`TripFate.Stranded`)
 - In `TripEngine.Enter(hopSlot)` (`Movement/TripEngine.cs:740`), when `!segments.Rows.TryResolve(hops.Segment[hopSlot], out int segment)`:

@@ -75,24 +75,11 @@ public sealed class CommuteEngine
 {
     private readonly World _world;
     private readonly TripEngine _trips;
-    private RouteBatch? _batch;
-    private readonly TravelRequest[] _requests = new TravelRequest[RouteBatch.TripLimit];
+    private const int TripLimit = 128;
+    private readonly TravelRequest[] _requests = new TravelRequest[TripLimit];
     private int _requestCount;
-    private int _workers = 1;
-    public int RouteWorkerCount
-    {
-        get => _workers;
-        set
-        {
-            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 8);
-            if (_workers == value) { return; }
-            _batch = value == 1 ? null : new RouteBatch(_world.Roads, value);
-            _workers = value;
-        }
-    }
-    public RouteBatchReading LastBatch => _batch is null ? default
-        : new(_batch.Prepared, _batch.Used, _batch.Fallback);
+    private int _batchPrepared, _batchUsed, _batchFallback;
+    public RouteBatchReading LastBatch => new(_batchPrepared, _batchUsed, _batchFallback);
     private readonly record struct TravelRequest(int Citizen, bool Homeward);
 
     /// <param name="world">The world whose Citizens commute.</param>
@@ -125,7 +112,7 @@ public sealed class CommuteEngine
     /// </remarks>
     public void Generate(Ticks tick)
     {
-        _batch?.ResetReading();
+        _batchPrepared = _batchUsed = _batchFallback = 0;
         if (!_world.Rules.Jobs.Runs || !_world.Rules.Trips.Runs)
         {
             return;
@@ -180,7 +167,7 @@ public sealed class CommuteEngine
 
     private void QueueTravel(int citizen, bool homeward, Ticks tick)
     {
-        if (_batch is null || _world.Roads.Nodes.Rows.SlotCount < 256)
+        if (_world.Router.WorkerCount == 1 || _world.Roads.Nodes.Rows.SlotCount < 256)
         { Travel(citizen, homeward, tick); return; }
         _requests[_requestCount++] = new(citizen, homeward);
         if (_requestCount == _requests.Length) { Flush(tick); }
@@ -189,25 +176,33 @@ public sealed class CommuteEngine
     private void Flush(Ticks tick)
     {
         if (_requestCount == 0) { return; }
+        Router router = _world.Router;
+
         // Scheduling overhead has no useful work to amortize in a tiny window.
-        RouteBatch? batch = _requestCount >= 8 ? _batch : null;
+        bool batched = _requestCount >= 8;
         try
         {
-            if (batch is not null)
+            if (batched)
             {
-                batch.Clear();
+                router.BeginBatch();
                 for (int i = 0; i < _requestCount; i++)
                 {
                     var request = _requests[i];
                     if (TryJourney(request.Citizen, request.Homeward, out int from, out int to, out TravelMode mode))
-                    { _trips.PrepareRoutes(batch, i, request.Citizen, from, to, mode); }
+                    { _trips.PrepareRoutes(request.Citizen, from, to, mode); }
                 }
-                batch.Run();
+                _batchPrepared += router.RunBatch();
             }
+            long served = router.Served, searched = router.Searched;
             for (int i = 0; i < _requestCount; i++)
             {
                 var request = _requests[i];
-                Travel(request.Citizen, request.Homeward, tick, batch, i);
+                Travel(request.Citizen, request.Homeward, tick);
+            }
+            if (batched)
+            {
+                _batchUsed += (int)(router.Served - served);
+                _batchFallback += (int)(router.Searched - searched);
             }
         }
         finally { _requestCount = 0; }
@@ -269,7 +264,7 @@ public sealed class CommuteEngine
         return true;
     }
 
-    private void Travel(int citizen, bool homeward, Ticks tick, RouteBatch? batch = null, int index = 0)
+    private void Travel(int citizen, bool homeward, Ticks tick)
     {
         if (!TryJourney(citizen, homeward, out int origin, out int destination, out TravelMode mode)) { return; }
         CitizenTable citizens = _world.Citizens;
@@ -282,8 +277,7 @@ public sealed class CommuteEngine
             ? CitizenActivity.TravellingHome
             : CitizenActivity.TravellingToWork);
 
-        if (batch is null) { _trips.Start(citizen, origin, destination, mode, TripPurpose.Commute, tick); }
-        else { _trips.StartPrepared(citizen, origin, destination, mode, tick, batch, index); }
+        _trips.Start(citizen, origin, destination, mode, TripPurpose.Commute, tick);
     }
 
     /// <summary>The Building a Citizen lives in, or <c>-1</c> if their Household is unplaced.</summary>
