@@ -205,8 +205,16 @@ public static partial class FamilyBodyBuilder
 
                 if (!clear) continue;
                 placed.Add((bx, by));
-                BodySocketKind kind = placed.Count % 2 == 1 ? BodySocketKind.RoofPergola : BodySocketKind.RoofSkylight;
+                BodySocketKind kind = placed.Count % 3 == 1 ? BodySocketKind.RoofPergola
+                    : placed.Count % 3 == 2 ? BodySocketKind.PodiumTree
+                    : BodySocketKind.RoofSkylight;
                 mesh.AddSocket(new BodySocket(kind, new Vector3(bx, podiumY, -by), 0f, 4.4f, SocketHash(113U, (uint)c, (uint)plan.PodiumStoreys)));
+                // Pair landscaped podium plazas with accent roof trees beside pergolas/skylights.
+                if (kind != BodySocketKind.PodiumTree && MathF.Abs(bx) + 3.2f < (frontage / 2f) - 1.5f)
+                {
+                    float tx = bx > 0f ? bx - 3.2f : bx + 3.2f;
+                    mesh.AddSocket(new BodySocket(BodySocketKind.PodiumTree, new Vector3(tx, podiumY, -by), 0f, 3.2f, SocketHash(119U, (uint)c, (uint)plan.PodiumStoreys)));
+                }
             }
         }
     }
@@ -239,6 +247,34 @@ public static partial class FamilyBodyBuilder
         {
             MassRoofDeck deck = plan.Roofs[i];
             if (!deck.AllowSockets) continue;
+            if (spec.Plan == PlanForm.PodiumTower && i == 0 && plan.Volumes.Count >= 2)
+            {
+                // Active landscaped podium terrace around a composed tower shaft: avoid overlapping the shaft footprint.
+                MassRect pod = deck.Footprint;
+                MassRect shaft = plan.Volumes[1].Footprint;
+                float hx = (pod.Width * .5f) - 3.6f;
+                float hy = (pod.Depth * .5f) - 3.6f;
+                if (hx > 2f && hy > 2f)
+                {
+                    (float BX, float BY)[] pts =
+                    [
+                        (-hx, -hy), (hx, -hy), (-hx, hy), (hx, hy),
+                        (0f, -hy), (0f, hy), (-hx, 0f), (hx, 0f),
+                    ];
+                    int placed = 0;
+                    for (int p = 0; p < pts.Length && placed < 5; p++)
+                    {
+                        (float bx, float by) = pts[p];
+                        if (bx >= shaft.X0 - 2.6f && bx <= shaft.X1 + 2.6f && by >= shaft.Y0 - 2.6f && by <= shaft.Y1 + 2.6f) continue;
+                        BodySocketKind kind = placed % 2 == 0 ? BodySocketKind.PodiumTree : BodySocketKind.RoofPergola;
+                        mesh.AddSocket(new BodySocket(kind, new Vector3(bx, deck.EavesZ + .05f, -by), 0f, 4.0f, SocketHash(167U, (uint)p, (uint)storeys)));
+                        placed++;
+                    }
+                }
+
+                continue;
+            }
+
             if (deck.Roof == ComposedRoof.FlatParapet)
             {
                 MassRect r = deck.Footprint;

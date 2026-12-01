@@ -320,7 +320,10 @@ public static partial class FamilyBodyBuilder
         Outward(w, "wall", -Vector3.UnitY, [new(g.Centre - g.Half, g.Front, height), new(g.Centre + g.Half, g.Front, height), new(g.Centre, g.Front, gt)]);
         foreach (float xe in (ReadOnlySpan<float>)[xe0, xe1])
         {
-            Outward(w, "trim", -Vector3.UnitY, [new(xe, ye - .02f, low), new(g.Centre, ye - .02f, gt), new(g.Centre, ye - .02f, gt + .2f), new(xe, ye - .02f, low + .2f)]);
+            // Solid 3D bargeboard beam along each front-gable verge so GabledOriel & CentreGable never read paper-thin.
+            Vector3 foot = new(xe, ye, low + .06f);
+            Vector3 apex = new(g.Centre, ye, gt + .08f);
+            w.Beam(foot, apex, new Vector3(0f, .07f, 0f), new Vector3(0f, 0f, .13f), "trim");
         }
 
         if (gt - height > 2.2f)

@@ -92,11 +92,11 @@ public partial class Main
                 foreach (Massing each in modules || detailedFar ? [] : Buildings(slot))
                 {
                     Massing one = bodied ? FarMassing(each, shape!.Body) : each;
-                    _bodyEdits.Add(new(one.Body, bodied ? FarPaint(one, shape!.Wall, one.Paint) : one.Paint, one.Reads, bodied));
+                    _bodyEdits.Add(new(one.Body, bodied ? FarPaint(one, bodyPlacement.Wall, one.Paint) : one.Paint, one.Reads, bodied));
                     if (one.Outhoused && !bodied) _yardEdits.Add(new(one.Yard,
                         YardPaint(one)));
                     var roof = one.Cap switch { Cap.Gable => _roofEdits, Cap.Hip => _hipEdits, Cap.PairedGable => _pairedRoofEdits, Cap.Parapet => _parapetEdits, _ => null };
-                    roof?.Add(new(one.Roof, bodied ? FarPaint(one, shape!.Roof, RoofPaint(one)) : RoofPaint(one), RoofWall(one), bodied));
+                    roof?.Add(new(one.Roof, bodied ? FarRoofPaint(one, bodyPlacement.Roof, shape!.Body, RoofPaint(one)) : RoofPaint(one), RoofWall(one), bodied));
                 }
                 geometry |= ReplaceBuilding(id);
                 PlaceFrontYard(slot);

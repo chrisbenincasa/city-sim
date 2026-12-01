@@ -11,13 +11,13 @@
 
 | Lane | Focus | Status | Preview / Artifact Gate |
 |---|---|---|---|
-| **0** | Preview, `.glb` export & comparison page harness | **Active (`building-evolution-lane-0`)** | Baseline self-contained HTML comparison page (4 reference scenes × 3 times of day × 3 distances) + `BodyKey` mesh/layer telemetry |
-| **1** | Decouple paint & live state from `BodyKey` (`INSTANCE_CUSTOM` palettes) | Ready (waits on Lane 0) | Daytime pixel-parity A/B + draw-call / `ArrayMesh` / `InstanceLayer` telemetry on `gridded.toml` and `platted.toml` |
-| **2** | Visual atmosphere pass: `body-glass.gdshader`, occupancy night lighting, contact AO & weathering | Ready (waits on Lane 1) | Multi-option interactive comparison page across Noon, Golden Hour and Night at `45 m`, `180 m` and `450 m` |
-| **3** | Data-driven `StylePreset` (`[[palette]]`, `[[group]]`) & spatial district coherence | Ready (waits on Lane 0) | `--appearance` coverage & period-mix diff + aerial district-coherence comparison + alternate preset preview |
-| **4** | Hybrid attachment sockets & Blender detail kits (rooftops, facades, foliage, civic landmarks) | Ready (waits on Lanes 0 & 1) | Per-kit Blender option sheets + in-game `45 m` / `180 m` / `450 m` comparison pages + `BodyKitGuard.gd` |
-| **5** | Two-stage `MassPlan` → composable Grammar refactor (`FamilyBodyBuilder`) | Ready (waits on Lanes 3 & 4) | Geometry parity A/B (`bodies.json` + ray/bounds tests) + combinatorial 14-Building street showcase |
-| **6** | Targeted architectural polish (towers, mid-rise, narrow houses, shop houses) & far-distance harmony | Ready (waits on Lanes 2, 4 & 5) | Per-family before/after comparison pages (`45 m` to `1,000 m`) + updated period-share census in [`building-families.md`](building-families.md) |
+| **0** | Preview, `.glb` export & comparison page harness | **Complete (`5bc231d7`)** | Baseline self-contained HTML comparison page (`--export-body`, `preview-page.py`, `capture-preview.py`) |
+| **1** | Decouple paint & live state from `BodyKey` (`INSTANCE_CUSTOM` palettes) | **Complete (`a2ec58f7`)** | Shared `32 × N` `PaletteTexture`, geometry-only `BodyKey`, live `(PaletteRow, Occupancy, Wear, KindAndHash)` packing |
+| **2** | Visual atmosphere pass: `body-glass.gdshader`, occupancy night lighting, contact AO & weathering | **Complete (`4cd0a043`)** | User selected **Option B (`balanced`)** default across Noon, Golden Hour & Night (`PackGlassPaneCenters` UV2 pane packing) |
+| **3** | Data-driven `StylePreset` (`[[palette]]`, `[[group]]`) & spatial district coherence | **Complete (`5719b2df`)** | User selected **Balanced** spatial coherence (`160 m, family 3.0, palette 4.0`) + kept **`appearance/warm-stone/`** (−34.5% preset LOC) |
+| **4** | Hybrid attachment sockets & Blender detail kits (rooftops, facades, foliage, civic landmarks) | **Complete (`d7c92932`)** | 16 Blender 5.2.1 `.blend`/`.glb` kits (`art/building-details/`), 14 near-band socket MultiMeshes, multi-silhouette yard trees |
+| **5** | Two-stage `MassPlan` → composable Grammar refactor (`FamilyBodyBuilder`) | **Complete (`cfc6f92b`)** | `MassPlan` IR (8 Plans) → `RoofGrammar` (9 Roofs) + `FacadeGrammar` (6 Styles + >24 m breaks) + `CornerGrammar` (5 Corners) + `appearance/composed-showcase/` |
+| **6** | Targeted architectural polish (towers, mid-rise, narrow houses, shop houses) & far-distance harmony | **Complete (PR ready)** | Contemporary-first `test-street` rowhouses & mid-rises, sculpted warm bronze/terracotta towers + landscaped `PodiumTree` plazas, solid 3D `GabledOriel` verges, and >500 m roofline/albedo harmony |
 
 ---
 

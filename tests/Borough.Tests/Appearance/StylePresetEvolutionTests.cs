@@ -358,7 +358,7 @@ public sealed class StylePresetEvolutionTests
     }
 
     [Theory]
-    [InlineData("test-street", 140)]
+    [InlineData("test-street", 147)]
     [InlineData("warm-stone", 140)]
     public void Shipped_and_regional_presets_load_and_dress_cleanly(string presetName, int expectedFamilies)
     {

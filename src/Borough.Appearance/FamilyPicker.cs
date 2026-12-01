@@ -205,7 +205,7 @@ public static class FamilyPicker
         {
             if (family.Fallback || !family.Admits(facts)) continue;
             int w = EffectiveFamilyWeight(family, preset, world, facts);
-            terraced &= family.Body?.Terrace is not null;
+            terraced &= IsTerraceFamily(family, preset, facts);
             if (CustomGroupIndex(preset, family) is { } ci)
             {
                 customWeights![ci] += w;
@@ -668,13 +668,19 @@ public static class FamilyPicker
             return PaintWeighted(schemes, preset, world, run.Entity, run.Era, facts);
         }
 
-        if (schemes.Length >= 2 && family.Body?.Terrace is not null && TerraceOf(preset, world, facts) is { } terrace)
+        if (schemes.Length >= 2 && IsTerraceFamily(family, preset, facts) && TerraceOf(preset, world, facts) is { } terrace)
         {
             return TerraceHousePaint(schemes, preset, world, terrace, facts);
         }
 
         return PaintWeighted(schemes, preset, world, facts.Id, Ticks.Zero, facts);
     }
+
+    private static bool IsTerraceFamily(AppearanceFamily family, StylePreset preset, in BuildingFacts facts) =>
+        family.Body?.Terrace is not null
+        || (family.Body?.Composed is { Plan: PlanForm.Block or PlanForm.BayProjection, GroundShops: false }
+            && facts.FrontageMetres <= 12
+            && Array.IndexOf(preset.Attached, facts.Pattern) >= 0);
 
     private static int TerraceHousePaint(PaintScheme[] schemes, StylePreset preset, WorldKey world, Terrace terrace, in BuildingFacts facts)
     {

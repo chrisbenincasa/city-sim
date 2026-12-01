@@ -170,3 +170,97 @@ id = "apartment-pitched-steep"
 pitch_degrees = [28, 40]
 vents = 2
 roof_hatch = true
+
+# --- Lane 6 Contemporary & Warm Architectural Palettes ---
+
+[[palette]]
+id = "tower-warm-bronze"
+
+[[palette.scheme]]
+wall = "c9baa4"
+wall-end = "8f775c"
+trim = "453d35"
+door = "5e4732"
+
+[[palette.scheme]]
+wall = "c88a68"
+wall-end = "9c6448"
+trim = "e8dfd0"
+door = "3d3630"
+
+[[palette.scheme]]
+wall = "d4cbb8"
+wall-end = "7e7262"
+trim = "3b3936"
+door = "564636"
+
+[[palette.scheme]]
+wall = "b2a998"
+wall-end = "7b6b58"
+trim = "ede7dc"
+door = "473d34"
+
+[[palette]]
+id = "rowhouse-contemporary"
+
+[[palette.scheme]]
+wall = "e0d8c8"
+wall-end = "c4baa8"
+trim = "3f4448"
+roof = "42484e"
+door = "8a5e3c"
+
+[[palette.scheme]]
+wall = "cfd4cc"
+wall-end = "b2b8ae"
+trim = "383d42"
+roof = "3d444a"
+door = "785234"
+
+[[palette.scheme]]
+wall = "c9a88c"
+wall-end = "ab8a6e"
+trim = "ece6da"
+roof = "484d52"
+door = "324840"
+
+[[palette.scheme]]
+wall = "b97c62"
+wall-end = "99634d"
+trim = "f0eae0"
+roof = "3e4348"
+door = "2c3e4a"
+
+[[palette.scheme]]
+wall = "d8ccb6"
+wall-end = "bcb09b"
+trim = "464a4e"
+roof = "4e5256"
+door = "5e3d2c"
+
+[[palette]]
+id = "midrise-contemporary"
+
+[[palette.scheme]]
+wall = "cfa082"
+wall-end = "ae8166"
+trim = "f0e8da"
+door = "344a42"
+
+[[palette.scheme]]
+wall = "dcd5c6"
+wall-end = "bfb8a8"
+trim = "3f4348"
+door = "7c5438"
+
+[[palette.scheme]]
+wall = "c4b49c"
+wall-end = "a2927b"
+trim = "f2ede2"
+door = "2e4452"
+
+[[palette.scheme]]
+wall = "b5785e"
+wall-end = "955f48"
+trim = "eee7d8"
+door = "384840"

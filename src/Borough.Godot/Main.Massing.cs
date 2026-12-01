@@ -772,7 +772,7 @@ public partial class Main
             // ⚠ THE ROOF OF A SHELL IS THE SHELL'S COLOUR AND NOT THE ROOFING. An abandoned
             // Building that kept a warm red roof would read as the liveliest thing on the street.
             layer.Multimesh.SetInstanceColor(
-                at, far ? FarPaint(one, placed.Roof, RoofPaint(one)) : RoofPaint(one));
+                at, far ? FarRoofPaint(one, placed.Roof, placed.NearShape.Body, RoofPaint(one)) : RoofPaint(one));
             layer.Multimesh.SetInstanceFar(at, far);
 
             switch (one.Cap)

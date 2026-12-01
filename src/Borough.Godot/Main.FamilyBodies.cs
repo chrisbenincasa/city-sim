@@ -435,8 +435,69 @@ public partial class Main
 
 
     /// <summary>
-    /// A bodied Building's far box, roofed as its body is: a pitched family keeps a pitched cap
-    /// and a flat family wears its parapet.
+    /// Harmonizes a bodied Building's far-band roof colour so flat bitumen/membrane decks separate
+    /// cleanly from asphalt road grey and pitched tile/slate roofs retain warm chromatic presence
+    /// across the 500-1,000 m horizon.
+    /// </summary>
+    private Color FarRoofPaint(Massing one, Color family, FamilyBody body, Color massing)
+    {
+        if (_washing != Wash.None) return massing;
+        Color c = family;
+        bool pitched = FarPitchDegrees(body) > 0f;
+        if (pitched)
+        {
+            // Keep warm clay/terracotta and crisp slate roofs legible at aerial distance.
+            float lift = 1.08f;
+            c = new Color(Mathf.Min(1f, c.R * lift), Mathf.Min(1f, c.G * lift), Mathf.Min(1f, c.B * lift), c.A);
+        }
+        else
+        {
+            // Lift dark asphalt-like flat membranes toward warm gravel-limestone so blocks read apart from roads.
+            float lum = (0.2126f * c.R) + (0.7152f * c.G) + (0.0722f * c.B);
+            if (lum < 0.14f)
+            {
+                Color gravel = new Color(0.41f, 0.39f, 0.36f).SrgbToLinear();
+                c = c.Lerp(gravel, 0.52f);
+            }
+        }
+
+        return one.Abandoned ? c.Lerp(Derelict.SrgbToLinear(), DerelictBodyShare) : c;
+    }
+
+    private static float FarPitchDegrees(FamilyBody body)
+    {
+        if (body.GableDegrees > 0f) return body.GableDegrees;
+        if (body.Terrace is { Form: TerraceForm.Mansard }) return 32f;
+        if (body.Apartment is { Form: ApartmentForm.Mansard }) return 30f;
+        if (body.Shop is { } shop)
+        {
+            if (shop.Form == ShopForm.Mansard) return 32f;
+            if (shop.PitchDegrees is { } sp) return (sp.Low + sp.High) * 0.5f;
+        }
+
+        if (body.House is { } house)
+        {
+            // Non-flat detached/wide/mansion house forms keep pitched far-band silhouettes beyond 500 m.
+            if (house.Variant is not (HouseVariant.FlatSetback or HouseVariant.DeepFlat or HouseVariant.MansionMidCentury or HouseVariant.MansionCalifornia))
+            {
+                return 28f;
+            }
+        }
+
+        if (body.Composed is { } comp)
+        {
+            if (comp.Roof is ComposedRoof.SideGable or ComposedRoof.FrontGable or ComposedRoof.Hipped or ComposedRoof.Mansard)
+            {
+                return comp.PitchDegrees > 0f ? comp.PitchDegrees : 28f;
+            }
+        }
+
+        return 0f;
+    }
+
+    /// <summary>
+    /// A bodied Building's far box, roofed as its body is: a pitched or mansard family keeps a pitched cap
+    /// (including detached houses, pitched shops and composed pitched forms) and a flat family wears its parapet.
     /// </summary>
     /// <remarks>
     /// ⚠ The cap sits on THIS box's top and not at its height above the ground. The two agree for
@@ -449,7 +510,8 @@ public partial class Main
         Vector3 at = one.Body.Origin;
         Basis rotation = one.Body.Basis.Orthonormalized();
         float top = at.Y + (plan.Y * 0.5f);
-        if (body.GableDegrees <= 0f)
+        float pitch = FarPitchDegrees(body);
+        if (pitch <= 0f)
         {
             if (body.ParapetMetres <= 0f) return one with { Cap = Cap.Flat };
             var tray = Basis.FromScale(new Vector3(plan.X + (CopingMetres * 2f), body.ParapetMetres, plan.Z + (CopingMetres * 2f)));
@@ -458,10 +520,15 @@ public partial class Main
 
         if (one.Cap is Cap.Gable or Cap.Hip or Cap.PairedGable) return one;
 
+        Cap cap = body.Apartment is { Form: ApartmentForm.Hipped or ApartmentForm.CentreGable or ApartmentForm.Mansard }
+            || body.Terrace is { Form: TerraceForm.Mansard }
+            || body.Shop is { Form: ShopForm.PantileHipped or ShopForm.TurretCorner or ShopForm.Mansard }
+            || body.Composed is { Roof: ComposedRoof.Hipped or ComposedRoof.Mansard }
+            ? Cap.Hip : Cap.Gable;
         float span = Mathf.Min(plan.X, plan.Z), ridge = Mathf.Max(plan.X, plan.Z);
-        float rise = RoofHeight(Cap.Gable, Mathf.Tan(Mathf.DegToRad(body.GableDegrees)) * span * 0.5f);
-        Basis capped = CapBasis(Cap.Gable, plan.X > plan.Z, span, ridge, rise);
-        return one with { Cap = Cap.Gable, Roof = new Transform3D(rotation * capped, at with { Y = top + (rise * 0.5f) }) };
+        float rise = RoofHeight(cap, Mathf.Tan(Mathf.DegToRad(pitch)) * span * 0.5f);
+        Basis capped = CapBasis(cap, plan.X > plan.Z, span, ridge, rise);
+        return one with { Cap = cap, Roof = new Transform3D(rotation * capped, at with { Y = top + (rise * 0.5f) }) };
     }
 
     /// <param name="fades">

@@ -18,6 +18,7 @@ public enum BodySocketKind : byte
     WindowBox,
     CivicCupola,
     HospitalHelipad,
+    PodiumTree,
 }
 
 /// <summary>

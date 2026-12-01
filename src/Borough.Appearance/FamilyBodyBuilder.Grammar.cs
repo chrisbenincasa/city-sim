@@ -46,6 +46,36 @@ public static partial class FamilyBodyBuilder
             EmitRoofGrammar(w, body, deck, far);
         }
 
+        // Pass 3B — Sculpted tower mid-height mechanical louver band & crowned lantern on tall PodiumTower shafts.
+        if (!far && spec.Plan == PlanForm.PodiumTower)
+        {
+            foreach (MassVolume vol in plan.Volumes)
+            {
+                if (vol.Role != MassRole.TowerShaft) continue;
+                MassRect r = vol.Footprint;
+                // Mid-height dark anodized louver/mechanical band breaks tall vertical shafts cleanly.
+                if (vol.Storeys >= 10)
+                {
+                    int bandStorey = vol.Storeys / 2;
+                    float bz0 = vol.BaseZ + (bandStorey * Storey);
+                    float bz1 = bz0 + (Storey * .85f);
+                    w.Box(new Vector3(r.X0 - .22f, r.Y0 - .22f, bz0 - .14f), new Vector3(r.X1 + .22f, r.Y1 + .22f, bz0 + .06f), "trim");
+                    w.Box(new Vector3(r.X0 + .12f, r.Y0 + .12f, bz0 + .06f), new Vector3(r.X1 - .12f, r.Y1 - .12f, bz1 - .06f), "metal");
+                    w.Box(new Vector3(r.X0 - .22f, r.Y0 - .22f, bz1 - .06f), new Vector3(r.X1 + .22f, r.Y1 + .22f, bz1 + .14f), "trim");
+                }
+
+                // Stepped glazed crown lantern framing the top mechanical penthouse.
+                if (r.Width >= 8f && r.Depth >= 8f)
+                {
+                    float inset = MathF.Min(2.2f, MathF.Min(r.Width, r.Depth) * .18f);
+                    float top = vol.TopZ;
+                    w.Box(new Vector3(r.X0 + inset, r.Y0 + inset, top), new Vector3(r.X1 - inset, r.Y1 - inset, top + 2.6f), "metal");
+                    w.Box(new Vector3(r.X0 + inset - .18f, r.Y0 + inset - .18f, top + 2.55f),
+                        new Vector3(r.X1 - inset + .18f, r.Y1 - inset + .18f, top + 2.85f), "trim");
+                }
+            }
+        }
+
         // Pass 4 — CornerGrammar on exposed street corners (Near only).
         if (!far)
         {

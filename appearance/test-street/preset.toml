@@ -157,6 +157,72 @@ materials = { wall = "bricks-088", wall-end = "bricks-088", roof = "clay-roof-ti
 terrace = "bay-front"
 pitch_degrees = [20, 40]
 chimney = true
+
+# Contemporary & mid-century rowhouse forms (Lane 6, docs/07-the-drawing.md §2.2 Contemporary first).
+# Stand in terraces alongside the traditional brick rows with per-house paint anti-clumping.
+
+[[family]]
+id = "rowhouses-contemporary-monopitch"
+palette = "rowhouse-contemporary"
+kinds = ["dwelling"]
+weight = 5
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+shape = "composed"
+plan = "block"
+roof = "mono-pitch"
+facade = "timber-batten"
+corner = "square"
+bay_metres = 3.0
+gable_degrees = 14
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "standing-seam" }
+
+[[family]]
+id = "rowhouses-contemporary-grid"
+palette = "rowhouse-contemporary"
+kinds = ["dwelling"]
+weight = 5
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+shape = "composed"
+plan = "bay-projection"
+roof = "flat-parapet"
+facade = "grid-frame"
+corner = "square"
+bay_metres = 3.2
+materials = { wall = "bricks-088", wall-end = "bricks-088", membrane = "clean-asphalt" }
+
+[[family]]
+id = "rowhouses-midcentury-butterfly"
+palette = "rowhouse-contemporary"
+kinds = ["dwelling"]
+weight = 4
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+shape = "composed"
+plan = "block"
+roof = "butterfly"
+facade = "ribbon-band"
+corner = "square"
+bay_metres = 3.2
+gable_degrees = 15
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "standing-seam" }
+
 [[family]]
 id = "corridor-apartments"
 palette = "apartment-plaster"
@@ -862,6 +928,14 @@ trim = "e4e6e4"
 wall = "b6a893"
 trim = "f2eee0"
 
+[[family.paint]]
+wall = "c98d6b"
+trim = "efe7da"
+
+[[family.paint]]
+wall = "b8a48c"
+trim = "453d35"
+
 [[family]]
 id = "tower-stepped-point"
 kinds = ["dwelling", "shopfront"]
@@ -933,6 +1007,55 @@ trim = "e4e6e6"
 [[family.paint]]
 wall = "ad9d8c"
 trim = "f0ebdd"
+
+[[family.paint]]
+wall = "c68866"
+trim = "efe8dc"
+
+[[family.paint]]
+wall = "b4a28a"
+trim = "423b34"
+
+# Sculpted contemporary towers (Lane 6): mid-height mechanical louver bands, crowned lanterns,
+# warm bronze/terracotta structural frames and landscaped active podium roof terraces.
+
+[[family]]
+id = "tower-contemporary-bronze"
+palette = "tower-warm-bronze"
+kinds = ["dwelling", "shopfront"]
+weight = 2
+patterns = ["tower"]
+
+[family.body]
+library = "test-street/corridor-apartments"
+shape = "composed"
+plan = "podium-tower"
+roof = "flat-parapet"
+facade = "grid-frame"
+corner = "cantilever-balcony"
+bay_metres = 3.6
+articulation_metres = 22
+ground_shops = true
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen" }
+
+[[family]]
+id = "tower-contemporary-ribbon"
+palette = "tower-warm-bronze"
+kinds = ["dwelling", "shopfront"]
+weight = 2
+patterns = ["tower"]
+
+[family.body]
+library = "test-street/corridor-apartments"
+shape = "composed"
+plan = "podium-tower"
+roof = "flat-parapet"
+facade = "ribbon-band"
+corner = "rounded"
+bay_metres = 3.6
+articulation_metres = 22
+ground_shops = true
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen" }
 
 # ---------------------------------------------------------------------------------------------
 # The mid-rise families. Each Building is one body over its whole footprint, and a hollow footprint
@@ -1053,6 +1176,52 @@ trim = "24324a"
 # blocks for Perimeter Lots from 3 storeys up. Each weighs three to the prewar apartment families' one, so the
 # band draws mostly present-day forms (docs/07-the-drawing.md, Contemporary first). A frontage of at
 # least 16 m keeps them off the rowhouse Lots.
+
+# Articulated contemporary & mid-century mid-rise blocks (Lane 6): automatic >22 m vertical shadow
+# breaks, setback roof attics, active ground shops and rounded corner drums across 4-24 storeys so
+# high-density districts lead with contemporary and mid-century architecture (docs/07-the-drawing.md §2.2).
+
+[[family]]
+id = "midrise-contemporary-courtyard"
+palette = "midrise-contemporary"
+kinds = ["dwelling", "shopfront"]
+patterns = ["perimeter", "back-to-back", "courtyard", "slab"]
+weight = 5
+storeys = [4, 24]
+frontage_metres = [20, 400]
+
+[family.body]
+library = "test-street/corridor-apartments"
+shape = "composed"
+plan = "perimeter-ring"
+roof = "setback-attic"
+facade = "grid-frame"
+corner = "cantilever-balcony"
+bay_metres = 3.6
+articulation_metres = 22
+ground_shops = true
+materials = { wall = "bricks-088", wall-end = "bricks-088", membrane = "bitumen" }
+
+[[family]]
+id = "midrise-midcentury-ribbon"
+palette = "midrise-contemporary"
+kinds = ["dwelling", "shopfront"]
+patterns = ["perimeter", "back-to-back", "courtyard", "slab"]
+weight = 4
+storeys = [4, 24]
+frontage_metres = [20, 400]
+
+[family.body]
+library = "test-street/corridor-apartments"
+shape = "composed"
+plan = "perimeter-ring"
+roof = "flat-parapet"
+facade = "ribbon-band"
+corner = "rounded"
+bay_metres = 3.6
+articulation_metres = 22
+ground_shops = true
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen" }
 
 [[family]]
 id = "perimeter-brick-loggia"

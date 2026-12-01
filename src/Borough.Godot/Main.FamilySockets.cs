@@ -34,6 +34,7 @@ public partial class Main
         "window-box",
         "civic-cupola",
         "hospital-helipad",
+        "tree-canopy",
     ];
 
     private static readonly string[] SocketPainted = ["canvas", "paint", "bloom"];
@@ -188,6 +189,13 @@ public partial class Main
                         // Slight deterministic 0 / 180 turn variation on symmetrical rooftop units.
                         if ((sh & 1U) != 0) rot = new Basis(Vector3.Up, socket.Yaw + Mathf.Pi);
                         break;
+                    case BodySocketKind.PodiumTree:
+                        {
+                            float treeScale = 0.68f + (((sh >> 3) % 25U) * 0.01f);
+                            scale = new Vector3(treeScale, treeScale, treeScale);
+                            rot = new Basis(Vector3.Up, ((sh >> 8) % 360U) * (Mathf.Pi / 180f));
+                            break;
+                        }
                 }
 
                 Transform3D local = new(rot * Basis.FromScale(scale), new Vector3(socket.LocalPos.X, socket.LocalPos.Y, socket.LocalPos.Z));
