@@ -70,45 +70,6 @@ internal sealed class WageEngine(World world, WorldKey key)
     private readonly WorldKey _key = key;
 
     /// <summary>
-    /// Citizen income tax withheld since the last <see cref="DrainWithheld"/>.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Accumulated and drained, on <see cref="PolicyEngine"/>'s precedent, and it could not be a
-    /// last reading.</b> <c>Simulation.LastPayroll</c> is one sweep's total and is overwritten by the
-    /// next; a Census observes on an interval that several Day boundaries fall inside, and a trade's
-    /// payday staggers across its Businesses, so a reader sampling the most recent reading would
-    /// drop every payday but one. ***A flow has no value at an instant*** — <c>ZoneActivity</c>'s own
-    /// argument, and the reason every other money magnitude in the instrument is drained too.
-    /// </para>
-    /// <para>
-    /// ⚠ <b>Folded once per payday rather than once per Tick, and that is the same number.</b>
-    /// <c>PolicyEngine.CloseTick</c> folds on every Tick because a Policy can fire on any of
-    /// them; a payroll runs only where <c>tick % Ticks.PerDay == 0</c>, and folding a zero on the
-    /// Ticks between would move neither <see cref="MoneyFlow.Sum"/> nor <see cref="MoneyFlow.Peak"/>,
-    /// which cannot go below zero. So the Peak here is genuinely <em>the most withheld on any one
-    /// Tick</em> and not the most withheld on any Tick that happened to be read.
-    /// </para>
-    /// <para>
-    /// It is not simulation state: nothing in <c>step()</c> reads it, it is not a column of a table,
-    /// and it therefore folds into no State Hash. An instrument that moved the city would be a
-    /// different defect.
-    /// </para>
-    /// </remarks>
-    private MoneyFlow _withheldFlow;
-
-    /// <summary>Reads what the paydays withheld since the last call, and resets the accumulator.</summary>
-    /// <returns>The interval's withholding: everything taken, and the most taken on one Tick.</returns>
-    public MoneyFlow DrainWithheld()
-    {
-        MoneyFlow flow = _withheldFlow;
-
-        _withheldFlow = default;
-
-        return flow;
-    }
-
-    /// <summary>
     /// Runs every payday that falls on <paramref name="tick"/>'s Day, and nothing on other Ticks.
     /// </summary>
     /// <remarks>
@@ -246,8 +207,6 @@ internal sealed class WageEngine(World world, WorldKey key)
             }
         }
 
-        _withheldFlow = _withheldFlow.Fold(withheld);
-
         return new PayrollReading(
             paid, workers, shortfall, employers, underpaying, bankrupted, tilless, withheld, quit,
             drawn);
@@ -318,8 +277,7 @@ internal sealed class WageEngine(World world, WorldKey key)
     {
         if (_world.Bins.Rows.TryResolve(_world.Businesses.Balance[slot], out int till))
         {
-            _world.MoneySupply.Issued[MoneySupplyTable.Slot] -=
-                new Money(_world.Bins.LevelAt(till));
+            _world.Settlement.WriteOff(till, MoneyChannel.BankruptcyWriteOff, _world.Tick);
         }
 
         Handle<Building> premises = _world.Businesses.Building[slot];
@@ -559,12 +517,11 @@ internal sealed class WageEngine(World world, WorldKey key)
             return 0;
         }
 
-        _world.Withdraw(_world.Bins.Rows.At(till), surplus, tick);
-        _world.Deposit(_world.Bins.Rows.At(purse), surplus, tick);
-
         // L16: a draw is income, and rent arrears are settled where income lands rather than at the
-        // next Day boundary. Returns zero in a city whose Ruleset states no [rent].
-        _world.Arrears.SettleHousehold(owner, tick);
+        // next Day boundary. Settles nothing in a city whose Ruleset states no [rent].
+        _world.Settlement.Transfer(
+            _world.Bins.Rows.At(till), _world.Bins.Rows.At(purse), surplus, MoneyChannel.OwnerDraw,
+            tick, ArrearsPayer.Household(owner));
 
         return surplus;
     }
@@ -589,13 +546,9 @@ internal sealed class WageEngine(World world, WorldKey key)
         // gives up the gross and the Household gives up the tax -- rather than the treasury
         // collecting separately from a Household that has already been paid in full, which
         // would collect nothing from a Household that had already spent it.
-        _world.Withdraw(_world.Bins.Rows.At(till), due, tick);
-        _world.Deposit(_world.Bins.Rows.At(purse), due - tax, tick);
-
-        if (tax > 0)
-        {
-            _world.Deposit(_world.Bins.Rows.At(treasury), tax, tick);
-        }
+        _world.Settlement.TransferWithLevy(
+            _world.Bins.Rows.At(till), _world.Bins.Rows.At(purse), due, MoneyChannel.Wage,
+            tax > 0 ? _world.Bins.Rows.At(treasury) : default, tax, MoneyChannel.IncomeTax, tick);
 
         // Only as far as what was paid for. Integer division is exact when the employer paid in
         // full and truncates toward the last whole Day covered otherwise, so a part payment

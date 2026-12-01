@@ -156,6 +156,15 @@ public sealed class Census
 
     private readonly int _moneyFlowBase;
 
+    /// <summary>This Census's position in the world's money flow accounting.</summary>
+    private TreasuryFlowCursor _cursor;
+
+    /// <summary>The settlement <see cref="_cursor"/> belongs to.</summary>
+    private MoneySettlement? _settlement;
+
+    /// <summary>Scratch for one reading of every money channel.</summary>
+    private readonly MoneyFlow[] _money = new MoneyFlow[(int)MoneyChannel.Count];
+
     private readonly int _metrics;
     private readonly int _capacity;
     private readonly ulong[] _ticks;
@@ -238,6 +247,8 @@ public sealed class Census
     /// <b>The reading <em>drains</em> the engine's counters</b>, so two readings of one Tick are not
     /// two readings: the second sees an empty interval. That is the flow half behaving as a flow, and
     /// it is what stops the counters becoming the unbounded accumulation they exist to watch for.
+    /// Money flows come from this Census's own <see cref="Entities.TreasuryFlowCursor"/>, so the
+    /// shell's <see cref="Simulation.DrainTreasuryFlows"/> takes nothing from them.
     /// </para>
     /// </remarks>
     /// <param name="simulation">The run to read: its world, its Tick, and its Rule engine.</param>
@@ -254,15 +265,25 @@ public sealed class Census
             simulation.Trips.Drain(),
             simulation.Employment.Drain(),
             simulation.Policies.Drain(),
-            simulation.Wages.DrainWithheld(),
-            simulation.ProfitTax.DrainCollected(),
-            simulation.Subsidies.DrainPaid(),
-            simulation.DrainPlacementSpend(),
-            simulation.DrainUpkeepSpend(),
-            simulation.DrainCompensation(),
-            simulation.Zoning.DrainGrants(),
-            simulation.World.Arrears.DrainTreasury(),
-            simulation.DrainUtilityImportSpend());
+            ReadMoney(simulation.World.Settlement));
+    }
+
+    /// <summary>Reads every money channel since this Census's last reading of the same world.</summary>
+    /// <remarks>
+    /// A Census pointed at a different world opens a fresh cursor, which reads everything since that
+    /// world was built.
+    /// </remarks>
+    private ReadOnlySpan<MoneyFlow> ReadMoney(MoneySettlement settlement)
+    {
+        if (!ReferenceEquals(settlement, _settlement))
+        {
+            _settlement = settlement;
+            _cursor = default;
+        }
+
+        settlement.Read(ref _cursor, _money);
+
+        return _money;
     }
 
     /// <summary>
@@ -279,67 +300,16 @@ public sealed class Census
     /// <param name="world">The world to read. Must have the shape the census was built against.</param>
     /// <param name="tick">The Tick to stamp the reading with.</param>
     /// <param name="activity">
-    /// The Rule engine's interval since the previous reading, already drained. ⚠ <b>It carries two
-    /// money magnitudes as well as the three counters</b>: a Bin Rule whose term names
-    /// <c>scope = "global"</c> moves money across the treasury's edge, and until row 33 nothing
-    /// counted it.
+    /// The Rule engine's interval since the previous reading, already drained.
     /// </param>
     /// <param name="zoning">The Sweep family's interval since the previous reading, already drained.</param>
     /// <param name="placement">The placement pass's interval since the previous reading, already drained.</param>
     /// <param name="trips">Tick phase 4's interval since the previous reading, already drained.</param>
     /// <param name="jobs">The assignment pass's interval since the previous reading, already drained.</param>
     /// <param name="policies">The Policy sweeps' interval since the previous reading, already drained.</param>
-    /// <param name="withheld">
-    /// Citizen income tax withheld at the paydays since the previous reading, already drained.
-    /// <b>A drain rather than a last reading, and the distinction is not a nicety.</b>
-    /// <c>Simulation.LastPayroll</c> holds the most recent sweep only, and a census observes on an
-    /// interval that several paydays can fall inside — a trade's pay period staggers across its
-    /// Businesses, so most Day boundaries are somebody's payday. Sampling the last reading would
-    /// silently drop every payday but one and under-report the treasury's income by however much the
-    /// cadence exceeds a Day.
-    /// </param>
-    /// <param name="profitTax">
-    /// Profit tax collected from Businesses' tills since the previous reading, already drained. A
-    /// drain rather than a last reading, for <paramref name="withheld"/>'s reason exactly — the
-    /// collection falls on every Day boundary, so a census on a slower cadence would keep one Day of
-    /// however many it covered.
-    /// </param>
-    /// <param name="subsidy">
-    /// Money paid out of the treasury by the subsidy sweeps since the previous reading, already
-    /// drained. ⚠ <b>It is a third expenditure path and not a share of
-    /// <paramref name="policies"/></b> — <c>SubsidyEngine</c> apportions a pot and pays it itself,
-    /// so none of it passes through <c>PolicyEngine.Move</c> and none of it appears in
-    /// <c>PolicyActivity.FromTreasury</c>. ⚠ <b>What was CLAIMED is not here and belongs nowhere
-    /// here</b>: a rationed claim creates no debt, so it crossed no edge.
-    /// </param>
-    /// <param name="placementSpend">
-    /// Money the treasury paid for hand-placed service Buildings since the previous reading, already
-    /// drained. ⚠ <b>It is a fourth expenditure path and the only one that pays nobody</b> — the
-    /// money leaves the supply, because construction money buys imported Materials and no import
-    /// path exists (<c>adr/0035</c> §2). It is counted here anyway, because the treasury's balance
-    /// fell by it.
-    /// </param>
-    /// <param name="upkeepSpend">
-    /// Money the treasury paid for road Upkeep since the previous reading, already drained. It leaves
-    /// the supply on <paramref name="placementSpend"/>'s terms.
-    /// </param>
-    /// <param name="compensation">
-    /// Money the treasury paid the displaced to demolish occupied Buildings since the previous
-    /// reading, already drained. A transfer, so the supply does not move.
-    /// </param>
-    /// <param name="grants">
-    /// Money the treasury paid zone-raised Businesses to open since the previous reading, already
-    /// drained. A transfer, so the supply does not move.
-    /// </param>
-    /// <param name="rent">
-    /// Rent that tenants of treasury-owned Lots actually paid since the previous reading, already
-    /// drained. ⚠ <b>It is a fifth income path and narrower than
-    /// <c>Simulation.LastRent.Collected</c></b> — that reading also carries rent a private Landowner
-    /// received and debt cancelled around a ring, neither of which the treasury's balance saw.
-    /// </param>
-    /// <param name="utilityImport">
-    /// Money the treasury paid the Outside for imported delivered Utility units since the previous
-    /// reading, already drained. It leaves the supply on <paramref name="placementSpend"/>'s terms.
+    /// <param name="money">
+    /// Every <see cref="MoneyChannel"/>'s flow since the previous reading, indexed by channel, as
+    /// <see cref="MoneySettlement.Read"/> fills it. Empty means nothing moved.
     /// </param>
     public void Observe(
         World world,
@@ -350,15 +320,7 @@ public sealed class Census
         TripActivity trips = default,
         EmploymentActivity jobs = default,
         PolicyActivity policies = default,
-        MoneyFlow withheld = default,
-        MoneyFlow profitTax = default,
-        MoneyFlow subsidy = default,
-        MoneyFlow placementSpend = default,
-        MoneyFlow upkeepSpend = default,
-        MoneyFlow compensation = default,
-        MoneyFlow grants = default,
-        MoneyFlow rent = default,
-        MoneyFlow utilityImport = default)
+        ReadOnlySpan<MoneyFlow> money = default)
     {
         ArgumentNullException.ThrowIfNull(world);
 
@@ -445,48 +407,52 @@ public sealed class Census
         _values[at + _moneyBase + (int)MoneyCounter.Businesses] = ledger.Businesses;
         _values[at + _moneyBase + (int)MoneyCounter.Elsewhere] = ledger.Elsewhere;
 
-        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.ToTreasury, policies.ToTreasury);
+        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.ToTreasury, Flow(money, MoneyChannel.PolicyToTreasury));
         WriteMoney(
-            _values, at + _moneyFlowBase, (int)MoneyFlowCounter.FromTreasury, policies.FromTreasury);
-        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Withheld, withheld);
+            _values, at + _moneyFlowBase, (int)MoneyFlowCounter.FromTreasury,
+            Flow(money, MoneyChannel.PolicyFromTreasury));
+        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Withheld, Flow(money, MoneyChannel.IncomeTax));
 
-        // The fourth income path, and the second tax. It rides its own drain rather than Withheld's
+        // The fourth income path, and the second tax. It rides its own channel rather than Withheld's
         // because the two are levied on different taxpayers under different tables -- see
         // MoneyFlowCounter.ProfitTax -- and because two peaks do not add.
-        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.ProfitTax, profitTax);
+        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.ProfitTax, Flow(money, MoneyChannel.ProfitTax));
 
         // The third path OUT, and the first one that is not a [[rule]] or a PolicyEngine transfer.
         // A subsidy is apportioned and paid by SubsidyEngine, so it reaches neither accumulator
         // below -- see MoneyFlowCounter.Subsidy. Until this line the treasury fell by money no flow
         // column named, which is RuleToTreasury's defect on the expenditure side.
-        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Subsidy, subsidy);
+        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Subsidy, Flow(money, MoneyChannel.Subsidy));
 
         // The fourth path OUT, and the only one that pays nobody: a placement's price leaves the
         // treasury and leaves the money supply with it -- see MoneyFlowCounter.Placement. It is
         // counted because the balance fell by it, whoever received it.
-        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Placement, placementSpend);
-        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Upkeep, upkeepSpend);
-        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Compensation, compensation);
-        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Grant, grants);
-        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Rent, rent);
-        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Tariff, activity.Tariff);
+        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Placement,
+            Flow(money, MoneyChannel.PlacementSpend));
+        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Upkeep, Flow(money, MoneyChannel.UpkeepSpend));
+        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Compensation,
+            Flow(money, MoneyChannel.DemolitionCompensation));
+        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Grant, Flow(money, MoneyChannel.OpeningGrant));
+        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Rent, Flow(money, MoneyChannel.RentToTreasury));
+        WriteMoney(_values, at + _moneyFlowBase, (int)MoneyFlowCounter.Tariff, Flow(money, MoneyChannel.UtilityTariff));
 
         // The eighth path OUT, and the second that pays nobody: an imported Utility unit leaves the
         // money supply, because the Hinterland selling it holds no balance -- see
         // MoneyFlowCounter.UtilityImport.
         WriteMoney(
-            _values, at + _moneyFlowBase, (int)MoneyFlowCounter.UtilityImport, utilityImport);
+            _values, at + _moneyFlowBase, (int)MoneyFlowCounter.UtilityImport, Flow(money, MoneyChannel.UtilityImport));
 
         // The third income path, and the one that reached the treasury in silence until row 33. It
         // rides RuleActivity rather than PolicyActivity because it is the Bin Rule engine that moved
         // it -- see MoneyFlowCounter.RuleToTreasury for why it is not folded into ToTreasury.
         WriteMoney(
-            _values, at + _moneyFlowBase, (int)MoneyFlowCounter.RuleToTreasury, activity.ToTreasury);
+            _values, at + _moneyFlowBase, (int)MoneyFlowCounter.RuleToTreasury,
+            Flow(money, MoneyChannel.RuleToTreasury));
         WriteMoney(
             _values,
             at + _moneyFlowBase,
             (int)MoneyFlowCounter.RuleFromTreasury,
-            activity.FromTreasury);
+            Flow(money, MoneyChannel.RuleFromTreasury));
 
         for (int bucket = 0; bucket < TripCostCounters; bucket++)
         {
@@ -512,6 +478,9 @@ public sealed class Census
 
         // The same fold in Money's width. Separate because MoneyFlow's Peak is a long: an amount
         // moved on one Tick has no ceiling the city's size supplies, where a count of events does.
+        static MoneyFlow Flow(ReadOnlySpan<MoneyFlow> money, MoneyChannel channel) =>
+            money.IsEmpty ? default : money[(int)channel];
+
         static void WriteMoney(long[] values, int at, int counter, MoneyFlow flow)
         {
             int slot = at + (counter * AggregatesPerRuleCounter);

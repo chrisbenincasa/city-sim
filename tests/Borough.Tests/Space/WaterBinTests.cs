@@ -140,7 +140,7 @@ public sealed class WaterBinTests
             Assert.True(world.Bins.Rows.TryResolve(world.Water.Bin[slot], out int bin));
             Assert.Equal(
                 (long)world.Water.CellCount[slot] * world.Rules.Water.CapacityPerCell,
-                world.Bins.Capacity[bin]);
+                world.Bins.CapacityAt(bin));
         }
     }
 
@@ -410,8 +410,8 @@ public sealed class WaterBinTests
 
             Assert.True(loaded.Bins.Rows.TryResolve(loaded.Water.Bin[slot], out int bin));
             Assert.Equal(
-                world.Bins.Capacity[world.Bins.Rows.Resolve(world.Water.Bin[slot])],
-                loaded.Bins.Capacity[bin]);
+                world.Bins.CapacityAt(world.Bins.Rows.Resolve(world.Water.Bin[slot])),
+                loaded.Bins.CapacityAt(bin));
         }
     }
 }

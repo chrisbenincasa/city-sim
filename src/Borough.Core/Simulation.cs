@@ -234,147 +234,45 @@ public sealed class Simulation
     /// </remarks>
     public PolicyEngine Policies => _policies;
 
+    /// <summary>The shell's position in the treasury's flow accounting.</summary>
+    private TreasuryFlowCursor _shellFlows;
+
     /// <summary>
-    /// The payroll sweep, for the one thing about it that is a flow rather than a reading.
+    /// Reads every unit of Money that crossed the treasury's edge since this cursor's last read.
     /// </summary>
     /// <remarks>
-    /// <b>Internal because <c>WageEngine</c> is</b>, and the only caller is <c>Census.Observe</c>,
-    /// which drains the income tax the paydays withheld. ⚠ <b>Not a substitute for
-    /// <see cref="LastPayroll"/> and not substitutable by it</b>: that is the last sweep's reading and
-    /// this is an accumulation across every sweep since the last observation, and an instrument
-    /// reading the wrong one of the two under-reports by however much its cadence exceeds a Day.
+    /// Each reader keeps its own cursor, so a Census and a shell reading the same run never take
+    /// each other's flows. A default cursor opens on its first read and reports everything since
+    /// the world was built.
     /// </remarks>
-    internal WageEngine Wages => _wages;
+    /// <param name="cursor">The reader's position, advanced by the read.</param>
+    /// <returns>The interval's flows, by the mechanism that moved each.</returns>
+    public TreasuryFlows ReadTreasuryFlows(ref TreasuryFlowCursor cursor) =>
+        _world.Settlement.ReadTreasury(ref cursor);
 
     /// <summary>
-    /// The profit-tax collection, for the one thing about it that is a flow rather than a reading.
-    /// </summary>
-    /// <remarks>
-    /// <b><see cref="Wages"/>'s twin, and internal for its reason</b> — the only caller is
-    /// <c>Census.Observe</c>, which drains what the collections took. ⚠ <b>Not a substitute for
-    /// <see cref="LastProfitTax"/> and not substitutable by it</b>: that is the last sweep's reading
-    /// and this accumulates across every sweep since the last observation.
-    /// </remarks>
-    internal BusinessTaxEngine ProfitTax => _profitTax;
-
-    /// <summary>The subsidy sweep, for the Census to drain its Money flow.</summary>
-    internal SubsidyEngine Subsidies => _subsidies;
-
-    /// <summary>
-    /// What placing service Buildings has cost the treasury since the last drain.
-    /// </summary>
-    /// <remarks>
-    /// <b>It lives here rather than on an engine because the mechanism does.</b> A placement is a
-    /// command applied in phase 0, so there is no sweep to own the accumulator —
-    /// <see cref="ApplyService"/> is the only writer. ⚠ <b>Folded once per Tick and not once per
-    /// command</b>, on <c>MoneyFlow</c>'s own terms: two placements on one Tick are one Tick's
-    /// spending, and folding each apart would report a peak no Tick ever reached.
-    /// </remarks>
-    private MoneyFlow _placementFlow;
-
-    /// <summary>What this Tick's placements have cost so far, before the fold.</summary>
-    private long _placementThisTick;
-
-    /// <summary>What the treasury has paid the displaced since the last drain.</summary>
-    /// <remarks>Folded once per Tick, on <see cref="_placementFlow"/>'s terms.</remarks>
-    private MoneyFlow _compensationFlow;
-
-    /// <summary>What this Tick's demolitions have paid so far, before the fold.</summary>
-    private long _compensationThisTick;
-
-    /// <summary>What road Upkeep has cost the treasury since the last drain.</summary>
-    private MoneyFlow _upkeepFlow;
-
-    /// <summary>
-    /// What importing delivered Utilities at the Outside Connections has cost the treasury since
-    /// the last drain.
-    /// </summary>
-    /// <remarks>
-    /// Folded once per Tick, on <see cref="_upkeepFlow"/>'s terms. The settle runs at the head of
-    /// each Day's first Tick, so at most one fold in a Day is ever non-zero.
-    /// </remarks>
-    private MoneyFlow _utilityImportFlow;
-
-    /// <inheritdoc cref="Subsidies"/>
-    internal MoneyFlow DrainPlacementSpend()
-    {
-        MoneyFlow flow = _placementFlow;
-
-        _placementFlow = default;
-
-        return flow;
-    }
-
-    /// <inheritdoc cref="_compensationFlow"/>
-    internal MoneyFlow DrainCompensation()
-    {
-        MoneyFlow flow = _compensationFlow;
-
-        _compensationFlow = default;
-
-        return flow;
-    }
-
-    /// <inheritdoc cref="_upkeepFlow"/>
-    internal MoneyFlow DrainUpkeepSpend()
-    {
-        MoneyFlow flow = _upkeepFlow;
-
-        _upkeepFlow = default;
-
-        return flow;
-    }
-
-    /// <inheritdoc cref="_utilityImportFlow"/>
-    internal MoneyFlow DrainUtilityImportSpend()
-    {
-        MoneyFlow flow = _utilityImportFlow;
-
-        _utilityImportFlow = default;
-
-        return flow;
-    }
-
-    /// <summary>
-    /// Reads every unit of Money that crossed the treasury's edge since the last call, and resets
-    /// the accumulators.
+    /// Reads every unit of Money that crossed the treasury's edge since the last call, through a
+    /// cursor this Simulation keeps for the shell.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The whole of the treasury's account in one call, because a caller wanting one of the eight
-    /// wants all eight.</b> Three of the five engines behind it are internal, so before this a host
-    /// outside <c>Borough.Core</c> could see a treasury balance rise and name nothing that moved it —
-    /// which is <c>plans/0072</c> F7 and F11 arriving in the shell rather than in an instrument.
+    /// <b>The whole of the treasury's account in one call, because a caller wanting one of the
+    /// fourteen wants all of them.</b> It reads <see cref="ReadTreasuryFlows"/> and leaves every
+    /// other reader's interval untouched.
     /// </para>
     /// <para>
-    /// ⚠ <b>It DRAINS, so a run has exactly one caller of it and of <c>Census.Observe</c> between
-    /// them.</b> Two readers would each see a movement once, through whichever asked first, and
-    /// neither would have anything to say the other had taken it. The counters beside the money on
-    /// <c>PolicyActivity</c> and <c>RuleActivity</c> are drained here too and discarded; a host
-    /// wanting those as well takes them from a Census instead of from this.
+    /// ⚠ <b>It still drains the Policy and Rule counters</b>, and discards them. A host that never
+    /// takes a Census would otherwise leave those <c>int</c> sums growing for the life of the run
+    /// (<c>adr/0006</c>), so a host wanting them as well takes them from a Census instead.
     /// </para>
     /// </remarks>
     /// <returns>The interval's flows, by the mechanism that moved each.</returns>
     public TreasuryFlows DrainTreasuryFlows()
     {
-        PolicyActivity policies = _policies.Drain();
-        RuleActivity rules = _rules.Drain();
+        _policies.Drain();
+        _rules.Drain();
 
-        return new TreasuryFlows(
-            _wages.DrainWithheld().Sum,
-            _profitTax.DrainCollected().Sum,
-            policies.ToTreasury.Sum,
-            rules.ToTreasury.Sum,
-            _world.Arrears.DrainTreasury().Sum,
-            policies.FromTreasury.Sum,
-            rules.FromTreasury.Sum,
-            _subsidies.DrainPaid().Sum,
-            DrainPlacementSpend().Sum,
-            DrainUpkeepSpend().Sum,
-            DrainCompensation().Sum,
-            _zoning.DrainGrants().Sum,
-            DrainUtilityImportSpend().Sum,
-            rules.Tariff.Sum);
+        return ReadTreasuryFlows(ref _shellFlows);
     }
 
     /// <summary>What the most recent payday moved, or zeroes on a Tick that was not one.</summary>
@@ -521,12 +419,7 @@ public sealed class Simulation
         // has produced anything yet and a settle there would only write the zeroes a row opens at.
         if (tick.Raw % (ulong)Ticks.PerDay == 0 && tick.Raw > 0)
         {
-            long imported = _world.SettleUtilityNetworks().Raw;
-
-            if (imported > 0)
-            {
-                _utilityImportFlow = _utilityImportFlow.Fold(imported);
-            }
+            _world.SettleUtilityNetworks();
         }
 
         ApplyInput(input, tick);
@@ -547,6 +440,8 @@ public sealed class Simulation
         PhaseCompleted?.Invoke(TickPhase.Commit);
 
         _world.TimeCutOffBuildings(tick);
+
+        _world.Settlement.CloseTick();
 
         _world.Commutes.Order(_world.Citizens);
 
@@ -663,8 +558,6 @@ public sealed class Simulation
     private void ApplyInput(in TickInput input, Ticks tick)
     {
         _phase = TickPhase.Input;
-        _placementThisTick = 0;
-        _compensationThisTick = 0;
 
         foreach (Command command in input.Commands)
         {
@@ -679,19 +572,6 @@ public sealed class Simulation
             }
 
             Apply(command, tick);
-        }
-
-        // One fold for the Tick rather than one per placement, so the flow's Peak is a Tick's
-        // spending and not a single school's price. A Tick that placed nothing folds nothing --
-        // folding a zero moves neither the Sum nor the Peak, and skipping it says so.
-        if (_placementThisTick > 0)
-        {
-            _placementFlow = _placementFlow.Fold(_placementThisTick);
-        }
-
-        if (_compensationThisTick > 0)
-        {
-            _compensationFlow = _compensationFlow.Fold(_compensationThisTick);
         }
     }
 
@@ -1194,7 +1074,6 @@ public sealed class Simulation
             {
                 Money price = _world.DemolitionPrice(building);
                 _world.PayDisplaced(building, price, tick);
-                _compensationThisTick += price.Raw;
                 _world.DestroyBuilding(_world.Buildings.Rows.At(building), tick);
             }
 
@@ -1777,7 +1656,6 @@ public sealed class Simulation
         }
 
         _world.PayDisplaced(building, price, tick);
-        _compensationThisTick += price.Raw;
 
         _world.DestroyBuilding(_world.Buildings.Rows.At(building), tick);
     }
@@ -1845,7 +1723,6 @@ public sealed class Simulation
         Money price = _world.Rules.Kind(kind).PlacementCost;
 
         _world.SpendOnPlacement(price);
-        _placementThisTick += price.Raw;
 
         _world.CreateBuilding(_world.Lots.Rows.At(lot), kind, tick, _key);
     }
@@ -1873,7 +1750,6 @@ public sealed class Simulation
         Money price = _world.Rules.Kind(kind).PlacementCost;
 
         _world.SpendOnPlacement(price);
-        _placementThisTick += price.Raw;
 
         // Through World's own door, which lists the gate against its edge on the way past --
         // World.ListGate. A gate index maintained anywhere else would go stale on the next reload.
@@ -2263,12 +2139,7 @@ public sealed class Simulation
         // Behind the subsidies, so a treasury short of both pays its people before its roads.
         if (tick.Raw % (ulong)Ticks.PerDay == 0)
         {
-            long upkeep = _world.SpendOnUpkeep().Raw;
-
-            if (upkeep > 0)
-            {
-                _upkeepFlow = _upkeepFlow.Fold(upkeep);
-            }
+            _world.SpendOnUpkeep();
         }
 
         _rules.SweepNeeds(tick);

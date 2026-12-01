@@ -299,11 +299,11 @@ public sealed class DistrictPoolTests
 
         int bin = world.FindDistrictPoolBin(Standing(world)[0], Sundries);
 
-        Assert.Equal(long.MaxValue, world.Bins.Capacity[bin]);
+        Assert.Equal(long.MaxValue, world.Bins.CapacityAt(bin));
 
         world.RebuildDerived();
 
-        Assert.Equal(long.MaxValue, world.Bins.Capacity[bin]);
+        Assert.Equal(long.MaxValue, world.Bins.CapacityAt(bin));
     }
 
     /// <summary>A Ruleset that states no <c>[districts]</c> opens no Pool at all.</summary>

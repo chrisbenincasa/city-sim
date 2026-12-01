@@ -684,7 +684,7 @@ public sealed class RuleEvaluationTests
 
         Assert.NotEqual(Rows.NoSlot, treasury);
         Assert.Equal(0, world.Bins.LevelAt(treasury));
-        Assert.Equal(long.MaxValue, world.Bins.Capacity[treasury]);
+        Assert.Equal(long.MaxValue, world.Bins.CapacityAt(treasury));
         Assert.Equal(BinOwnerKind.Treasury, world.Bins.OwnerKind[treasury]);
     }
 

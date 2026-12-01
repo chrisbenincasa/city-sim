@@ -67,7 +67,7 @@ public partial class Main
         while (_world.Bins.Rows.TryResolve(bin, out int at))
         {
             if (!_world.Rules.IsConserved(_world.Bins.Resource[at]))
-                stocks.Add(new($"{_names.Resource(_world.Bins.Resource[at]) ?? "Resource"}: {_world.Bins.LevelAt(at):N0} / {_world.Bins.Capacity[at]:N0} units", Icon: UiIcons.Resource(_names.Resource(_world.Bins.Resource[at]))));
+                stocks.Add(new($"{_names.Resource(_world.Bins.Resource[at]) ?? "Resource"}: {_world.Bins.LevelAt(at):N0} / {_world.Bins.CapacityAt(at):N0} units", Icon: UiIcons.Resource(_names.Resource(_world.Bins.Resource[at]))));
             bin = _world.Bins.OwnerNext[at];
         }
         if (_world.Bins.Rows.TryResolve(_world.Businesses.Balance[slot], out int balance))

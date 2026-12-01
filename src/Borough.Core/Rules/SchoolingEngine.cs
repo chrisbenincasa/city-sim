@@ -447,8 +447,9 @@ internal sealed class SchoolingEngine
             return false;
         }
 
-        _world.Withdraw(_world.Bins.Rows.At(purse), tuition, tick);
-        _world.Deposit(_world.Bins.Rows.At(till), tuition, tick);
+        _world.Settlement.Transfer(
+            _world.Bins.Rows.At(purse), _world.Bins.Rows.At(till), tuition, MoneyChannel.Tuition,
+            tick);
 
         // plans/0072 D15: a Day of teaching is DELIVERED here, so it is revenue here. A service and
         // not a Good -- no Bin falls, so there is no cost of goods to set against it, which is the
