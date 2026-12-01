@@ -611,6 +611,9 @@ public partial class Main
             case "body-look":
                 BodyLookStudy(words);
                 break;
+            case "coherence":
+                CoherenceStudy(words);
+                break;
             case "exact-bodies":
                 ExactBodyStudy(words);
                 break;

@@ -1,0 +1,243 @@
+# Warm Stone regional Style Preset: reusable palettes, facade rules and roof rules.
+# Demonstrates authoring a distinct Mediterranean / Limestone & Terracotta architectural identity
+# purely via TOML [[palette]] definitions and Voronoi spatial coherence.
+
+[[palette]]
+id = "rowhouse-brick"
+
+[[palette.scheme]]
+wall = "d9b478"
+wall-end = "c49f68"
+trim = "f5efe2"
+door = "3d5947"
+
+[[palette.scheme]]
+wall = "c97a57"
+wall-end = "b26a4b"
+trim = "f4ecde"
+door = "2f4a5c"
+
+[[palette.scheme]]
+wall = "e6dcc8"
+wall-end = "d2c8b4"
+trim = "faf6ec"
+door = "5e3a2c"
+
+[[palette.scheme]]
+wall = "d49674"
+wall-end = "be8464"
+trim = "f4ece0"
+door = "394e43"
+
+[[palette.scheme]]
+wall = "a65b44"
+wall-end = "924e3a"
+trim = "efe5d4"
+door = "2b3c46"
+
+[[palette.scheme]]
+wall = "ede5d3"
+wall-end = "d9d0be"
+trim = "faf7ef"
+door = "495f4b"
+
+[[palette.scheme]]
+wall = "c7aa82"
+wall-end = "b29772"
+trim = "f3ebdc"
+door = "683a2c"
+
+[[palette.scheme]]
+wall = "b2a88a"
+wall-end = "9e9579"
+trim = "f2ecde"
+door = "3c4c57"
+
+[[palette]]
+id = "apartment-plaster"
+
+[[palette.scheme]]
+wall = "e5d9c3"
+wall-end = "d1c5af"
+trim = "f8f3e8"
+door = "4a5b48"
+
+[[palette.scheme]]
+wall = "d7ab76"
+wall-end = "c29766"
+trim = "f6efe2"
+door = "384d58"
+
+[[palette.scheme]]
+wall = "cc805e"
+wall-end = "b77051"
+trim = "f3eadb"
+door = "47372d"
+
+[[palette.scheme]]
+wall = "eee6d6"
+wall-end = "dad2c2"
+trim = "fbf8f0"
+door = "5b3d2e"
+
+[[palette.scheme]]
+wall = "c9a47e"
+wall-end = "b4916e"
+trim = "f4ece0"
+door = "3b5245"
+
+[[palette.scheme]]
+wall = "beb59b"
+wall-end = "aaa188"
+trim = "f4efe4"
+door = "424c54"
+
+[[palette]]
+id = "two-unit-brick"
+
+[[palette.scheme]]
+wall = "c57654"
+wall-end = "b06748"
+trim = "f3ebdc"
+door = "3a4f44"
+
+[[palette.scheme]]
+wall = "d8b27c"
+wall-end = "c39e6c"
+trim = "f7f1e4"
+door = "4c362c"
+
+[[palette.scheme]]
+wall = "e3d7c0"
+wall-end = "cfc3ac"
+trim = "f9f5eb"
+door = "334c5c"
+
+[[palette.scheme]]
+wall = "a95d46"
+wall-end = "96503c"
+trim = "f0e6d5"
+door = "3e5246"
+
+[[palette.scheme]]
+wall = "ceb089"
+wall-end = "b89c78"
+trim = "f6efe2"
+door = "543b2e"
+
+[[palette]]
+id = "warm-tower-bronze"
+
+[[palette.scheme]]
+wall = "d8ccb4"
+trim = "7d634a"
+
+[[palette.scheme]]
+wall = "c9a781"
+trim = "5e4a38"
+
+[[palette.scheme]]
+wall = "e4dccb"
+trim = "8c735a"
+
+[[palette]]
+id = "warm-prewar-stone"
+
+[[palette.scheme]]
+wall = "dfd2b9"
+trim = "f6f0e4"
+
+[[palette.scheme]]
+wall = "cfa374"
+trim = "f4ece0"
+
+[[palette.scheme]]
+wall = "c57c5a"
+trim = "f2e8d8"
+
+[[palette.scheme]]
+wall = "e8dfce"
+trim = "faf6ee"
+
+[[palette]]
+id = "warm-slab-limestone"
+
+[[palette.scheme]]
+wall = "e1d6c1"
+spandrel = "b88c66"
+
+[[palette.scheme]]
+wall = "d6c4a4"
+spandrel = "9b6a4e"
+
+[[palette.scheme]]
+wall = "eae3d4"
+spandrel = "8e7d68"
+
+[[palette.scheme]]
+wall = "cfb088"
+spandrel = "6f5544"
+
+[[facade_rule]]
+id = "rowhouse-bays"
+bay_metres = 3.5
+openings = { window = [2.2, 1.6, 0.9], door = [1.0, 2.3] }
+street_ground = ["door", "window*"]
+street_upper = ["window*"]
+back_ground = ["door", "window*"]
+back_upper = ["window*"]
+side_ground = ["blank*", "window", "blank*"]
+side_upper = ["blank*", "window", "blank*"]
+steps = true
+
+[[facade_rule]]
+id = "corridor-apartment-bays"
+bay_metres = 3.0
+openings = { window = [1.6, 1.7], door = [2.0, 2.4], stair = [2.0, 2.6, 1.2] }
+street_ground = ["window*", "hall*", "window*"]
+street_upper = ["window*"]
+back_ground = ["window*", "hall*", "window*"]
+back_upper = ["window*"]
+side_ground = ["blank*", "door", "blank*"]
+side_upper = ["blank*", "stair", "blank*"]
+
+[[facade_rule]]
+id = "two-unit-apartment-bays"
+bay_metres = 3.0
+openings = { window = [1.6, 1.7], door = [2.0, 2.5], stair = [2.0, 2.6, 1.2] }
+street_ground = ["door", "window*", "door"]
+street_upper = ["stair", "window*", "stair"]
+back_ground = ["window", "door", "window*", "door", "window"]
+back_upper = ["window*"]
+side_ground = ["blank*", "window", "blank", "window", "blank*"]
+side_upper = ["blank*", "window", "blank", "window", "blank*"]
+party_line = true
+
+[[facade_rule]]
+id = "walkup-apartment-bays"
+bay_metres = 4.0
+openings = { window = [1.4, 1.7], door = [2.0, 2.4], stair = [2.0, 2.6, 1.2], balcony = [2.4, 2.3] }
+street_ground = ["window*", "door", "window*", "door", "window*"]
+street_upper = ["window*", "stair", "window*", "stair", "window*"]
+back_ground = ["balcony+window*"]
+back_upper = ["balcony+window*"]
+side_ground = ["window", "blank*", "window"]
+side_upper = ["window", "blank*", "window"]
+
+[[roof_rule]]
+id = "apartment-parapet-roof"
+parapet_metres = 0.7
+vents = 2
+roof_hatch = true
+
+[[roof_rule]]
+id = "apartment-pitched-low"
+pitch_degrees = [22, 32]
+vents = 2
+roof_hatch = true
+
+[[roof_rule]]
+id = "apartment-pitched-steep"
+pitch_degrees = [28, 40]
+vents = 2
+roof_hatch = true

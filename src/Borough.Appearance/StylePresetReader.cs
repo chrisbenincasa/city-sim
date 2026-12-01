@@ -89,6 +89,7 @@ public static class StylePresetReader
     [
         "bay_metres", .. Rows, "openings", "gable_degrees", "chimney", "steps", "pilasters", "party_line", "shopfront",
         "panels", "rooflights", "receiving_canopy", "plant", "vents", "roof_hatch", "parapet_metres", "terrace", "apartment", "workshop", "pitch_degrees",
+        "facade_rule", "roof_rule",
     ];
 
     internal static IReadOnlyList<string> BlockOnlyBodyKeys => LowRiseBodyKeys;
@@ -113,18 +114,58 @@ public static class StylePresetReader
         return Read(files.Select(f => (f, File.ReadAllText(f))));
     }
 
+    private sealed record PaletteDef(string Id, string File, int Line, List<PaintScheme> Schemes);
+
+    private sealed record FacadeRuleDef(
+        string Id,
+        string File,
+        int Line,
+        float? BayMetres,
+        Dictionary<BayKind, OpeningSize> Openings,
+        BayRow? StreetGround,
+        BayRow? StreetUpper,
+        BayRow? BackGround,
+        BayRow? BackUpper,
+        BayRow? SideGround,
+        BayRow? SideUpper,
+        bool? Pilasters,
+        bool? Steps,
+        bool? PartyLine,
+        bool? Shopfront,
+        bool? Panels,
+        bool? ReceivingCanopy);
+
+    private sealed record RoofRuleDef(
+        string Id,
+        string File,
+        int Line,
+        float? ParapetMetres,
+        float? GableDegrees,
+        Bounds? PitchDegrees,
+        bool? Chimney,
+        long? Plant,
+        long? Vents,
+        bool? RoofHatch,
+        bool? Rooflights);
+
+    private sealed record GroupDef(GroupRule Rule, string File, int Line);
+
     public static StylePresetResult Read(IEnumerable<(string File, string Text)> sources)
     {
         ArgumentNullException.ThrowIfNull(sources);
         var errors = new List<AppearanceDiagnostic>();
+        var parsed = new List<(string File, DocumentSyntax Document)>();
+        var palettes = new Dictionary<string, PaletteDef>(StringComparer.Ordinal);
+        var facadeRules = new Dictionary<string, FacadeRuleDef>(StringComparer.Ordinal);
+        var roofRules = new Dictionary<string, RoofRuleDef>(StringComparer.Ordinal);
+        var groups = new Dictionary<string, GroupDef>(StringComparer.Ordinal);
+        var groupList = new List<GroupRule>();
         var families = new List<AppearanceFamily>();
-        (string Name, int EraDays, BlockPattern[] Attached, HouseRuns? Runs, Bounds? Terraces, Bounds? ApartmentRuns, Bounds? ShopRuns, Bounds? WorkshopRuns)? preset = null;
+        (string Name, int EraDays, BlockPattern[] Attached, HouseRuns? Runs, Bounds? Terraces, Bounds? ApartmentRuns, Bounds? ShopRuns, Bounds? WorkshopRuns, SpatialCoherence? Coherence)? preset = null;
         string? presetAt = null;
 
         foreach ((string file, string text) in sources)
         {
-            int? lastFamily = null;
-            bool lastFamilyRefused = false;
             DocumentSyntax document = SyntaxParser.Parse(text, file, validate: true);
             foreach (DiagnosticMessage message in document.Diagnostics)
             {
@@ -135,15 +176,25 @@ public static class StylePresetReader
 
             foreach (KeyValueSyntax loose in document.KeyValues)
             {
-                errors.Add(new AppearanceDiagnostic(file, LineOf(loose), $"'{NameOf(loose.Key)}' must sit inside [preset] or [[family]]."));
+                errors.Add(new AppearanceDiagnostic(file, LineOf(loose), $"'{NameOf(loose.Key)}' must sit inside [preset], [[palette]], [[facade_rule]], [[roof_rule]], [[group]] or [[family]]."));
             }
 
+            parsed.Add((file, document));
+        }
+
+        // Pass 1: read [preset] and all reusable definitions so references work in any file order.
+        foreach ((string file, DocumentSyntax document) in parsed)
+        {
+            PaletteDef? lastPalette = null;
+            bool lastPaletteRefused = false;
             foreach (TableSyntaxBase table in document.Tables)
             {
                 var reading = new Reading(file, table, errors);
                 switch (NameOf(table.Name), table is TableArraySyntax)
                 {
                     case ("preset", false):
+                        lastPalette = null;
+                        lastPaletteRefused = false;
                         if (presetAt is not null)
                         {
                             reading.Refuse(LineOf(table), $"[preset] is already declared at {presetAt}.");
@@ -154,16 +205,133 @@ public static class StylePresetReader
                         preset = reading.Preset();
                         break;
 
-                    case ("family", true):
-                        AppearanceFamily? family = reading.Family();
-                        lastFamilyRefused = family is null;
-                        lastFamily = family is null ? null : families.Count;
-                        if (family is not null) families.Add(family);
+                    case ("palette", true):
+                        string? paletteId = reading.PaletteHeader();
+                        lastPaletteRefused = paletteId is null;
+                        if (paletteId is not null)
+                        {
+                            var def = new PaletteDef(paletteId, file, LineOf(table), []);
+                            if (!palettes.TryAdd(paletteId, def))
+                            {
+                                PaletteDef first = palettes[paletteId];
+                                reading.Refuse(LineOf(table), $"palette id '{paletteId}' is already declared at {first.File}:{first.Line}.");
+                                lastPalette = null;
+                                lastPaletteRefused = true;
+                            }
+                            else
+                            {
+                                lastPalette = def;
+                            }
+                        }
+                        else
+                        {
+                            lastPalette = null;
+                        }
 
                         break;
 
+                    case ("palette.scheme", true):
+                        PaintScheme? paletteScheme = reading.Scheme();
+                        if (lastPalette is null)
+                        {
+                            if (!lastPaletteRefused) reading.Refuse(LineOf(table), "[[palette.scheme]] must follow the [[palette]] it belongs to.");
+                        }
+                        else if (paletteScheme is not null)
+                        {
+                            lastPalette.Schemes.Add(paletteScheme);
+                        }
+
+                        break;
+
+                    case ("facade_rule", true):
+                        lastPalette = null;
+                        lastPaletteRefused = false;
+                        if (reading.FacadeRule() is { } fRule)
+                        {
+                            if (!facadeRules.TryAdd(fRule.Id, fRule))
+                            {
+                                FacadeRuleDef first = facadeRules[fRule.Id];
+                                reading.Refuse(LineOf(table), $"facade_rule id '{fRule.Id}' is already declared at {first.File}:{first.Line}.");
+                            }
+                        }
+
+                        break;
+
+                    case ("roof_rule", true):
+                        lastPalette = null;
+                        lastPaletteRefused = false;
+                        if (reading.RoofRule() is { } rRule)
+                        {
+                            if (!roofRules.TryAdd(rRule.Id, rRule))
+                            {
+                                RoofRuleDef first = roofRules[rRule.Id];
+                                reading.Refuse(LineOf(table), $"roof_rule id '{rRule.Id}' is already declared at {first.File}:{first.Line}.");
+                            }
+                        }
+
+                        break;
+
+                    case ("group", true):
+                        lastPalette = null;
+                        lastPaletteRefused = false;
+                        if (reading.Group() is { } gRule)
+                        {
+                            if (!groups.TryAdd(gRule.Id, new GroupDef(gRule, file, LineOf(table))))
+                            {
+                                GroupDef first = groups[gRule.Id];
+                                reading.Refuse(LineOf(table), $"group id '{gRule.Id}' is already declared at {first.File}:{first.Line}.");
+                            }
+                            else
+                            {
+                                groupList.Add(gRule);
+                            }
+                        }
+
+                        break;
+
+                    case ("family", true):
                     case ("family.body", false):
-                        FamilyBody? body = reading.Body();
+                    case ("family.paint", true):
+                        lastPalette = null;
+                        lastPaletteRefused = false;
+                        break;
+
+                    default:
+                        lastPalette = null;
+                        lastPaletteRefused = false;
+                        reading.Refuse(LineOf(table), $"unknown section '{NameOf(table.Name)}'. Expected [preset], [[palette]], [[palette.scheme]], [[facade_rule]], [[roof_rule]], [[group]], [[family]], [family.body] or [[family.paint]].");
+                        break;
+                }
+            }
+        }
+
+        foreach (PaletteDef def in palettes.Values)
+        {
+            if (def.Schemes.Count == 0)
+            {
+                errors.Add(new AppearanceDiagnostic(def.File, def.Line, $"palette '{def.Id}' must declare at least one [[palette.scheme]]."));
+            }
+        }
+
+        // Pass 2: read [[family]], [family.body] and [[family.paint]], resolving named references.
+        foreach ((string file, DocumentSyntax document) in parsed)
+        {
+            int? lastFamily = null;
+            bool lastFamilyRefused = false;
+            foreach (TableSyntaxBase table in document.Tables)
+            {
+                var reading = new Reading(file, table, errors);
+                switch (NameOf(table.Name), table is TableArraySyntax)
+                {
+                    case ("family", true):
+                        AppearanceFamily? family = reading.Family(palettes, groups);
+                        lastFamilyRefused = family is null;
+                        lastFamily = family is null ? null : families.Count;
+                        if (family is not null) families.Add(family);
+                        break;
+
+                    case ("family.body", false):
+                        FamilyBody? body = reading.Body(facadeRules, roofRules);
                         if (lastFamily is not { } owner)
                         {
                             if (!lastFamilyRefused) reading.Refuse(LineOf(table), "[family.body] must follow the [[family]] it builds.");
@@ -205,10 +373,6 @@ public static class StylePresetReader
                         }
 
                         break;
-
-                    default:
-                        reading.Refuse(LineOf(table), $"unknown section '{NameOf(table.Name)}'. Expected [preset], [[family]], [family.body] or [[family.paint]].");
-                        break;
                 }
             }
         }
@@ -221,7 +385,7 @@ public static class StylePresetReader
         CheckFamilies(families, errors);
         return errors.Count > 0 || preset is not { } found
             ? new StylePresetResult(null, errors)
-            : new StylePresetResult(new StylePreset(found.Name, found.EraDays, found.Attached, [.. families], found.Runs, found.Terraces, found.ApartmentRuns, found.ShopRuns, found.WorkshopRuns), errors);
+            : new StylePresetResult(new StylePreset(found.Name, found.EraDays, found.Attached, [.. families], found.Runs, found.Terraces, found.ApartmentRuns, found.ShopRuns, found.WorkshopRuns, found.Coherence, groupList.Count > 0 ? groupList : null), errors);
     }
 
     /// <summary>
@@ -302,10 +466,10 @@ public static class StylePresetReader
 
         public void Refuse(int line, string message) => errors.Add(new AppearanceDiagnostic(file, line, message));
 
-        public (string, int, BlockPattern[], HouseRuns?, Bounds?, Bounds?, Bounds?, Bounds?)? Preset()
+        public (string, int, BlockPattern[], HouseRuns?, Bounds?, Bounds?, Bounds?, Bounds?, SpatialCoherence?)? Preset()
         {
             int before = errors.Count;
-            Collect(["name", "era_days", "attached", "runs", "run_houses", "terrace_houses", "apartment_lots", "shop_lots", "workshop_lots"]);
+            Collect(["name", "era_days", "attached", "runs", "run_houses", "terrace_houses", "apartment_lots", "shop_lots", "workshop_lots", "coherence"]);
             string? name = Text("name", required: true);
             long? era = Integer("era_days", required: true, least: 1);
             BlockPattern[] attached = Names("attached", PatternNames) ?? [];
@@ -319,7 +483,135 @@ public static class StylePresetReader
             if (shops is { Low: < 1 }) Refuse(LineOf(_keys["shop_lots"]), "'shop_lots' must be [low, high], with low at least 1.");
             Bounds? workshops = Range("workshop_lots");
             if (workshops is { Low: < 1 }) Refuse(LineOf(_keys["workshop_lots"]), "'workshop_lots' must be [low, high], with low at least 1.");
-            return errors.Count > before || name is null || era is null ? null : (name, (int)era, attached, runs, terraces, apartments, shops, workshops);
+            SpatialCoherence? coherence = Coherence();
+            return errors.Count > before || name is null || era is null ? null : (name, (int)era, attached, runs, terraces, apartments, shops, workshops, coherence);
+        }
+
+        private SpatialCoherence? Coherence()
+        {
+            switch (Value("coherence", required: false))
+            {
+                case null:
+                    return null;
+                case InlineTableSyntax inline:
+                    long? cellMetres = null;
+                    float familyBias = 0f;
+                    float paletteBias = 0f;
+                    foreach (KeyValueSyntax pair in inline.Items.Select(i => i.KeyValue).OfType<KeyValueSyntax>())
+                    {
+                        string key = NameOf(pair.Key);
+                        switch (key)
+                        {
+                            case "cell_metres":
+                                if (pair.Value is IntegerValueSyntax { Value: >= 32 } cm) cellMetres = cm.Value;
+                                else Refuse(LineOf(pair), "'coherence.cell_metres' must be a whole number of at least 32 metres.");
+                                break;
+                            case "family_bias":
+                                if (Number(pair.Value) is { } fb && fb >= 0f && fb <= 8f) familyBias = fb;
+                                else Refuse(LineOf(pair), "'coherence.family_bias' must be a number between 0 and 8.");
+                                break;
+                            case "palette_bias":
+                                if (Number(pair.Value) is { } pb && pb >= 0f && pb <= 8f) paletteBias = pb;
+                                else Refuse(LineOf(pair), "'coherence.palette_bias' must be a number between 0 and 8.");
+                                break;
+                            default:
+                                Refuse(LineOf(pair), $"'coherence.{key}' is not a coherence setting. Expected cell_metres, family_bias or palette_bias.");
+                                break;
+                        }
+                    }
+
+                    if (cellMetres is null)
+                    {
+                        Refuse(LineOf(_keys["coherence"]), "'coherence' requires 'cell_metres' (at least 32).");
+                        return null;
+                    }
+
+                    return new SpatialCoherence((int)cellMetres, familyBias, paletteBias);
+                default:
+                    Refuse(LineOf(_keys["coherence"]), "'coherence' must be an inline table of cell_metres, family_bias and palette_bias.");
+                    return null;
+            }
+        }
+
+        public string? PaletteHeader()
+        {
+            int before = errors.Count;
+            Collect(["id"]);
+            string? id = Text("id", required: true);
+            return errors.Count > before ? null : id;
+        }
+
+        public FacadeRuleDef? FacadeRule()
+        {
+            int before = errors.Count;
+            Collect(["id", "bay_metres", "openings", .. Rows, "pilasters", "steps", "party_line", "shopfront", "panels", "receiving_canopy"]);
+            string? id = Text("id", required: true);
+            float? bay = Metres("bay_metres", required: false, least: 1f);
+            Dictionary<BayKind, OpeningSize> openings = Openings("openings");
+            BayRow? streetGround = _keys.ContainsKey("street_ground") ? Row("street_ground") : null;
+            BayRow? streetUpper = _keys.ContainsKey("street_upper") ? Row("street_upper") : null;
+            BayRow? backGround = _keys.ContainsKey("back_ground") ? Row("back_ground") : null;
+            BayRow? backUpper = _keys.ContainsKey("back_upper") ? Row("back_upper") : null;
+            BayRow? sideGround = _keys.ContainsKey("side_ground") ? Row("side_ground") : null;
+            BayRow? sideUpper = _keys.ContainsKey("side_upper") ? Row("side_upper") : null;
+            bool? pilasters = Boolean("pilasters");
+            bool? steps = Boolean("steps");
+            bool? partyLine = Boolean("party_line");
+            bool? shopfront = Boolean("shopfront");
+            bool? panels = Boolean("panels");
+            bool? receiving = Boolean("receiving_canopy");
+            return errors.Count > before || id is null
+                ? null
+                : new FacadeRuleDef(id, file, LineOf(table), bay, openings, streetGround, streetUpper, backGround, backUpper, sideGround, sideUpper,
+                    pilasters, steps, partyLine, shopfront, panels, receiving);
+        }
+
+        public RoofRuleDef? RoofRule()
+        {
+            int before = errors.Count;
+            Collect(["id", "parapet_metres", "gable_degrees", "pitch_degrees", "chimney", "plant", "vents", "roof_hatch", "rooflights"]);
+            string? id = Text("id", required: true);
+            float? parapet = Metres("parapet_metres", required: false, least: 0f);
+            float? gable = Metres("gable_degrees", required: false, least: 18f, unit: "degrees");
+            Bounds? pitch = Range("pitch_degrees");
+            if (pitch is { Low: < 5 } or { High: > 45 })
+            {
+                Refuse(LineOf(_keys["pitch_degrees"]), "'pitch_degrees' must lie within 5 to 45 degrees.");
+            }
+
+            if (gable > 0f && parapet > 0f)
+            {
+                Refuse(LineOf(_keys["gable_degrees"]), "a roof_rule takes 'gable_degrees' or 'parapet_metres', not both.");
+            }
+
+            bool? chimney = Boolean("chimney");
+            long? plant = Integer("plant", required: false, least: 0);
+            long? vents = Integer("vents", required: false, least: 0);
+            bool? hatch = Boolean("roof_hatch");
+            bool? rooflights = Boolean("rooflights");
+            return errors.Count > before || id is null
+                ? null
+                : new RoofRuleDef(id, file, LineOf(table), parapet, gable, pitch, chimney, plant, vents, hatch, rooflights);
+        }
+
+        public GroupRule? Group()
+        {
+            int before = errors.Count;
+            Collect(["id", "lots", "by_era", "attached_only", "pool_by_form", "avoid_neighbor_repeat"]);
+            string? id = Text("id", required: true);
+            Bounds? lots = Range("lots");
+            if (lots is not { Low: >= 1 })
+            {
+                Refuse(_keys.TryGetValue("lots", out KeyValueSyntax? l) ? LineOf(l) : LineOf(table), "'lots' is required as [low, high], with low at least 1.");
+            }
+
+            bool byEra = Boolean("by_era") ?? false;
+            bool attachedOnly = Boolean("attached_only") ?? false;
+            bool poolByForm = Boolean("pool_by_form") ?? true;
+            bool avoidRepeat = Boolean("avoid_neighbor_repeat") ?? true;
+            return errors.Count > before || id is null || lots is not { } span
+                ? null
+                : new GroupRule(id, span, byEra, attachedOnly, poolByForm, avoidRepeat);
         }
 
         private HouseRuns? Runs()
@@ -371,15 +663,17 @@ public static class StylePresetReader
             }
         }
 
-        public AppearanceFamily? Family()
+        public AppearanceFamily? Family(Dictionary<string, PaletteDef> palettes, Dictionary<string, GroupDef> groups)
         {
             int before = errors.Count;
-            Collect(["id", "kinds", "weight", "fallback", "model", .. Conditions]);
+            Collect(["id", "kinds", "weight", "fallback", "model", "palette", "group", .. Conditions]);
             string? id = Text("id", required: true);
             string[]? kinds = Strings("kinds", required: true);
             long weight = Integer("weight", required: false, least: 1) ?? 1;
             bool fallback = Boolean("fallback") ?? false;
             string? model = Text("model", required: false);
+            string? paletteId = Text("palette", required: false);
+            string? groupId = Text("group", required: false);
             Bounds? storeys = Range("storeys");
             Bounds? frontage = Range("frontage_metres");
             Bounds? depth = Range("depth_metres");
@@ -390,6 +684,35 @@ public static class StylePresetReader
             bool? anchored = Boolean("anchored");
             ParkingForm[]? parking = Names("parking", ParkingNames);
             bool? corner = Boolean("corner");
+
+            PaintScheme[]? initialPaints = null;
+            if (paletteId is not null)
+            {
+                if (fallback)
+                {
+                    Refuse(LineOf(_keys["palette"]), $"fallback family '{id}' draws the massing and takes no 'palette'.");
+                }
+                else if (palettes.TryGetValue(paletteId, out PaletteDef? foundPalette))
+                {
+                    initialPaints = [.. foundPalette.Schemes];
+                }
+                else
+                {
+                    Refuse(LineOf(_keys["palette"]), $"unknown palette '{paletteId}'.");
+                }
+            }
+
+            if (groupId is not null)
+            {
+                if (fallback)
+                {
+                    Refuse(LineOf(_keys["group"]), $"fallback family '{id}' takes no 'group'.");
+                }
+                else if (!groups.ContainsKey(groupId))
+                {
+                    Refuse(LineOf(_keys["group"]), $"unknown group '{groupId}'.");
+                }
+            }
 
             if (fallback)
             {
@@ -410,13 +733,13 @@ public static class StylePresetReader
             if (errors.Count > before || id is null || kinds is null) return null;
             return new AppearanceFamily(id, file, LineOf(table), kinds, (int)weight, fallback, model,
                 storeys, frontage, depth, raised, patterns, (ushort)(zones?.Aggregate(0, (a, z) => a | z) ?? 0),
-                Units: units, Anchored: anchored, Parking: parking, Corner: corner);
+                Paints: initialPaints, Units: units, Anchored: anchored, Parking: parking, Corner: corner, Group: groupId);
         }
 
-        public FamilyBody? Body()
+        public FamilyBody? Body(Dictionary<string, FacadeRuleDef> facadeRules, Dictionary<string, RoofRuleDef> roofRules)
         {
             int before = errors.Count;
-            Collect(["library", "shape", "variant", "tile_metres", "materials", "bay_metres", "parapet_metres", "pilasters", "plant", "roof_hatch", "vents", "openings", "gable_degrees", "chimney", "steps", "party_line", "shopfront", "panels", "rooflights", "receiving_canopy", "terrace", "apartment", "workshop", "pitch_degrees", "wide", .. MansionYardKeys, .. MidriseBodyKeys, .. Rows]);
+            Collect(["library", "shape", "variant", "tile_metres", "materials", "bay_metres", "parapet_metres", "pilasters", "plant", "roof_hatch", "vents", "openings", "gable_degrees", "chimney", "steps", "party_line", "shopfront", "panels", "rooflights", "receiving_canopy", "terrace", "apartment", "workshop", "pitch_degrees", "facade_rule", "roof_rule", "wide", .. MansionYardKeys, .. MidriseBodyKeys, .. Rows]);
             string? library = Text("library", required: true);
             Dictionary<string, (float, float)> tiles = Tiles("tile_metres");
             Dictionary<string, string> materials = Materials("materials");
@@ -618,32 +941,71 @@ public static class StylePresetReader
             ApartmentBody? apartment = null;
             if (blockShape)
             {
-                bay = Metres("bay_metres", required: true, least: 1f) ?? 0f;
-                parapet = Metres("parapet_metres", required: false, least: 0f) ?? 0f;
-                pilasters = Boolean("pilasters") ?? false;
-                plant = Integer("plant", required: false, least: 0) ?? 0;
-                hatch = Boolean("roof_hatch") ?? false;
-                vents = Integer("vents", required: false, least: 0) ?? 0;
-                openings = Openings("openings");
-                gable = Metres("gable_degrees", required: false, least: 18f, unit: "degrees") ?? 0f;
-                chimney = Boolean("chimney") ?? false;
-                steps = Boolean("steps") ?? false;
-                partyLine = Boolean("party_line") ?? false;
-                shopfront = Boolean("shopfront") ?? false;
-                panels = Boolean("panels") ?? false;
-                rooflights = Boolean("rooflights") ?? false;
-                receiving = Boolean("receiving_canopy") ?? false;
-                if (gable > 0f && parapet > 0f) Refuse(LineOf(_keys["gable_degrees"]), "a gable roof takes no parapet: give 'gable_degrees' or 'parapet_metres', not both.");
-                terrace = Terrace();
-                apartment = terrace is null ? Apartment() : null;
+                FacadeRuleDef? fRule = null;
+                if (Text("facade_rule", required: false) is { } facadeRuleId)
+                {
+                    if (!facadeRules.TryGetValue(facadeRuleId, out fRule))
+                    {
+                        Refuse(LineOf(_keys["facade_rule"]), $"unknown facade_rule '{facadeRuleId}'.");
+                    }
+                }
+
+                RoofRuleDef? rRule = null;
+                if (Text("roof_rule", required: false) is { } roofRuleId)
+                {
+                    if (!roofRules.TryGetValue(roofRuleId, out rRule))
+                    {
+                        Refuse(LineOf(_keys["roof_rule"]), $"unknown roof_rule '{roofRuleId}'.");
+                    }
+                }
+
+                float? explicitBay = Metres("bay_metres", required: fRule?.BayMetres is null, least: 1f);
+                bay = explicitBay ?? fRule?.BayMetres ?? 0f;
+                parapet = Metres("parapet_metres", required: false, least: 0f) ?? rRule?.ParapetMetres ?? 0f;
+                pilasters = Boolean("pilasters") ?? fRule?.Pilasters ?? false;
+                plant = Integer("plant", required: false, least: 0) ?? rRule?.Plant ?? 0;
+                hatch = Boolean("roof_hatch") ?? rRule?.RoofHatch ?? false;
+                vents = Integer("vents", required: false, least: 0) ?? rRule?.Vents ?? 0;
+                openings = fRule is not null
+                    ? new Dictionary<BayKind, OpeningSize>(fRule.Openings)
+                    : [];
+                foreach ((BayKind ok, OpeningSize ov) in Openings("openings")) openings[ok] = ov;
+                gable = Metres("gable_degrees", required: false, least: 18f, unit: "degrees") ?? rRule?.GableDegrees ?? 0f;
+                chimney = Boolean("chimney") ?? rRule?.Chimney ?? false;
+                steps = Boolean("steps") ?? fRule?.Steps ?? false;
+                partyLine = Boolean("party_line") ?? fRule?.PartyLine ?? false;
+                shopfront = Boolean("shopfront") ?? fRule?.Shopfront ?? false;
+                panels = Boolean("panels") ?? fRule?.Panels ?? false;
+                rooflights = Boolean("rooflights") ?? rRule?.Rooflights ?? false;
+                receiving = Boolean("receiving_canopy") ?? fRule?.ReceivingCanopy ?? false;
+                if (gable > 0f && parapet > 0f)
+                {
+                    int line = _keys.TryGetValue("gable_degrees", out KeyValueSyntax? gKey) ? LineOf(gKey) : LineOf(table);
+                    Refuse(line, "a gable roof takes no parapet: give 'gable_degrees' or 'parapet_metres', not both.");
+                }
+
+                terrace = Terrace(rRule?.PitchDegrees);
+                apartment = terrace is null ? Apartment(rRule?.PitchDegrees) : null;
                 if (terrace is not null && _keys.TryGetValue("apartment", out KeyValueSyntax? both)) Refuse(LineOf(both), "a body takes 'terrace' or 'apartment', not both.");
                 workshop = PanelShed();
-                if (chimney && gable == 0f && terrace is null) Refuse(LineOf(_keys["chimney"]), "a chimney stands on a gable roof: 'chimney' needs 'gable_degrees'.");
+                if (chimney && gable == 0f && terrace is null)
+                {
+                    int line = _keys.TryGetValue("chimney", out KeyValueSyntax? cKey) ? LineOf(cKey) : LineOf(table);
+                    Refuse(line, "a chimney stands on a gable roof: 'chimney' needs 'gable_degrees'.");
+                }
 
                 // The far box takes its cap from these, so a terrace or apartment form gives them its own roof's.
                 if ((terrace?.PitchDegrees ?? apartment?.PitchDegrees) is { } pitch) gable = (pitch.Low + pitch.High) / 2f;
                 else if (terrace?.Form == TerraceForm.Parapet) parapet = FamilyBodyBuilder.TerraceParapetMetres;
-                rows = [.. Rows.Select(Row)];
+                rows =
+                [
+                    _keys.ContainsKey("street_ground") ? Row("street_ground") : fRule?.StreetGround ?? BayRow.Blank,
+                    _keys.ContainsKey("street_upper") ? Row("street_upper") : fRule?.StreetUpper ?? BayRow.Blank,
+                    _keys.ContainsKey("back_ground") ? Row("back_ground") : fRule?.BackGround ?? BayRow.Blank,
+                    _keys.ContainsKey("back_upper") ? Row("back_upper") : fRule?.BackUpper ?? BayRow.Blank,
+                    _keys.ContainsKey("side_ground") ? Row("side_ground") : fRule?.SideGround ?? BayRow.Blank,
+                    _keys.ContainsKey("side_upper") ? Row("side_upper") : fRule?.SideUpper ?? BayRow.Blank,
+                ];
             }
 
             return errors.Count > before || library is null || !blockShape && tower is null && midrise is null && house is null && shop is null && workshop is null
@@ -653,7 +1015,7 @@ public static class StylePresetReader
                     hatch, (int)vents, openings, gable, chimney, steps, partyLine, shopfront, panels, rooflights, receiving, tower, midrise, house, terrace, apartment, shop, workshop);
         }
 
-        private TerraceBody? Terrace()
+        private TerraceBody? Terrace(Bounds? inheritedPitch = null)
         {
             string? name = Text("terrace", required: false);
             if (name is null)
@@ -666,7 +1028,7 @@ public static class StylePresetReader
                 return null;
             }
 
-            Bounds? pitch = Range("pitch_degrees");
+            Bounds? pitch = Range("pitch_degrees") ?? inheritedPitch;
             TerraceForm? form = name switch
             {
                 "side-gable" => TerraceForm.SideGable,
@@ -697,7 +1059,8 @@ public static class StylePresetReader
 
             if (!pitched && pitch is not null)
             {
-                Refuse(LineOf(_keys["pitch_degrees"]), $"a {name} roof has no pitch, so it takes no 'pitch_degrees'.");
+                int line = _keys.TryGetValue("pitch_degrees", out KeyValueSyntax? pKey) ? LineOf(pKey) : LineOf(_keys["terrace"]);
+                Refuse(line, $"a {name} roof has no pitch, so it takes no 'pitch_degrees'.");
                 return null;
             }
 
@@ -808,7 +1171,7 @@ public static class StylePresetReader
             return new WorkshopBody(found, pitch);
         }
 
-        private ApartmentBody? Apartment()
+        private ApartmentBody? Apartment(Bounds? inheritedPitch = null)
         {
             string? name = Text("apartment", required: false);
             if (name is null) return null;
@@ -837,7 +1200,7 @@ public static class StylePresetReader
                 if (_keys.TryGetValue(key, out KeyValueSyntax? refused)) Refuse(LineOf(refused), $"an apartment {name} draws its own roof, so it takes no '{key}'.");
             }
 
-            Bounds? pitch = Range("pitch_degrees");
+            Bounds? pitch = Range("pitch_degrees") ?? inheritedPitch;
             if (pitched && pitch is not { Low: >= 18, High: <= 45 })
             {
                 Refuse(LineOf(_keys["apartment"]), "a pitched apartment form needs 'pitch_degrees' = [low, high] within 18 to 45 degrees.");
@@ -846,7 +1209,8 @@ public static class StylePresetReader
 
             if (!pitched && pitch is not null)
             {
-                Refuse(LineOf(_keys["pitch_degrees"]), $"an apartment {name} has no pitch, so it takes no 'pitch_degrees'.");
+                int line = _keys.TryGetValue("pitch_degrees", out KeyValueSyntax? pKey) ? LineOf(pKey) : LineOf(_keys["apartment"]);
+                Refuse(line, $"an apartment {name} has no pitch, so it takes no 'pitch_degrees'.");
                 return null;
             }
 

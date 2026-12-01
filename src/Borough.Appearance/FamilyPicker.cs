@@ -50,7 +50,139 @@ public static class FamilyPicker
     private const ulong ShopSpace = FaceSpace | (1UL << 59);
     private const ulong WorkshopSpace = FaceSpace | (1UL << 58);
     private const ulong WideSpace = FaceSpace | (1UL << 57);
+    private const ulong CustomGroupSpace = FaceSpace | (1UL << 56);
     private const int RunFaceShift = 20;
+
+    /// <summary>
+    /// Six urban palette anchors (warm terracotta brick, golden sandstone, pale limestone,
+    /// muted sage, cool slate, deep charcoal) used by deterministic Voronoi spatial coherence
+    /// to harmonize color schemes across families in the same neighborhood.
+    /// </summary>
+    private static readonly Paint[] DistrictMoodAnchors =
+    [
+        new(165, 92, 72),
+        new(206, 186, 148),
+        new(226, 222, 212),
+        new(136, 152, 130),
+        new(106, 124, 140),
+        new(78, 84, 92),
+    ];
+
+    /// <summary>
+    /// Deterministic Voronoi district hash for a world position. Uses a 3×3 neighborhood of
+    /// jittered coarse cells so district boundaries form organic polygons with zero simulation state.
+    /// </summary>
+    public static ulong DistrictOf(WorldKey world, int eastMetres, int northMetres, int cellMetres)
+    {
+        int cell = Math.Max(32, cellMetres);
+        int gx = FloorDiv(eastMetres, cell);
+        int gy = FloorDiv(northMetres, cell);
+        int margin = cell * 15 / 100;
+        int span = Math.Max(1, cell - (margin * 2));
+
+        ulong worldSeed = Randomness.Draw(world, CustomGroupSpace, Ticks.Zero, PurposeTag.AppearanceFamily);
+        long bestDist2 = long.MaxValue;
+        ulong bestHash = 0;
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int cx = gx + dx;
+                int cy = gy + dy;
+                ulong h = Mix(worldSeed
+                    ^ ((ulong)(uint)cx * 0x9E3779B97F4A7C15UL)
+                    ^ ((ulong)(uint)cy * 0xBF58476D1CE4E5B9UL));
+                int sx = (cx * cell) + margin + (int)(((h & 0xFFFFUL) * (ulong)span) >> 16);
+                int sy = (cy * cell) + margin + (int)((((h >> 16) & 0xFFFFUL) * (ulong)span) >> 16);
+                long ddx = (long)eastMetres - sx;
+                long ddy = (long)northMetres - sy;
+                long dist2 = (ddx * ddx) + (ddy * ddy);
+                if (dist2 < bestDist2 || (dist2 == bestDist2 && h < bestHash))
+                {
+                    bestDist2 = dist2;
+                    bestHash = h;
+                }
+            }
+        }
+
+        return bestHash;
+    }
+
+    private static int FloorDiv(int value, int divisor)
+    {
+        int q = value / divisor;
+        int r = value % divisor;
+        return r < 0 ? q - 1 : q;
+    }
+
+    private static ulong StableStringHash(string text)
+    {
+        ulong hash = 14695981039346656037UL;
+        foreach (char c in text)
+        {
+            hash ^= c;
+            hash *= 1099511628211UL;
+        }
+
+        return hash;
+    }
+
+    private static int EffectiveFamilyWeight(AppearanceFamily family, StylePreset preset, WorldKey world, in BuildingFacts facts)
+    {
+        if (preset.Coherence is not { FamilyBias: > 0f } coherence
+            || facts.EastMetres == int.MinValue || facts.NorthMetres == int.MinValue) return family.Weight;
+
+        ulong district = DistrictOf(world, facts.EastMetres, facts.NorthMetres, coherence.CellMetres);
+        ulong h = Mix(district ^ StableStringHash(family.Id));
+        long u = (long)(h & 0x3FFUL); // 0..1023
+        // Top ~32% of families per district receive a crisp weight boost so each neighborhood
+        // develops a recognizable architectural signature rather than smearing weight evenly.
+        if (u < 700L) return family.Weight;
+        long ramp = ((u - 700L) * 1024L) / 323L; // 0..1024
+        long biasScaled = (long)MathF.Round(coherence.FamilyBias * 2048f);
+        long factor = 1024L + ((biasScaled * (512L + (ramp / 2L))) >> 10);
+        return (int)Math.Clamp(((family.Weight * factor) + 512L) >> 10, 1L, 1000L);
+    }
+
+    private static int EffectivePaintWeight(PaintScheme scheme, int schemeIndex, StylePreset preset, WorldKey world, in BuildingFacts facts)
+    {
+        if (preset.Coherence is not { PaletteBias: > 0f } coherence
+            || facts.EastMetres == int.MinValue || facts.NorthMetres == int.MinValue) return scheme.Weight;
+
+        ulong district = DistrictOf(world, facts.EastMetres, facts.NorthMetres, coherence.CellMetres);
+        long affScaled; // 0..1024
+        if (PrimaryPaintOf(scheme) is { } paint)
+        {
+            Paint anchor = DistrictMoodAnchors[(int)(district % (ulong)DistrictMoodAnchors.Length)];
+            int tr = Math.Clamp(anchor.R + (int)((district >> 8) % 37UL) - 18, 0, 255);
+            int tg = Math.Clamp(anchor.G + (int)((district >> 16) % 37UL) - 18, 0, 255);
+            int tb = Math.Clamp(anchor.B + (int)((district >> 24) % 37UL) - 18, 0, 255);
+            long dr = paint.R - tr;
+            long dg = paint.G - tg;
+            long db = paint.B - tb;
+            long dist2 = (dr * dr) + (dg * dg) + (db * db);
+            affScaled = Math.Clamp(1024L - ((dist2 * 1024L) / 6500L), 0L, 1024L);
+        }
+        else
+        {
+            ulong h = Mix(district ^ ((ulong)(uint)schemeIndex * 0x9E3779B97F4A7C15UL));
+            affScaled = (long)(h & 0x3FFUL);
+        }
+
+        long biasScaled = (long)MathF.Round(coherence.PaletteBias * 1024f);
+        long factor = 1024L + ((biasScaled * affScaled * affScaled) >> 20);
+        return (int)Math.Clamp(((scheme.Weight * factor) + 512L) >> 10, 1L, 1000L);
+    }
+
+    private static Paint? PrimaryPaintOf(PaintScheme scheme)
+    {
+        if (scheme.Parts.TryGetValue("wall", out Paint wall)) return wall;
+        if (scheme.Parts.TryGetValue("spandrel", out Paint spandrel)) return spandrel;
+        if (scheme.Parts.TryGetValue("panel", out Paint panel)) return panel;
+        if (scheme.Parts.TryGetValue("trim", out Paint trim)) return trim;
+        foreach (Paint p in scheme.Parts.Values) return p;
+        return null;
+    }
 
     /// <remarks>
     /// The apartment families share one place in the draw, weighted by their total over the number of
@@ -62,22 +194,31 @@ public static class FamilyPicker
     {
         ArgumentNullException.ThrowIfNull(preset);
 
+        int customCount = preset.Groups?.Count ?? 0;
         long total = 0;
         Span<long> weights = stackalloc long[Groups];
         Span<ulong> forms = stackalloc ulong[Groups];
+        long[]? customWeights = customCount > 0 ? new long[customCount] : null;
+        int[]? customMembers = customCount > 0 ? new int[customCount] : null;
         bool terraced = true;
         foreach (AppearanceFamily family in preset.Families)
         {
             if (family.Fallback || !family.Admits(facts)) continue;
+            int w = EffectiveFamilyWeight(family, preset, world, facts);
             terraced &= family.Body?.Terrace is not null;
-            if (GroupOf(family) is { } group)
+            if (CustomGroupIndex(preset, family) is { } ci)
             {
-                weights[(int)group] += family.Weight;
+                customWeights![ci] += w;
+                customMembers![ci]++;
+            }
+            else if (GroupOf(family) is { } group)
+            {
+                weights[(int)group] += w;
                 forms[(int)group] |= 1UL << FormOf(family);
             }
             else
             {
-                total += family.Weight;
+                total += w;
             }
         }
 
@@ -92,6 +233,16 @@ public static class FamilyPicker
         {
             pools[g] = weights[g] > 0 ? Math.Max(1L, weights[g] / BitOperations.PopCount(forms[g])) : 0;
             pooled += pools[g];
+        }
+
+        long[]? customPools = customCount > 0 ? new long[customCount] : null;
+        for (int ci = 0; ci < customCount; ci++)
+        {
+            GroupRule rule = preset.Groups![ci];
+            customPools![ci] = customWeights![ci] > 0
+                ? (rule.PoolByForm ? Math.Max(1L, customWeights[ci] / Math.Max(1, customMembers![ci])) : customWeights[ci])
+                : 0;
+            pooled += customPools[ci];
         }
 
         if (total + pooled > 0)
@@ -116,16 +267,39 @@ public static class FamilyPicker
                 long within = (long)(draw / (ulong)(total + pooled) % (ulong)weights[g]);
                 foreach (AppearanceFamily family in preset.Families)
                 {
-                    if (family.Fallback || !family.Admits(facts) || GroupOf(family) != group) continue;
-                    within -= family.Weight;
+                    if (family.Fallback || !family.Admits(facts) || CustomGroupIndex(preset, family) is not null || GroupOf(family) != group) continue;
+                    within -= EffectiveFamilyWeight(family, preset, world, facts);
+                    if (within < 0) return new FamilyPick(family, FamilyChoice.Eligible);
+                }
+            }
+
+            for (int ci = 0; ci < customCount; ci++)
+            {
+                if (at >= customPools![ci])
+                {
+                    at -= customPools[ci];
+                    continue;
+                }
+
+                GroupRule rule = preset.Groups![ci];
+                if (CustomGroupRunOf(rule, ci, preset, world, facts) is { } run)
+                {
+                    return new FamilyPick(CustomGroupFamily(preset, world, facts, run, rule), FamilyChoice.Eligible);
+                }
+
+                long within = (long)(draw / (ulong)(total + pooled) % (ulong)customWeights![ci]);
+                foreach (AppearanceFamily family in preset.Families)
+                {
+                    if (family.Fallback || !family.Admits(facts) || family.Group != rule.Id) continue;
+                    within -= EffectiveFamilyWeight(family, preset, world, facts);
                     if (within < 0) return new FamilyPick(family, FamilyChoice.Eligible);
                 }
             }
 
             foreach (AppearanceFamily family in preset.Families)
             {
-                if (family.Fallback || !family.Admits(facts) || GroupOf(family) is not null) continue;
-                at -= family.Weight;
+                if (family.Fallback || !family.Admits(facts) || CustomGroupIndex(preset, family) is not null || GroupOf(family) is not null) continue;
+                at -= EffectiveFamilyWeight(family, preset, world, facts);
                 if (at < 0) return new FamilyPick(family, FamilyChoice.Eligible);
             }
         }
@@ -322,10 +496,55 @@ public static class FamilyPicker
     /// <summary>The draw a run's shared look is built from, out of <see cref="FamilyBodyBuilder.HouseSeeds"/>.</summary>
     public static int RunSeed(WorldKey world, Terrace run) => House(world, run.Entity, run.Era);
 
+    private static int? CustomGroupIndex(StylePreset preset, AppearanceFamily family)
+    {
+        if (family.Group is not { } id || preset.Groups is not { Count: > 0 } groups) return null;
+        for (int i = 0; i < groups.Count; i++)
+        {
+            if (groups[i].Id == id) return i;
+        }
+
+        return null;
+    }
+
+    private static Terrace? CustomGroupRunOf(GroupRule rule, int groupIndex, StylePreset preset, WorldKey world, in BuildingFacts facts)
+    {
+        if (facts.Face == 0 || facts.ParcelFrontage <= 0) return null;
+        if (rule.AttachedOnly && Array.IndexOf(preset.Attached, facts.Pattern) < 0) return null;
+
+        Ticks era = rule.ByEra ? EraOf(preset, facts) : new Ticks((ulong)facts.Side);
+        ulong space = CustomGroupSpace | (((ulong)groupIndex & 0x7FUL) << 48);
+        ulong choices = (ulong)(rule.Lots.High - rule.Lots.Low + 1);
+        ulong runDraw = Mix(Randomness.Draw(world, FaceSpace | facts.Face, era, PurposeTag.AppearanceTerrace) ^ StableStringHash(rule.Id));
+        int lots = (int)(rule.Lots.Low + (long)(runDraw % choices));
+        int parcel = facts.Offset / facts.ParcelFrontage;
+        ulong cell = (ulong)(parcel / lots);
+        return new Terrace(space | (facts.Face << RunFaceShift) | cell, era, cell, parcel % lots, lots);
+    }
+
+    private static AppearanceFamily CustomGroupFamily(StylePreset preset, WorldKey world, in BuildingFacts facts, Terrace run, GroupRule rule)
+    {
+        ulong Seed(ulong cell) => Randomness.Draw(world, (run.Entity & ~CellMask) | cell, run.Era, PurposeTag.AppearanceFamily);
+
+        if (!rule.AvoidNeighborRepeat || run.Cell % 2 == 0)
+        {
+            return Ranked(preset, world, facts, Seed(run.Cell), group: null, customGroup: rule.Id);
+        }
+
+        AppearanceFamily before = Ranked(preset, world, facts, Seed(run.Cell - 1), group: null, customGroup: rule.Id);
+        AppearanceFamily after = Ranked(preset, world, facts, Seed(run.Cell + 1), group: null, customGroup: rule.Id);
+        return Ranked(preset, world, facts, Seed(run.Cell), group: null, customGroup: rule.Id, before, after);
+    }
+
     /// <summary>The terrace or apartment run a family's form spans, or <c>null</c> for a family without one.</summary>
     public static Terrace? FormRunOf(AppearanceFamily family, StylePreset preset, WorldKey world, in BuildingFacts facts)
     {
         ArgumentNullException.ThrowIfNull(family);
+        if (CustomGroupIndex(preset, family) is { } ci)
+        {
+            return CustomGroupRunOf(preset.Groups![ci], ci, preset, world, facts);
+        }
+
         return family.Body switch
         {
             { Terrace: not null } => TerraceOf(preset, world, facts),
@@ -360,10 +579,10 @@ public static class FamilyPicker
     {
         ulong Seed(ulong cell) => Randomness.Draw(world, (terrace.Entity & ~CellMask) | cell, terrace.Era, PurposeTag.AppearanceFamily);
 
-        if (terrace.Cell % 2 == 0) return Ranked(preset, facts, Seed(terrace.Cell), group);
-        AppearanceFamily before = Ranked(preset, facts, Seed(terrace.Cell - 1), group);
-        AppearanceFamily after = Ranked(preset, facts, Seed(terrace.Cell + 1), group);
-        return Ranked(preset, facts, Seed(terrace.Cell), group, before, after);
+        if (terrace.Cell % 2 == 0) return Ranked(preset, world, facts, Seed(terrace.Cell), group, customGroup: null);
+        AppearanceFamily before = Ranked(preset, world, facts, Seed(terrace.Cell - 1), group, customGroup: null);
+        AppearanceFamily after = Ranked(preset, world, facts, Seed(terrace.Cell + 1), group, customGroup: null);
+        return Ranked(preset, world, facts, Seed(terrace.Cell), group, customGroup: null, before, after);
     }
 
     private const ulong CellMask = (1UL << RunFaceShift) - 1;
@@ -373,17 +592,27 @@ public static class FamilyPicker
     /// while any other remains. A family's score is its lowest of one hashed ticket per unit of weight,
     /// so each family ranks first in proportion to its weight.
     /// </summary>
-    private static AppearanceFamily Ranked(StylePreset preset, in BuildingFacts facts, ulong seed, FormGroup? group,
-        AppearanceFamily? skip = null, AppearanceFamily? also = null)
+    private static AppearanceFamily Ranked(StylePreset preset, WorldKey world, in BuildingFacts facts, ulong seed, FormGroup? group,
+        string? customGroup, AppearanceFamily? skip = null, AppearanceFamily? also = null)
     {
         AppearanceFamily? best = null, first = null;
         ulong bestScore = ulong.MaxValue, firstScore = ulong.MaxValue;
         for (int i = 0; i < preset.Families.Length; i++)
         {
             AppearanceFamily family = preset.Families[i];
-            if (family.Fallback || !family.Admits(facts) || group is not null && GroupOf(family) != group) continue;
+            if (family.Fallback || !family.Admits(facts)) continue;
+            if (customGroup is not null)
+            {
+                if (family.Group != customGroup) continue;
+            }
+            else if (group is not null && (CustomGroupIndex(preset, family) is not null || GroupOf(family) != group))
+            {
+                continue;
+            }
+
+            int tickets = EffectiveFamilyWeight(family, preset, world, facts);
             ulong score = ulong.MaxValue;
-            for (int ticket = 0; ticket < family.Weight; ticket++)
+            for (int ticket = 0; ticket < tickets; ticket++)
             {
                 score = Math.Min(score, Mix(seed ^ ((ulong)i << 32) ^ (ulong)ticket));
             }
@@ -422,12 +651,97 @@ public static class FamilyPicker
     /// <returns>The scheme's index in <see cref="AppearanceFamily.Paints"/>, or -1 where the family has none.</returns>
     public static int Paint(AppearanceFamily family, WorldKey world, ulong building) => Paint(family, world, building, Ticks.Zero);
 
-    /// <summary>Chooses a body's paint scheme, shared by a run of copies.</summary>
+    /// <summary>
+    /// Chooses a body's paint scheme, shared by a run of copies, with even/odd neighbor avoidance
+    /// inside attached terraces so adjacent rowhouses never share identical paint, and optional
+    /// spatial district coherence weighting.
+    /// </summary>
     public static int Paint(AppearanceFamily family, StylePreset preset, WorldKey world, in BuildingFacts facts)
     {
+        ArgumentNullException.ThrowIfNull(family);
         ArgumentNullException.ThrowIfNull(preset);
+        if (family.Paints is not { Length: > 0 } schemes) return -1;
+
         HouseRun run = RunOf(preset, world, facts);
-        return run.Share == RunShare.Copies ? Paint(family, world, run.Entity, run.Era) : Paint(family, world, facts.Id);
+        if (run.Share == RunShare.Copies)
+        {
+            return PaintWeighted(schemes, preset, world, run.Entity, run.Era, facts);
+        }
+
+        if (schemes.Length >= 2 && family.Body?.Terrace is not null && TerraceOf(preset, world, facts) is { } terrace)
+        {
+            return TerraceHousePaint(schemes, preset, world, terrace, facts);
+        }
+
+        return PaintWeighted(schemes, preset, world, facts.Id, Ticks.Zero, facts);
+    }
+
+    private static int TerraceHousePaint(PaintScheme[] schemes, StylePreset preset, WorldKey world, Terrace terrace, in BuildingFacts facts)
+    {
+        ulong baseSeed = Randomness.Draw(world, terrace.Entity, terrace.Era, PurposeTag.AppearancePaint);
+        ulong SlotSeed(int index) => Mix(baseSeed ^ ((ulong)(uint)index * 0x9E3779B97F4A7C15UL));
+
+        if (terrace.Index % 2 == 0)
+        {
+            return RankedPaint(schemes, preset, world, facts, SlotSeed(terrace.Index), skipA: -1, skipB: -1);
+        }
+
+        int left = RankedPaint(schemes, preset, world, facts, SlotSeed(terrace.Index - 1), skipA: -1, skipB: -1);
+        int right = terrace.Index + 1 < terrace.Houses
+            ? RankedPaint(schemes, preset, world, facts, SlotSeed(terrace.Index + 1), skipA: -1, skipB: -1)
+            : -1;
+        return RankedPaint(schemes, preset, world, facts, SlotSeed(terrace.Index), left, right);
+    }
+
+    private static int RankedPaint(PaintScheme[] schemes, StylePreset preset, WorldKey world, in BuildingFacts facts,
+        ulong seed, int skipA, int skipB)
+    {
+        int best = -1, fallbackNonLeft = -1, first = 0;
+        ulong bestScore = ulong.MaxValue, nonLeftScore = ulong.MaxValue, firstScore = ulong.MaxValue;
+        for (int i = 0; i < schemes.Length; i++)
+        {
+            int tickets = EffectivePaintWeight(schemes[i], i, preset, world, facts);
+            ulong score = ulong.MaxValue;
+            for (int ticket = 0; ticket < tickets; ticket++)
+            {
+                score = Math.Min(score, Mix(seed ^ ((ulong)i << 32) ^ (ulong)ticket));
+            }
+
+            if (score < firstScore) (first, firstScore) = (i, score);
+            if (i != skipA && score < nonLeftScore) (fallbackNonLeft, nonLeftScore) = (i, score);
+            if (i == skipA || i == skipB) continue;
+            if (score < bestScore) (best, bestScore) = (i, score);
+        }
+
+        return best >= 0 ? best : fallbackNonLeft >= 0 ? fallbackNonLeft : first;
+    }
+
+    private static int PaintWeighted(PaintScheme[] schemes, StylePreset preset, WorldKey world, ulong entity, Ticks era, in BuildingFacts facts)
+    {
+        if (preset.Coherence is not { PaletteBias: > 0f })
+        {
+            long rawTotal = 0;
+            foreach (PaintScheme scheme in schemes) rawTotal += scheme.Weight;
+            long rawAt = (long)(Randomness.Draw(world, entity, era, PurposeTag.AppearancePaint) % (ulong)rawTotal);
+            for (int i = 0; i < schemes.Length; i++)
+            {
+                rawAt -= schemes[i].Weight;
+                if (rawAt < 0) return i;
+            }
+
+            return schemes.Length - 1;
+        }
+
+        long total = 0;
+        for (int i = 0; i < schemes.Length; i++) total += EffectivePaintWeight(schemes[i], i, preset, world, facts);
+        long at = (long)(Randomness.Draw(world, entity, era, PurposeTag.AppearancePaint) % (ulong)total);
+        for (int i = 0; i < schemes.Length; i++)
+        {
+            at -= EffectivePaintWeight(schemes[i], i, preset, world, facts);
+            if (at < 0) return i;
+        }
+
+        return schemes.Length - 1;
     }
 
     private static int Paint(AppearanceFamily family, WorldKey world, ulong entity, Ticks era)

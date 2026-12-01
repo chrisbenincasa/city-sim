@@ -1,0 +1,172 @@
+# Reusable palettes, facade bay rules and roof rules shared across test-street families.
+# StylePresetReader loads every *.toml file in this directory and resolves named references.
+
+[[palette]]
+id = "rowhouse-brick"
+
+[[palette.scheme]]
+wall = "b9ad97"
+wall-end = "a39985"
+trim = "f0efe9"
+door = "4f5253"
+
+[[palette.scheme]]
+wall = "8e9b86"
+wall-end = "7e8a77"
+trim = "ece9df"
+door = "3e4a3c"
+
+[[palette.scheme]]
+wall = "6f8290"
+wall-end = "627380"
+trim = "eeeeea"
+door = "7a2f2a"
+
+[[palette.scheme]]
+wall = "4a4f52"
+wall-end = "414548"
+trim = "e6e2d6"
+door = "b5832f"
+
+[[palette.scheme]]
+wall = "7c3b33"
+wall-end = "6d342d"
+trim = "ede6d6"
+door = "2f3a3f"
+
+[[palette.scheme]]
+wall = "a9b4b8"
+wall-end = "96a0a4"
+trim = "f3f1ea"
+door = "2d4a5a"
+
+[[palette.scheme]]
+wall = "d6ccb4"
+wall-end = "bfb6a0"
+trim = "f5f2ea"
+door = "3d5a4a"
+
+[[palette.scheme]]
+wall = "7a7a5c"
+wall-end = "6c6c52"
+trim = "ebe6d8"
+door = "5a3325"
+
+[[palette]]
+id = "apartment-plaster"
+
+[[palette.scheme]]
+wall = "cdc6b6"
+door = "4f5253"
+
+[[palette.scheme]]
+wall = "d4d0c6"
+door = "2f4a5c"
+
+[[palette.scheme]]
+wall = "b8b0a0"
+door = "4f5253"
+
+[[palette.scheme]]
+wall = "a7aeb0"
+door = "6a2f2a"
+
+[[palette.scheme]]
+wall = "c9b79c"
+door = "3a3d3f"
+
+[[palette.scheme]]
+wall = "9ea69a"
+door = "4f5253"
+
+[[palette]]
+id = "two-unit-brick"
+
+[[palette.scheme]]
+wall = "cdc6b6"
+wall-end = "b8b1a1"
+door = "4f5253"
+
+[[palette.scheme]]
+wall = "d4d0c6"
+wall-end = "bebbb2"
+door = "2f4a5c"
+
+[[palette.scheme]]
+wall = "b8b0a0"
+wall-end = "a59e8f"
+door = "4f5253"
+
+[[palette.scheme]]
+wall = "a7aeb0"
+wall-end = "959c9e"
+door = "6a2f2a"
+
+[[palette.scheme]]
+wall = "c9b79c"
+wall-end = "b4a48c"
+door = "3a3d3f"
+
+[[facade_rule]]
+id = "rowhouse-bays"
+bay_metres = 3.5
+openings = { window = [2.2, 1.6, 0.9], door = [1.0, 2.3] }
+street_ground = ["door", "window*"]
+street_upper = ["window*"]
+back_ground = ["door", "window*"]
+back_upper = ["window*"]
+side_ground = ["blank*", "window", "blank*"]
+side_upper = ["blank*", "window", "blank*"]
+steps = true
+
+[[facade_rule]]
+id = "corridor-apartment-bays"
+bay_metres = 3.0
+openings = { window = [1.6, 1.7], door = [2.0, 2.4], stair = [2.0, 2.6, 1.2] }
+street_ground = ["window*", "hall*", "window*"]
+street_upper = ["window*"]
+back_ground = ["window*", "hall*", "window*"]
+back_upper = ["window*"]
+side_ground = ["blank*", "door", "blank*"]
+side_upper = ["blank*", "stair", "blank*"]
+
+[[facade_rule]]
+id = "two-unit-apartment-bays"
+bay_metres = 3.0
+openings = { window = [1.6, 1.7], door = [2.0, 2.5], stair = [2.0, 2.6, 1.2] }
+street_ground = ["door", "window*", "door"]
+street_upper = ["stair", "window*", "stair"]
+back_ground = ["window", "door", "window*", "door", "window"]
+back_upper = ["window*"]
+side_ground = ["blank*", "window", "blank", "window", "blank*"]
+side_upper = ["blank*", "window", "blank", "window", "blank*"]
+party_line = true
+
+[[facade_rule]]
+id = "walkup-apartment-bays"
+bay_metres = 4.0
+openings = { window = [1.4, 1.7], door = [2.0, 2.4], stair = [2.0, 2.6, 1.2], balcony = [2.4, 2.3] }
+street_ground = ["window*", "door", "window*", "door", "window*"]
+street_upper = ["window*", "stair", "window*", "stair", "window*"]
+back_ground = ["balcony+window*"]
+back_upper = ["balcony+window*"]
+side_ground = ["window", "blank*", "window"]
+side_upper = ["window", "blank*", "window"]
+
+[[roof_rule]]
+id = "apartment-parapet-roof"
+parapet_metres = 0.7
+vents = 2
+roof_hatch = true
+
+[[roof_rule]]
+id = "apartment-pitched-low"
+pitch_degrees = [22, 32]
+vents = 2
+roof_hatch = true
+
+[[roof_rule]]
+id = "apartment-pitched-steep"
+pitch_degrees = [28, 40]
+vents = 2
+roof_hatch = true

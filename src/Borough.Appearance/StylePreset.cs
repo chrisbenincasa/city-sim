@@ -44,7 +44,8 @@ public sealed record AppearanceFamily(
     Bounds? Units = null,
     bool? Anchored = null,
     ParkingForm[]? Parking = null,
-    bool? Corner = null)
+    bool? Corner = null,
+    string? Group = null)
 {
     public bool Admits(in BuildingFacts facts)
     {
@@ -100,7 +101,27 @@ public sealed record PaintScheme(IReadOnlyDictionary<string, Paint> Parts, int W
 /// draw as any other Building does. A run shares its form, pitch and walls, as a shop parade does.
 /// </param>
 public sealed record StylePreset(string Name, int EraDays, BlockPattern[] Attached, AppearanceFamily[] Families,
-    HouseRuns? Runs = null, Bounds? Terraces = null, Bounds? ApartmentRuns = null, Bounds? ShopRuns = null, Bounds? WorkshopRuns = null);
+    HouseRuns? Runs = null, Bounds? Terraces = null, Bounds? ApartmentRuns = null, Bounds? ShopRuns = null, Bounds? WorkshopRuns = null,
+    SpatialCoherence? Coherence = null, IReadOnlyList<GroupRule>? Groups = null);
+
+/// <summary>
+/// Deterministic spatial district coherence driven solely by coarse world coordinates (zero
+/// simulation state). Voronoi cells of nominal width <paramref name="CellMetres"/> bias family
+/// and palette weights so neighborhoods develop coherent regional identities.
+/// </summary>
+public sealed record SpatialCoherence(int CellMetres, float FamilyBias, float PaletteBias);
+
+/// <summary>
+/// A declarative run-grouping rule (<c>[[group]]</c>) unifying run spans, era splitting,
+/// form-pooled weighting, and neighboring-run repeat avoidance across families.
+/// </summary>
+public sealed record GroupRule(
+    string Id,
+    Bounds Lots,
+    bool ByEra = false,
+    bool AttachedOnly = false,
+    bool PoolByForm = true,
+    bool AvoidNeighborRepeat = true);
 
 /// <summary>
 /// Runs of neighboring detached houses on one block face and era. Each run draws what its houses
