@@ -15,12 +15,18 @@ uniform sampler2D palette_map : filter_nearest;
 uniform int palette_slot = -1;
 uniform float mean_luminance = 0.7;
 uniform float macro_strength = 0.25;
+uniform float contact_ao_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float contact_ao_height : hint_range(0.05, 3.0) = 0.6;
+uniform float instance_jitter : hint_range(0.0, 0.2) = 0.0;
+uniform float upper_lift : hint_range(0.0, 0.3) = 0.0;
+uniform float weather_strength : hint_range(0.0, 1.0) = 0.0;
 
 #include "body-fade.gdshaderinc"
 
 varying vec3 world;
 varying vec2 offset;
-varying flat float palette_row;
+varying float local_y;
+varying flat vec4 inst_custom;
 
 float hash31(vec3 p) {
 	p = fract(p * 0.1031);
@@ -53,7 +59,8 @@ float macro(vec3 p) {
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	offset = hash22(floor(MODEL_MATRIX[3].xz * 10.0 + 0.5));
-	palette_row = INSTANCE_CUSTOM.r;
+	local_y = VERTEX.y;
+	inst_custom = INSTANCE_CUSTOM;
 	fade_in = body_fade_weight(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	POSITION = body_fade_position(VERTEX, MODELVIEW_MATRIX, PROJECTION_MATRIX);
 }
@@ -67,15 +74,33 @@ void fragment() {
 	vec3 photo = texture(albedo_map, uv).rgb;
 	vec3 srgb = COLOR.rgb;
 	float painted = COLOR.a;
-	if (palette_slot >= 0 && palette_row >= 0.0) {
-		vec4 entry = texelFetch(palette_map, ivec2(palette_slot, int(palette_row + 0.5)), 0);
+	if (palette_slot >= 0 && inst_custom.r >= 0.0) {
+		vec4 entry = texelFetch(palette_map, ivec2(palette_slot, int(inst_custom.r + 0.5)), 0);
 		srgb = entry.rgb;
 		painted = entry.a;
 	}
 	vec3 paint = mix(srgb / 12.92, pow((srgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, srgb)) / mean_luminance;
 	vec3 albedo = mix(photo, photo * paint, painted);
-	float shade = 1.0 + macro_strength * clamp((macro(world) - 0.5) / 0.2, -1.0, 1.0);
-	ALBEDO = clamp(albedo * shade, 0.0, 1.0);
+	float m = macro(world);
+	float shade = 1.0 + macro_strength * clamp((m - 0.5) / 0.2, -1.0, 1.0);
+
+	// Ground contact AO, subtle height lift, per-building warmth/value jitter, and weathering.
+	float y_pos = max(local_y, 0.0);
+	float contact_ao = 1.0 - contact_ao_strength * (1.0 - smoothstep(0.0, max(contact_ao_height, 0.05), y_pos));
+	float height_lift = 1.0 + upper_lift * smoothstep(2.0, 22.0, y_pos);
+	vec2 bldg_h = hash22(vec2(fract(inst_custom.a) * 1024.0 + 3.1, floor(inst_custom.a / 16.0) + 11.7));
+	float val_jit = (bldg_h.x * 2.0 - 1.0) * instance_jitter;
+	float warm_jit = (bldg_h.y * 2.0 - 1.0) * (instance_jitter * 0.65);
+	vec3 jitter_tint = (1.0 + val_jit) * vec3(1.0 + warm_jit, 1.0, 1.0 - warm_jit);
+
+	float wear = clamp(inst_custom.b, 0.0, 1.0);
+	float damp_zone = (1.0 - smoothstep(0.0, 2.2, y_pos)) * smoothstep(0.35, 0.72, 1.0 - m);
+	float grime = weather_strength * (damp_zone * 0.26 + wear * 0.24);
+	vec3 lit = albedo * shade * contact_ao * height_lift * jitter_tint * (1.0 - grime);
+	float luma = dot(lit, vec3(0.2126, 0.7152, 0.0722));
+	lit = mix(lit, vec3(luma), weather_strength * wear * 0.35);
+
+	ALBEDO = clamp(lit, 0.0, 1.0);
 	NORMAL_MAP = texture(normal_map, uv).rgb;
-	ROUGHNESS = texture(roughness_map, uv).r;
+	ROUGHNESS = clamp(texture(roughness_map, uv).r + grime * 0.30, 0.0, 1.0);
 }

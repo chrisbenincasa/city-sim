@@ -73,7 +73,12 @@ public partial class Main
             ? Rebuilt(authored)
             : (Material)material.Duplicate();
         copy.ResourceName = $"{material.ResourceName}-{suffix}";
-        if (copy is ShaderMaterial shader) shader.SetShaderParameter("fade_near_side", nearSide);
+        if (copy is ShaderMaterial shader)
+        {
+            shader.SetShaderParameter("fade_near_side", nearSide);
+            RegisterBodyShader(shader);
+        }
+
         return copy;
     }
 
@@ -86,6 +91,7 @@ public partial class Main
         copy.SetShaderParameter("metallic", authored.Metallic);
         copy.SetShaderParameter("specular", authored.MetallicSpecular);
         copy.SetShaderParameter("tint_by_vertex_colour", authored.VertexColorUseAsAlbedo);
+        RegisterBodyWallShader(copy);
         return copy;
     }
 

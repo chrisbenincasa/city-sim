@@ -55,6 +55,7 @@ public partial class Main
         _familyBodyMeshes.Clear();
         _farWindowMaterials.Clear();
         _fadeFacades.Clear();
+        _bodyFarShaders.Clear();
         _world.Changes!.Invalidate();
     }
 }

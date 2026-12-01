@@ -54,6 +54,7 @@ public partial class Main
     private readonly Dictionary<string, Material> _libraryMaterials = [];
     private readonly Dictionary<(string Texture, int Slot), Material> _libraryPaletteMaterials = [];
     private readonly Dictionary<(BaseMaterial3D Source, int Slot), Material> _kitPaletteMaterials = [];
+    private readonly Dictionary<(Material? Source, bool IsLobby, int Slot, bool VertexTint), Material> _glassMaterials = [];
     private readonly Dictionary<(string FamilyId, string Variant, string Mode), Material> _farWindowMaterials = [];
     private readonly Dictionary<Material, (Material Painted, float Mean)> _paintedMaterials = [];
     private readonly Dictionary<Material, Color> _meanColours = [];
@@ -673,6 +674,9 @@ public partial class Main
                 uv2s[i] = new Vector2(source.Uv2s[i].X, source.Uv2s[i].Y);
             }
 
+            int[] indices = source.Indices.ToArray();
+            if (part is "glass" or "lobby") PackGlassPaneCenters(positions, indices, uv2s);
+
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
             arrays[(int)Mesh.ArrayType.Vertex] = positions;
@@ -691,7 +695,7 @@ public partial class Main
                 arrays[(int)Mesh.ArrayType.Color] = colors;
             }
 
-            arrays[(int)Mesh.ArrayType.Index] = source.Indices.ToArray();
+            arrays[(int)Mesh.ArrayType.Index] = indices;
             var tool = new SurfaceTool();
             tool.CreateFromArrays(arrays);
             tool.GenerateTangents();
@@ -699,6 +703,85 @@ public partial class Main
         }
 
         return (surfaces, request.Ring ? [] : built.Doors);
+    }
+
+    /// <summary>
+    /// Groups connected glass triangles into individual window panes and stores each pane's
+    /// constant <c>(horiz + 10000, centerY + 10000)</c> in <paramref name="uv2s"/> so
+    /// <c>body-glass.gdshader</c> never splits a single window pane across a bay boundary.
+    /// Continuous curtain-wall ribbons wider than 4.2 m or taller than 4.5 m keep <c>(0, 0)</c>
+    /// so the shader subdivides them on its architectural bay rhythm.
+    /// </summary>
+    private static void PackGlassPaneCenters(Vector3[] positions, int[] indices, Vector2[] uv2s)
+    {
+        int triCount = indices.Length / 3;
+        if (triCount == 0) return;
+
+        var parent = new int[triCount];
+        for (int t = 0; t < triCount; t++) parent[t] = t;
+
+        int Find(int x)
+        {
+            while (parent[x] != x)
+            {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+
+            return x;
+        }
+
+        void Union(int a, int b)
+        {
+            int ra = Find(a), rb = Find(b);
+            if (ra != rb) parent[rb] = ra;
+        }
+
+        var firstTri = new Dictionary<(int X, int Y, int Z), int>(positions.Length);
+        for (int t = 0; t < triCount; t++)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 p = positions[indices[(t * 3) + k]];
+                var key = (Mathf.RoundToInt(p.X * 500f), Mathf.RoundToInt(p.Y * 500f), Mathf.RoundToInt(p.Z * 500f));
+                if (firstTri.TryGetValue(key, out int other)) Union(t, other);
+                else firstTri[key] = t;
+            }
+        }
+
+        var bounds = new Dictionary<int, (Vector3 Min, Vector3 Max)>();
+        for (int t = 0; t < triCount; t++)
+        {
+            int root = Find(t);
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 p = positions[indices[(t * 3) + k]];
+                if (bounds.TryGetValue(root, out (Vector3 Min, Vector3 Max) b))
+                {
+                    bounds[root] = (
+                        new Vector3(Mathf.Min(b.Min.X, p.X), Mathf.Min(b.Min.Y, p.Y), Mathf.Min(b.Min.Z, p.Z)),
+                        new Vector3(Mathf.Max(b.Max.X, p.X), Mathf.Max(b.Max.Y, p.Y), Mathf.Max(b.Max.Z, p.Z)));
+                }
+                else
+                {
+                    bounds[root] = (p, p);
+                }
+            }
+        }
+
+        for (int t = 0; t < triCount; t++)
+        {
+            (Vector3 min, Vector3 max) = bounds[Find(t)];
+            float dx = max.X - min.X, dy = max.Y - min.Y, dz = max.Z - min.Z;
+            if (Mathf.Max(dx, dz) > 4.2f || dy > 4.5f) continue;
+
+            float horiz = dx >= dz ? 0.5f * (min.X + max.X) : 0.5f * (min.Z + max.Z);
+            float cy = 0.5f * (min.Y + max.Y);
+            var encoded = new Vector2(horiz + 10000f, cy + 10000f);
+            uv2s[indices[t * 3]] = encoded;
+            uv2s[indices[(t * 3) + 1]] = encoded;
+            uv2s[indices[(t * 3) + 2]] = encoded;
+        }
     }
 
 
@@ -772,7 +855,11 @@ public partial class Main
             int paletteSlot = usesPalette && paintable && AnySchemePaints(family.Paints!, part)
                 ? BodyPalette.SlotOf(part)
                 : -1;
-            if (paletteSlot >= 0)
+            if (!dressed && part is "glass" or "lobby")
+            {
+                material = GlassMaterial(part, material, paletteSlot, vertexTint: false);
+            }
+            else if (paletteSlot >= 0)
             {
                 if (dressed)
                 {
@@ -861,6 +948,7 @@ public partial class Main
         var key = (input.FamilyId, input.BodyVariant, _farWindowName);
         if (_farWindowMaterials.TryGetValue(key, out Material? found)) return found;
         Material created = FadingFacade(FarWindowMaterial(input));
+        if (created is ShaderMaterial farShader) RegisterBodyFarShader(farShader);
         _farWindowMaterials[key] = created;
         return created;
     }
@@ -876,6 +964,7 @@ public partial class Main
         _paletteTexture = ImageTexture.CreateFromImage(image);
         _libraryPaletteMaterials.Clear();
         _kitPaletteMaterials.Clear();
+        _glassMaterials.Clear();
         _farWindowMaterials.Clear();
         return _paletteTable;
     }
@@ -884,6 +973,38 @@ public partial class Main
     {
         PaletteTable();
         return _paletteTexture!;
+    }
+
+    private Material GlassMaterial(string part, Material? authored, int paletteSlot, bool vertexTint)
+    {
+        bool isLobby = part == "lobby";
+        var key = (authored, isLobby, paletteSlot, vertexTint);
+        if (_glassMaterials.TryGetValue(key, out Material? found)) return found;
+
+        var shader = new ShaderMaterial
+        {
+            ResourceName = $"{authored?.ResourceName ?? part}-glass-{paletteSlot}",
+            Shader = GD.Load<Shader>("res://body-glass.gdshader"),
+        };
+        if (authored is BaseMaterial3D baseMat)
+        {
+            shader.SetShaderParameter("albedo", baseMat.AlbedoColor);
+            shader.SetShaderParameter("base_roughness", baseMat.Roughness);
+            shader.SetShaderParameter("base_metallic", baseMat.Metallic);
+            shader.SetShaderParameter("base_specular", baseMat.MetallicSpecular);
+        }
+
+        shader.SetShaderParameter("is_lobby", isLobby);
+        shader.SetShaderParameter("tint_by_vertex_colour", vertexTint);
+        if (paletteSlot >= 0)
+        {
+            shader.SetShaderParameter("palette_map", PaletteTexture());
+            shader.SetShaderParameter("palette_slot", paletteSlot);
+        }
+
+        RegisterBodyGlassShader(shader);
+        _glassMaterials[key] = shader;
+        return shader;
     }
 
     private Material LibraryPaletteMaterial(string texture, int slot)
@@ -895,6 +1016,7 @@ public partial class Main
         copy.ResourceName = $"{texture}-slot-{slot}";
         copy.SetShaderParameter("palette_map", PaletteTexture());
         copy.SetShaderParameter("palette_slot", slot);
+        RegisterBodyWallShader(copy);
         _libraryPaletteMaterials[key] = copy;
         return copy;
     }
@@ -935,6 +1057,7 @@ public partial class Main
 
         shader.SetShaderParameter("palette_map", PaletteTexture());
         shader.SetShaderParameter("palette_slot", slot);
+        RegisterBodyWallShader(shader);
         _kitPaletteMaterials[key] = shader;
         return shader;
     }
@@ -957,6 +1080,15 @@ public partial class Main
         if (at >= 0)
         {
             material = LibraryMaterial(part[(at + 1)..]);
+        }
+        else if (name is "glass" or "lobby")
+        {
+            Material? authored = library.GetValueOrDefault(name);
+            reads.TryAdd(name, first is { } glassPaint ? new Color(glassPaint.R, glassPaint.G, glassPaint.B).SrgbToLinear() : MeanColour(authored));
+            material = GlassMaterial(name, authored, paletteSlot: -1, vertexTint: first is not null);
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
+            return;
         }
         else
         {
@@ -1130,6 +1262,7 @@ public partial class Main
         material.SetShaderParameter("normal_map", GD.Load<Texture2D>(stem + "-normal.jpg"));
         if (ResourceLoader.Exists(stem + "-roughness.jpg")) material.SetShaderParameter("roughness_map", GD.Load<Texture2D>(stem + "-roughness.jpg"));
         material.SetShaderParameter("mean_luminance", _textureLibrary!.MeanLuminance[texture]);
+        RegisterBodyWallShader(material);
 
         _libraryMaterials[texture] = material;
         return material;
