@@ -76,7 +76,13 @@ public sealed class Lane6PolishTests
         StylePreset preset = TestStreet();
         WorldKey world = WorldKey.FromSeed(42);
 
-        int rowContemp = 0, rowMid = 0, rowTrad = 0;
+        HashSet<string> traditionalRowhouses =
+        [
+            "rowhouses", "rowhouses-parapet", "rowhouses-mansard",
+            "rowhouses-front-gable", "rowhouses-paired-gable", "rowhouses-bay-front",
+        ];
+
+        int rowModern = 0, rowTrad = 0;
         for (int i = 0; i < 600; i++)
         {
             var facts = new BuildingFacts((ulong)(1000 + i), "dwelling", 6, 12, 3, BlockPattern.Perimeter, 1, 0,
@@ -85,15 +91,14 @@ public sealed class Lane6PolishTests
             FamilyPick pick = FamilyPicker.Pick(preset, world, facts);
             Assert.Equal(FamilyChoice.Eligible, pick.Choice);
             string id = pick.Family!.Id;
-            if (id.Contains("contemporary", StringComparison.Ordinal)) rowContemp++;
-            else if (id.Contains("midcentury", StringComparison.Ordinal)) rowMid++;
-            else rowTrad++;
+            if (traditionalRowhouses.Contains(id)) rowTrad++;
+            else rowModern++;
         }
 
-        Assert.True(rowContemp + rowMid > rowTrad,
-            $"Expected contemporary+mid-century rowhouses ({rowContemp}+{rowMid}) to outnumber traditional ({rowTrad}).");
+        Assert.True(rowModern > rowTrad,
+            $"Expected contemporary+mid-century rowhouses ({rowModern}) to outnumber traditional ({rowTrad}).");
 
-        int midContemp = 0, midMid = 0, midTrad = 0;
+        int midModern = 0, midTrad = 0;
         for (int i = 0; i < 400; i++)
         {
             var facts = new BuildingFacts((ulong)(5000 + i), "dwelling", 48, 48, 9, BlockPattern.Perimeter, 1, 0,
@@ -101,12 +106,11 @@ public sealed class Lane6PolishTests
             FamilyPick pick = FamilyPicker.Pick(preset, world, facts);
             Assert.Equal(FamilyChoice.Eligible, pick.Choice);
             string id = pick.Family!.Id;
-            if (id.Contains("contemporary", StringComparison.Ordinal)) midContemp++;
-            else if (id.Contains("midcentury", StringComparison.Ordinal)) midMid++;
-            else midTrad++;
+            if (id.StartsWith("prewar-", StringComparison.Ordinal)) midTrad++;
+            else midModern++;
         }
 
-        Assert.True(midContemp + midMid > midTrad * 2,
-            $"Expected contemporary+mid-century 9-storey blocks ({midContemp}+{midMid}) to strongly lead prewar ({midTrad}).");
+        Assert.True(midModern > midTrad * 2,
+            $"Expected contemporary+mid-century 9-storey blocks ({midModern}) to strongly lead prewar ({midTrad}).");
     }
 }

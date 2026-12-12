@@ -28,7 +28,7 @@ public static class BodyPalette
     [
         "wall", "wall-end", "trim", "roof", "membrane", "glass", "door", "frame", "metal", "plinth",
         "spandrel", "reveal", "paving", "planter", "tree", "attic", "panel", "band", "accent", "canopy",
-        "lobby", "sedum", "plant", "solar", "roof-new", "storefront", "sign", "awning",
+        "lobby", "court", "sedum", "plant", "solar", "roof-new", "storefront", "sign", "awning",
     ];
 
     private static readonly Dictionary<string, int> SlotByName = BuildLookup();
