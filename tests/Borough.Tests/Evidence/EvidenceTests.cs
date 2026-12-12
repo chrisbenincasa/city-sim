@@ -228,7 +228,7 @@ public sealed class EvidenceTests
 
                         Assert.Equal(world.Bins.Resource[bin], found.Resource);
                         Assert.Equal(world.Bins.LevelAt(bin), found.Level);
-                        Assert.Equal(world.Bins.Capacity[bin], found.Capacity);
+                        Assert.Equal(world.Bins.CapacityAt(bin), found.Capacity);
                         Assert.True(found.Tenant.IsNone);
                         Assert.Equal(world.Businesses.Rows.At(business), found.Business);
                     }

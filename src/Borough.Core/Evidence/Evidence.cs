@@ -512,7 +512,7 @@ public static class Evidence
                     bins.Add(new BinEvidence(
                         world.Bins.Resource[bin],
                         world.Bins.LevelAt(bin),
-                        world.Bins.Capacity[bin],
+                        world.Bins.CapacityAt(bin),
                         default,
                         owner));
                 }
