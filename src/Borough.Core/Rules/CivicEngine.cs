@@ -22,12 +22,11 @@ public readonly record struct CareReading(int Sick, int Serious, int Waiting, in
 
 public sealed class CivicEngine : IComparer<int>
 {
-    public RouteWork? RouteWork { get => _walk.Work; set => _walk.Work = value; }
+    public RouteWork? RouteWork { get; set; }
     public Action<CareEventKind>? EventObserved { get; set; }
     private readonly World _world;
     private readonly TripEngine _trips;
     private readonly CommuteEngine _commutes;
-    private readonly WalkScratch _walk = new();
     private readonly Dictionary<ulong, int> _people = new();
     private readonly Dictionary<ulong, int> _families = new();
     private readonly Dictionary<int, int> _calendar = new();
@@ -432,9 +431,10 @@ public sealed class CivicEngine : IComparer<int>
         _world.Citizens.LastTripFate[citizen] = (byte)TripFate.InFlight;
         _trips.Start(citizen, from, to, _world.ModeOf(citizen), purpose, tick);
     }
-    private TravelTime Cost(int from, int to, int citizen) => WalkRouting.Cost(_world.Roads, _world.ModeOf(citizen),
+    // Capped at the Commute Budget: every caller refuses a cost above it exactly as it refuses no route.
+    private TravelTime Cost(int from, int to, int citizen) => _world.Router.Cost(_world.ModeOf(citizen),
         _world.AccessPoint(from, _world.ModeOf(citizen)), _world.AccessPoint(to, _world.ModeOf(citizen)),
-        _world.Rules.Trips.CrossingCost, _walk);
+        _world.Rules.Trips.CrossingCost, _world.Rules.Trips.CommuteBudget, RouteWork);
     private bool Usable(int b, Need need) => b >= 0 && _world.Buildings.Rows.IsLive(b)
         && !_world.Buildings.IsAbandoned(b) && _world.Rules.ServedBy(_world.Buildings.Kind[b]) == need;
     public int Beds(int b) => !Usable(b, Need.Health) || !Rules.Runs ? 0 : (int)IntegerMath.FloorDiv(

@@ -123,9 +123,6 @@ public sealed class EmploymentEngine
     private readonly World _world;
     private readonly WorldKey _key;
 
-    /// <summary>Reusable walk-search state. One per engine, never shared across threads.</summary>
-    private readonly WalkScratch _walk = new();
-
     /// <summary>Where the population sample is written. Grown to the widest sample, then reused.</summary>
     private int[] _sample = [];
 
@@ -178,50 +175,21 @@ public sealed class EmploymentEngine
     private const int RungCount = 3;
 
     // Prepared hiring searches: host scratch, never saved or hashed. The coordinator draws each
-    // seeker's candidates and keeps those with an open post; workers only read the Road Graph to
-    // price them, one look per round, skipping seekers an earlier look already settled at the top
-    // rung. The serial pass uses a price only when every search input matches, so worker count
-    // cannot change a hire. Entries are indexed by sample draw times candidates, plus look.
+    // seeker's candidates and keeps those with an open post; the Router's workers price them, one look
+    // per round, skipping seekers an earlier look already settled at the top rung. The serial pass
+    // asks the Router the same questions and hits its cache, so worker count cannot change a hire.
+    // Looks are indexed by sample draw times candidates, plus look.
     private const int PreparedSeekerMinimum = 64;
-    private int _workers = 1;
-    private WalkScratch[] _workerWalks = [];
-    private ParallelOptions? _parallel;
-    private Action<int>? _priceSeekers;
     private bool[] _candidate = [];
-    private bool[] _prepared = [];
+    private RouteQuery[] _look = [];
+    private int[] _lookItem = [];
     private bool[] _settledFast = [];
-    private int _round;
-    private TravelMode[] _preparedMode = [];
-    private Address[] _preparedFrom = [];
-    private Address[] _preparedTo = [];
-    private TravelTime[] _preparedCost = [];
-    private int _preparedCount;
     private int _preparedStride;
-    private int _preparedDraws;
-    private uint _preparedVersion;
-    private TravelTime _preparedCrossing;
+    private bool _prepared;
     private int _batchPrepared;
     private int _batchUsed;
     private int _batchFallback;
 
-    /// <summary>Hiring search concurrency limit, including the caller. Change only between Steps.</summary>
-    public int RouteWorkerCount
-    {
-        get => _workers;
-        set
-        {
-            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 8);
-            if (_workers == value) { return; }
-            _workers = value;
-            _workerWalks = new WalkScratch[value == 1 ? 0 : value];
-            for (int i = 0; i < _workerWalks.Length; i++) { _workerWalks[i] = new WalkScratch(); }
-            _parallel = value == 1 ? null : new ParallelOptions { MaxDegreeOfParallelism = value };
-            _priceSeekers = value == 1 ? null : PriceSeekers;
-        }
-    }
-
-    /// <summary>Prepared, used and synchronous hiring searches on the last <see cref="Assign"/>.</summary>
     public RouteBatchReading LastBatch => new(_batchPrepared, _batchUsed, _batchFallback);
 
     /// <param name="world">The tables this writes, and the Ruleset it writes under. Not copied.</param>
@@ -385,7 +353,7 @@ public sealed class EmploymentEngine
             into[draw] = (int)(value % (ulong)(uint)slots);
         }
 
-        if (_priceSeekers is not null && into.Length >= PreparedSeekerMinimum)
+        if (_world.Router.WorkerCount > 1 && into.Length >= PreparedSeekerMinimum)
         {
             Prepare(into, radius, trips, tick);
         }
@@ -453,7 +421,7 @@ public sealed class EmploymentEngine
             }
         }
 
-        _preparedCount = 0;
+        _prepared = false;
         CloseTick();
     }
 
@@ -465,66 +433,56 @@ public sealed class EmploymentEngine
     {
         int stride = _world.Rules.Jobs.Candidates;
         int length = into.Length * stride;
-        if (_prepared.Length < length)
+        if (_candidate.Length < length)
         {
             _candidate = new bool[length];
-            _prepared = new bool[length];
-            _preparedMode = new TravelMode[length];
-            _preparedFrom = new Address[length];
-            _preparedTo = new Address[length];
-            _preparedCost = new TravelTime[length];
+            _look = new RouteQuery[length];
         }
 
-        if (_settledFast.Length < into.Length) { _settledFast = new bool[into.Length]; }
+        if (_settledFast.Length < into.Length)
+        {
+            _settledFast = new bool[into.Length];
+            _lookItem = new int[into.Length];
+        }
 
-        _preparedCount = length;
         _preparedStride = stride;
-        _preparedDraws = into.Length;
-        _preparedVersion = _world.Roads.Version;
-        _preparedCrossing = trips.CrossingCost;
 
         bool any = false;
-        for (int i = 0; i < into.Length; i++) { any |= Speculate(i, into[i], radius, tick); }
+        for (int i = 0; i < into.Length; i++) { any |= Speculate(i, into[i], radius, trips, tick); }
         if (!any) { return; }
 
-        for (_round = 0; _round < stride; _round++)
+        _prepared = true;
+        Router router = _world.Router;
+
+        for (int round = 0; round < stride; round++)
         {
-            Parallel.For(0, _workerWalks.Length, _parallel!, _priceSeekers!);
+            router.BeginBatch();
+            bool asked = false;
             for (int i = 0; i < into.Length; i++)
             {
-                int at = i * stride + _round;
-                if (!_prepared[at]) { continue; }
-                _batchPrepared++;
-                _settledFast[i] |= trips.TryRung(_preparedCost[at], out CommuteRung rung) && rung == CommuteRung.Fast;
+                int at = i * stride + round;
+                _lookItem[i] = _candidate[at] && !_settledFast[i] ? router.Enqueue(_look[at]) : -1;
+                asked |= _lookItem[i] >= 0;
             }
-        }
-    }
 
-    private void PriceSeekers(int worker)
-    {
-        WalkScratch walk = _workerWalks[worker];
-        for (int i = worker; i < _preparedDraws; i += _workerWalks.Length)
-        {
-            int at = i * _preparedStride + _round;
-            if (_candidate[at] && !_settledFast[i])
+            if (!asked) { continue; }
+            router.RunBatch();
+
+            for (int i = 0; i < into.Length; i++)
             {
-                _preparedCost[at] = WalkRouting.Cost(
-                    _world.Roads, _preparedMode[at], _preparedFrom[at], _preparedTo[at], _preparedCrossing, walk);
-                _prepared[at] = true;
+                if (_lookItem[i] < 0) { continue; }
+                _batchPrepared++;
+                _settledFast[i] |= trips.TryRung(router.BatchCost(_lookItem[i]), out CommuteRung rung)
+                    && rung == CommuteRung.Fast;
             }
         }
     }
 
-    /// <summary>
-    /// Marks the walks <see cref="TryEmploy"/> could search for this Citizen, read against the world
-    /// as it stands. It mirrors the gates in <see cref="Assign"/> and the draws in
-    /// <see cref="TryEmploy"/>; a disagreement costs a synchronous search and never changes a hire.
-    /// </summary>
-    private bool Speculate(int draw, int slot, Cells radius, Ticks tick)
+    private bool Speculate(int draw, int slot, Cells radius, TripRuleset trips, Ticks tick)
     {
         int first = draw * _preparedStride;
         _settledFast[draw] = false;
-        for (int look = 0; look < _preparedStride; look++) { _candidate[first + look] = _prepared[first + look] = false; }
+        for (int look = 0; look < _preparedStride; look++) { _candidate[first + look] = false; }
         bool any = false;
 
         if (!_world.Citizens.Rows.IsLive(slot) || _world.IsStudying(slot) || !_world.IsOfWorkingAge(slot)
@@ -558,9 +516,8 @@ public sealed class EmploymentEngine
                 {
                     int at = first + look;
                     _candidate[at] = true;
-                    _preparedMode[at] = mode;
-                    _preparedFrom[at] = from;
-                    _preparedTo[at] = _world.AccessPoint(building, mode);
+                    _look[at] = new RouteQuery(mode, from, _world.AccessPoint(building, mode),
+                        trips.CrossingCost, trips.CommuteBudget, RecordPath: false);
                     any = true;
                     break;
                 }
@@ -570,22 +527,21 @@ public sealed class EmploymentEngine
         return any;
     }
 
-    private TravelTime HiringCost(int draw, int look, TravelMode mode, Address door, Address to, TravelTime crossing)
+    // Capped at the Commute Budget because TryRung refuses a cost above it exactly as it refuses no
+    // route, so the cap changes no hire and spares searching the far side of the city.
+    private TravelTime HiringCost(TravelMode mode, Address door, Address to, TripRuleset trips)
     {
-        if (_preparedCount > 0)
-        {
-            int at = draw * _preparedStride + look;
-            if (_prepared[at] && _preparedVersion == _world.Roads.Version && _preparedMode[at] == mode
-                && _preparedFrom[at] == door && _preparedTo[at] == to && _preparedCrossing == crossing)
-            {
-                _batchUsed++;
-                return _preparedCost[at];
-            }
+        Router router = _world.Router;
+        long served = router.Served, searched = router.Searched;
+        TravelTime cost = router.Cost(mode, door, to, trips.CrossingCost, trips.CommuteBudget);
 
-            _batchFallback++;
+        if (_prepared)
+        {
+            _batchUsed += (int)(router.Served - served);
+            _batchFallback += (int)(router.Searched - searched);
         }
 
-        return WalkRouting.Cost(_world.Roads, mode, door, to, crossing, _walk);
+        return cost;
     }
 
     /// <summary>
@@ -759,7 +715,7 @@ public sealed class EmploymentEngine
             // box that the Road Graph cannot deliver within the Budget is a *reachability* failure,
             // and it is counted separately because it is the only quantity in this pass that reports
             // the shape of the network rather than the state of the economy.
-            TravelTime cost = HiringCost(draw, look, mode, door, _world.AccessPoint(building, mode), trips.CrossingCost);
+            TravelTime cost = HiringCost(mode, door, _world.AccessPoint(building, mode), trips);
 
             if (!trips.TryRung(cost, out CommuteRung rung))
             {
