@@ -159,7 +159,7 @@ public static class WorkSchedule
 #if PAYROLL_ATTRIBUTION
         observe?.Invoke(PayrollStage.Begin);
 #endif
-        for (int citizen = 0; citizen < world.Citizens.Rows.SlotCount; citizen++)
+        foreach (int citizen in world.AtWorkCitizens.WalkOrdered())
         {
             if (!world.Citizens.Rows.IsLive(citizen)
                 || (CitizenActivity)world.Citizens.Activity[citizen] != CitizenActivity.AtWork

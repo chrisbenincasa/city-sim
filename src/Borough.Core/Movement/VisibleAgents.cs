@@ -1,6 +1,7 @@
 using Borough.Core.Arithmetic;
 using Borough.Core.Entities;
 using Borough.Core.Quantities;
+using Borough.Core.Rules;
 using Borough.Core.Space;
 using Borough.Core.Tables;
 
@@ -49,13 +50,27 @@ public static class VisibleAgents
         ArgumentNullException.ThrowIfNull(world);
 
         TravellerTable travellers = world.Travellers;
-        LegTable legs = world.Legs;
         CellRect box = area.Clamp();
+        bool filterBox = box != CellRect.World;
         int written = 0;
 
-        for (int slot = 0; slot < travellers.Rows.SlotCount && written < into.Length; slot++)
+        foreach (int slot in world.LiveTravellers.WalkOrdered())
         {
-            if (!TryGet(world, slot, alpha, out VisibleAgent visible)) continue;
+            if (written >= into.Length)
+            {
+                break;
+            }
+
+            if (filterBox && !MayIntersect(world, slot, box))
+            {
+                continue;
+            }
+
+            if (!TryGet(world, slot, alpha, out VisibleAgent visible))
+            {
+                continue;
+            }
+
             Cells atEast = CellGrid.ToCells(visible.East.ToTilesFloor());
             Cells atNorth = CellGrid.ToCells(visible.North.ToTilesFloor());
 
@@ -69,6 +84,54 @@ public static class VisibleAgents
         }
 
         return written;
+    }
+
+    /// <summary>
+    /// Conservative O(1) AABB reject before walking a walker's <see cref="RouteHopTable"/>.
+    /// </summary>
+    private static bool MayIntersect(World world, int slot, CellRect box)
+    {
+        TravellerTable travellers = world.Travellers;
+        int leg = travellers.CurrentLeg[slot];
+        var mode = (TravelMode)world.Legs.Mode[leg];
+
+        if (mode != TravelMode.Foot && travellers.CurrentHop[slot] != Rows.NoSlot)
+        {
+            return true;
+        }
+
+        TravelTime duration = world.Legs.Time[leg];
+        if (duration.IsImpassable || duration.Raw <= 0 || world.Rules.Roads.WalkSpeed.Raw <= 0)
+        {
+            return true;
+        }
+
+        RoadSegmentTable segments = world.Roads.Segments;
+        RoadNodeTable nodes = world.Roads.Nodes;
+
+        if (!segments.Rows.TryResolve(world.Legs.FromSegment[leg], out int fromSeg)
+            || !nodes.Rows.TryResolve(segments.NodeA[fromSeg], out int a)
+            || !nodes.Rows.TryResolve(segments.NodeB[fromSeg], out int b))
+        {
+            return true;
+        }
+
+        int reach = EmploymentEngine.Radius(duration, world.Rules.Roads.WalkSpeed).Raw;
+        int segSpan = CellGrid.ToCells(segments.LengthTiles[fromSeg]).Raw + 2;
+        int pad = reach + segSpan;
+
+        int aEast = CellGrid.ToCells(nodes.East[a]).Raw;
+        int bEast = CellGrid.ToCells(nodes.East[b]).Raw;
+        int aNorth = CellGrid.ToCells(nodes.North[a]).Raw;
+        int bNorth = CellGrid.ToCells(nodes.North[b]).Raw;
+
+        int minEast = (aEast < bEast ? aEast : bEast) - pad;
+        int maxEast = (aEast > bEast ? aEast : bEast) + pad;
+        int minNorth = (aNorth < bNorth ? aNorth : bNorth) - pad;
+        int maxNorth = (aNorth > bNorth ? aNorth : bNorth) + pad;
+
+        return maxEast >= box.East.Raw && minEast < box.EastEnd.Raw
+            && maxNorth >= box.North.Raw && minNorth < box.NorthEnd.Raw;
     }
 
     public static bool TryGet(World world, int slot, Ratio alpha, out VisibleAgent visible)

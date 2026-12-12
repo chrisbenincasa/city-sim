@@ -65,6 +65,8 @@ public sealed class TravellerTable
         Carry = _rows.Saved<TravelTime>("carry", Touch.PerTick);
         ArrivesAt = _rows.Saved<Ticks>("arrives_at", Touch.PerTick);
 
+        WheelNext = _rows.Derived<int>("wheel_next", Touch.PerTick);
+
         _rows.Seal();
     }
 
@@ -130,6 +132,9 @@ public sealed class TravellerTable
 
     /// <summary>The Tick at which the current Leg — or the current Segment — completes.</summary>
     public Column<Ticks> ArrivesAt { get; }
+
+    /// <summary>Next Traveller in the same <c>TravellerWheel</c> bucket, encoded (slot + 1).</summary>
+    public Column<int> WheelNext { get; }
 
     /// <summary>
     /// Puts a Citizen on the road at the head of a Trip's Legs.

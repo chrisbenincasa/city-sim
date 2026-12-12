@@ -146,9 +146,17 @@ public sealed class DistrictMarkets
     private long[] _tree = [];
 
     private bool _stale = true;
+    private ulong _version = 1;
+
+    /// <summary>Monotonic version incremented whenever market topology is invalidated.</summary>
+    public ulong Version => _version;
 
     /// <summary>Marks the index out of date. The next query rebuilds it.</summary>
-    public void Invalidate() => _stale = true;
+    public void Invalidate()
+    {
+        _stale = true;
+        _version++;
+    }
 
     /// <summary>Whether the index currently needs a rebuild before Phase 2 opens.</summary>
     public bool IsStale => _stale;

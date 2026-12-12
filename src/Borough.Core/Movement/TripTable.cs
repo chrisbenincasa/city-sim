@@ -79,6 +79,9 @@ public sealed class TripTable
         Fate = _rows.Saved<byte>("fate");
         FailingLeg = _rows.Saved<int>("failing_leg");
 
+        EndedPrev = _rows.Derived<int>("ended_prev", Touch.PerTick);
+        EndedNext = _rows.Derived<int>("ended_next", Touch.PerTick);
+
         _rows.Seal();
     }
 
@@ -130,6 +133,12 @@ public sealed class TripTable
     /// </para>
     /// </remarks>
     public Column<int> FailingLeg { get; }
+
+    /// <summary>Previous ended Trip awaiting release in <c>World.EndedTrips</c>, encoded (slot + 1).</summary>
+    public Column<int> EndedPrev { get; }
+
+    /// <summary>Next ended Trip awaiting release in <c>World.EndedTrips</c>, encoded (slot + 1).</summary>
+    public Column<int> EndedNext { get; }
 
     /// <summary>
     /// The Trip's Legs, in order.

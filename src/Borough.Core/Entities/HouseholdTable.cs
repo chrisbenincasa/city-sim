@@ -68,6 +68,8 @@ public sealed class HouseholdTable
         PoolSlot = _rows.Derived<int>("pool_slot");
         MemberHead = _rows.Derived<int>("member_head");
         MemberTail = _rows.Derived<int>("member_tail");
+        FamilyCareRow = _rows.Derived<int>("family_care_row");
+        ShoppingRow = _rows.Derived<int>("shopping_row");
         BinHead = _rows.SavedHandle("bin_head", bins.Rows);
         BinTail = _rows.SavedHandle("bin_tail", bins.Rows);
         Balance = _rows.DerivedHandle("balance", bins.Rows, reference: Reference.Required);
@@ -110,6 +112,12 @@ public sealed class HouseholdTable
 
     /// <summary>The slot allocator, the generation counters and the column list.</summary>
     public Rows<Household> Rows => _rows;
+
+    /// <summary>Back-link to this Household's <c>FamilyCareTable</c> row, encoded (slot + 1), or 0.</summary>
+    public Column<int> FamilyCareRow { get; }
+
+    /// <summary>Back-link to this Household's <c>ShoppingTable</c> row, encoded (slot + 1), or 0.</summary>
+    public Column<int> ShoppingRow { get; }
 
     /// <summary>
     /// What this Household is doing — see <see cref="Borough.Core.Rules.HouseholdState"/>. <b>A state

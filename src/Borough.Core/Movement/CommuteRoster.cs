@@ -66,6 +66,14 @@ public sealed class CommuteRoster
 
     private readonly bool[] _homeUnsorted = new bool[Ticks.PerDay];
 
+    private readonly int[] _dirtyOut = new int[Ticks.PerDay];
+
+    private int _dirtyOutCount;
+
+    private readonly int[] _dirtyHome = new int[Ticks.PerDay];
+
+    private int _dirtyHomeCount;
+
     private int[] _scratch = new int[64];
 
     /// <summary>The outbound list. Composed at the call site, never stored.</summary>
@@ -222,6 +230,8 @@ public sealed class CommuteRoster
         Array.Clear(_homeTail);
         Array.Clear(_outUnsorted);
         Array.Clear(_homeUnsorted);
+        _dirtyOutCount = 0;
+        _dirtyHomeCount = 0;
         citizens.CommuteNext.Span.Clear();
         citizens.CommuteReturnNext.Span.Clear();
         citizens.CommuteBucket.Span.Clear();
@@ -269,8 +279,8 @@ public sealed class CommuteRoster
 
         if (TryPhasesOf(citizens, buildings, businesses, rules, key, citizen, out int outAt, out int homeAt))
         {
-            Enter(Outbound(citizens), _outTail, _outUnsorted, outAt, citizen);
-            Enter(Homeward(citizens), _homeTail, _homeUnsorted, homeAt, citizen);
+            Enter(Outbound(citizens), _outTail, _outUnsorted, _dirtyOut, ref _dirtyOutCount, outAt, citizen);
+            Enter(Homeward(citizens), _homeTail, _homeUnsorted, _dirtyHome, ref _dirtyHomeCount, homeAt, citizen);
             citizens.CommuteBucket[citizen] = Pack(outAt, homeAt);
         }
     }
@@ -334,22 +344,39 @@ public sealed class CommuteRoster
         return Homeward(citizens).Walk(phase);
     }
 
-    private static void Enter(IndexList list, int[] tail, bool[] unsorted, int bucket, int citizen)
+    private static void Enter(
+        IndexList list, int[] tail, bool[] unsorted, int[] dirty, ref int dirtyCount,
+        int bucket, int citizen)
     {
-        if (tail[bucket] > citizen + 1) { unsorted[bucket] = true; }
+        if (tail[bucket] > citizen + 1 && !unsorted[bucket])
+        {
+            unsorted[bucket] = true;
+            dirty[dirtyCount++] = bucket;
+        }
+
         list.Append(bucket, citizen);
     }
 
-    /// <summary>Sorts every bucket appended to out of slot order, so the links match a rebuild.</summary>
+    /// <summary>Sorts every bucket appended to out of slot order, in O(dirty).</summary>
     public void Order(CitizenTable citizens)
     {
         ArgumentNullException.ThrowIfNull(citizens);
 
-        for (int bucket = 0; bucket < Ticks.PerDay; bucket++)
+        Span<int> outbound = citizens.CommuteNext.Span;
+        for (int i = 0; i < _dirtyOutCount; i++)
         {
-            OrderBucket(citizens.CommuteNext.Span, _outHead, _outTail, _outUnsorted, bucket);
-            OrderBucket(citizens.CommuteReturnNext.Span, _homeHead, _homeTail, _homeUnsorted, bucket);
+            OrderBucket(outbound, _outHead, _outTail, _outUnsorted, _dirtyOut[i]);
         }
+
+        _dirtyOutCount = 0;
+
+        Span<int> homeward = citizens.CommuteReturnNext.Span;
+        for (int i = 0; i < _dirtyHomeCount; i++)
+        {
+            OrderBucket(homeward, _homeHead, _homeTail, _homeUnsorted, _dirtyHome[i]);
+        }
+
+        _dirtyHomeCount = 0;
     }
 
     private void OrderBucket(Span<int> next, int[] head, int[] tail, bool[] unsorted, int bucket)

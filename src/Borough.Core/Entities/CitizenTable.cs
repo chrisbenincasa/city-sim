@@ -86,6 +86,7 @@ public sealed class CitizenTable
         ReachFailures = _rows.Saved<ushort>("reach_failures");
         MemberNext = _rows.Derived<int>("member_next");
         WorkerNext = _rows.Derived<int>("worker_next");
+        CivicRow = _rows.Derived<int>("civic_row");
 
         // Cold: a Fate is written once per journey and read only by a panel. Appended after the
         // per-Tick columns for that reason and never interleaved among them.
@@ -131,6 +132,9 @@ public sealed class CitizenTable
 
     /// <summary>The slot allocator, the generation counters and the column list.</summary>
     public Rows<Citizen> Rows => _rows;
+
+    /// <summary>Back-link to this Citizen's <c>CivicTable</c> row, encoded (slot + 1), or 0.</summary>
+    public Column<int> CivicRow { get; }
 
     /// <summary>
     /// Link in this Citizen's departure bucket — see <c>Movement.CommuteRoster</c>.

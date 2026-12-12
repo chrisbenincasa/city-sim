@@ -153,7 +153,7 @@ public sealed class LabourTests
         Assert.NotEmpty(workers);
         foreach (int c in workers)
         {
-            world.Citizens.Activity[c] = (byte)CitizenActivity.AtWork;
+            world.SetCitizenActivity(c, CitizenActivity.AtWork);
             world.Citizens.LabourRemainder[c] = 0;
         }
 
@@ -208,7 +208,7 @@ public sealed class LabourTests
         for (int t = 0; t < Ticks.PerDay; t++) { sim.Step(default); }
 
         int[] workers = Workers(world);
-        foreach (int c in workers) { world.Citizens.Activity[c] = (byte)CitizenActivity.AtHome; }
+        foreach (int c in workers) { world.SetCitizenActivity(c, CitizenActivity.AtHome); }
         var before = workers
             .Select(c => LabourBinOf(world, world.Citizens.Workplace[c]))
             .Where(bin => bin != Rows.NoSlot)
