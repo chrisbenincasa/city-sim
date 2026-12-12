@@ -61,16 +61,10 @@ public readonly record struct RuleFlow(long Sum, int Peak)
 /// <param name="Due">Rule Instances taken off the Event Wheel.</param>
 /// <param name="Evaluations">Evaluations performed — a head, each non-terminal link, each contested re-check.</param>
 /// <param name="ChainRungs">Chain rungs descended, the reporting terminal included.</param>
-/// <param name="ToTreasury">Money a fired Bin Rule deposited into the treasury over the interval.</param>
-/// <param name="FromTreasury">Money a fired Bin Rule withdrew from the treasury over the interval.</param>
-/// <param name="Tariff">Utility tariffs paid to the treasury at firing.</param>
 public readonly record struct RuleActivity(
     RuleFlow Due,
     RuleFlow Evaluations,
-    RuleFlow ChainRungs,
-    MoneyFlow ToTreasury = default,
-    MoneyFlow FromTreasury = default,
-    MoneyFlow Tariff = default);
+    RuleFlow ChainRungs);
 
 /// <summary>
 /// Bin Rule evaluation and application: Phase 1 collects due instances, Phase 2 evaluates them
@@ -128,14 +122,6 @@ public sealed class RuleEngine
     private RuleFlow _dueFlow;
     private RuleFlow _evaluationFlow;
     private RuleFlow _rungFlow;
-
-    private long _tickTariff;
-    private MoneyFlow _tariffFlow;
-    private long _tickToTreasury;
-    private long _tickFromTreasury;
-
-    private MoneyFlow _toTreasuryFlow;
-    private MoneyFlow _fromTreasuryFlow;
 
     /// <summary>Counts the provider choice's reach walks, for the profiler.</summary>
     public RouteWork? ProviderRouteWork
@@ -205,14 +191,11 @@ public sealed class RuleEngine
     public RuleActivity Drain()
     {
         var activity = new RuleActivity(
-            _dueFlow, _evaluationFlow, _rungFlow, _toTreasuryFlow, _fromTreasuryFlow, _tariffFlow);
+            _dueFlow, _evaluationFlow, _rungFlow);
 
         _dueFlow = default;
         _evaluationFlow = default;
         _rungFlow = default;
-        _toTreasuryFlow = default;
-        _fromTreasuryFlow = default;
-        _tariffFlow = default;
 
         return activity;
     }
@@ -479,17 +462,10 @@ public sealed class RuleEngine
         _dueFlow = _dueFlow.Fold(_tickDue);
         _evaluationFlow = _evaluationFlow.Fold(_tickEvaluations);
         _rungFlow = _rungFlow.Fold(_tickRungs);
-        _toTreasuryFlow = _toTreasuryFlow.Fold(_tickToTreasury);
-        _fromTreasuryFlow = _fromTreasuryFlow.Fold(_tickFromTreasury);
-
-        _tariffFlow = _tariffFlow.Fold(_tickTariff);
-        _tickTariff = 0;
 
         _tickDue = 0;
         _tickEvaluations = 0;
         _tickRungs = 0;
-        _tickToTreasury = 0;
-        _tickFromTreasury = 0;
     }
 
     private void BeginSettleStamps()
@@ -768,7 +744,7 @@ public sealed class RuleEngine
             }
             else if (delta > 0)
             {
-                long headroom = _world.Bins.Capacity[bin] - level;
+                long headroom = _world.Bins.CapacityAt(bin) - level;
                 affordable = IntegerMath.FloorDiv(headroom, delta);
 
                 if (affordable < floor)
@@ -859,8 +835,7 @@ public sealed class RuleEngine
         _world.RuleInstances.Reported[instance] = ConditionId.None;
         _world.RuleInstances.StarvedSince[instance] = default;
 
-        BinTerms.ApplyDeltas(
-            _world, instance, touched, tick, ref _tickToTreasury, ref _tickFromTreasury);
+        BinTerms.ApplyDeltas(_world, instance, touched, tick);
 
         BinTerms.SettleRent(_world, instance, touched, tick);
 
@@ -977,8 +952,7 @@ public sealed class RuleEngine
             }
         }
 
-        BinTerms.ApplyDeltas(
-            _world, instance, touched, tick, ref _tickToTreasury, ref _tickFromTreasury);
+        BinTerms.ApplyDeltas(_world, instance, touched, tick);
 
         MarketTrade.SettleTradeRent(_world, trades, tick);
         BinTerms.SettleRent(_world, instance, touched, tick);
@@ -991,7 +965,7 @@ public sealed class RuleEngine
         MarketTrade.ApplyBought(_world, bought, verdict.Applications);
 
         UtilityDelivery.ApplyDrawn(
-            _world, instance, drawn, drawnFull, verdict.Applications, tick, ref _tickTariff);
+            _world, instance, drawn, drawnFull, verdict.Applications, tick);
         UtilityDelivery.ApplyFed(_world, fed, verdict.Applications);
 
         int building = _world.Buildings.Rows.Resolve(_world.RuleInstances.Building[instance]);

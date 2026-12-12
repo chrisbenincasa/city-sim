@@ -50,13 +50,12 @@ internal static class UtilityDelivery
         ReadOnlySpan<DrawnUtilityRecord> drawn,
         long drawnFull,
         long applications,
-        Ticks tick,
-        ref long tickTariff)
+        Ticks tick)
     {
         for (int i = 0; i < drawn.Length; i++)
         {
             world.UtilityFlows.Demand(drawn[i].Network, drawn[i].Amount, drawnFull);
-            BillUtility(world, instance, drawn[i].Utility, drawn[i].Amount, applications, tick, ref tickTariff);
+            BillUtility(world, instance, drawn[i].Utility, drawn[i].Amount, applications, tick);
         }
     }
 
@@ -75,8 +74,7 @@ internal static class UtilityDelivery
         ResourceId utility,
         long amount,
         long applications,
-        Ticks tick,
-        ref long tickTariff)
+        Ticks tick)
     {
         int tariff = world.Rules.TariffOf(utility);
         if (tariff < 0 || applications == 0) { return; }
@@ -94,11 +92,10 @@ internal static class UtilityDelivery
         long paid = long.Min(bill, world.Bins.LevelAt(payer));
         if (paid > 0)
         {
-            world.Withdraw(purse, paid, tick);
             int treasury = world.FindTreasuryBin(policy.Resource);
-            world.Deposit(world.Bins.Rows.At(treasury), paid, tick);
+            world.Settlement.Transfer(
+                purse, world.Bins.Rows.At(treasury), paid, MoneyChannel.UtilityTariff, tick);
             BusinessAccounts.Consume(world, business, paid, tick);
-            tickTariff = checked(tickTariff + paid);
         }
 
         int building = world.Buildings.Rows.Resolve(world.RuleInstances.Building[instance]);

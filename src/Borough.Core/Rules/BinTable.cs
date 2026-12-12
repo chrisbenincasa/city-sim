@@ -54,6 +54,7 @@ public sealed class BinTable
     /// <see cref="CostAt"/>.
     /// </summary>
     private readonly Column<long> _cost;
+    private readonly Column<long> _capacity;
 
     /// <param name="capacity">Initial slot count.</param>
     /// <param name="buildings">The table this one's <see cref="Owner"/> handles address.</param>
@@ -88,7 +89,7 @@ public sealed class BinTable
         // Cold on Touch's own wording -- it moves on a transaction and is never walked per Tick.
         _cost = _rows.Saved<long>("cost", Touch.Cold);
 
-        Capacity = _rows.Derived<long>("capacity");
+        _capacity = _rows.Derived<long>("capacity");
         SupplyHead = _rows.Saved<int>("supply_wait_head", Touch.PerTick);
         SupplyTail = _rows.Saved<int>("supply_wait_tail", Touch.PerTick);
         SpaceHead = _rows.Saved<int>("space_wait_head", Touch.PerTick);
@@ -161,7 +162,10 @@ public sealed class BinTable
     /// Evidence panel can rescue, because the fact needed is not there to find.
     /// </para>
     /// </remarks>
-    public Column<long> Capacity { get; }
+    public long CapacityAt(int slot) => _capacity[slot];
+
+    /// <summary>Zeroes every Bin's ceiling, ahead of <see cref="World.RebuildCapacities"/>.</summary>
+    internal void ClearCapacities() => _capacity.Span.Clear();
 
     /// <summary>Head of the Rule Instances asleep waiting for this Bin's <see cref="LevelAt"/>.</summary>
     public Column<int> SupplyHead { get; }
@@ -322,7 +326,7 @@ public sealed class BinTable
             return everything;
         }
 
-        long share = IntegerMath.FloorDiv(_cost[slot] * quantity, level);
+        long share = IntegerMath.MulDivFloor(_cost[slot], quantity, level);
 
         _cost[slot] -= share;
 
@@ -354,7 +358,7 @@ public sealed class BinTable
     /// <c>BOR0203</c> is load-bearing here, in a place nobody aimed it.
     /// </para>
     /// </remarks>
-    public long SpaceAt(int slot) => Capacity[slot] - _level[slot];
+    public long SpaceAt(int slot) => _capacity[slot] - _level[slot];
 
     /// <summary>Allocates a Bin on a Building, empty. Linking it in is <see cref="World"/>'s.</summary>
     /// <remarks>
@@ -377,7 +381,7 @@ public sealed class BinTable
         OwnerKind[slot] = BinOwnerKind.Building;
         Owner[slot] = owner;
         Resource[slot] = resource;
-        Capacity[slot] = capacity;
+        _capacity[slot] = capacity;
         _level[slot] = 0;
         _cost[slot] = 0;
         Progress[slot] = 0;
@@ -403,7 +407,7 @@ public sealed class BinTable
         OwnerKind[slot] = kind;
         Owner[slot] = default;
         Resource[slot] = resource;
-        Capacity[slot] = capacity;
+        _capacity[slot] = capacity;
         _level[slot] = 0;
         _cost[slot] = 0;
         Progress[slot] = 0;
@@ -416,14 +420,12 @@ public sealed class BinTable
     /// Writes a Bin's derived ceiling. <see cref="World.RebuildCapacities"/> is the only caller.
     /// </summary>
     /// <remarks>
-    /// <b><see cref="Capacity"/> is a public <see cref="Column{T}"/> and this method still exists</b>,
-    /// which looks redundant and is not: it is where the *one writer* lives, so that the derivation
-    /// has a single spelling and a search for it finds one site rather than an assignment anybody
-    /// could have made. That is <see cref="Move"/>'s argument applied to the other column — the level
-    /// hides behind a method because a write must drain a wait list, and the ceiling hides behind one
-    /// because a write must come from the Ruleset (<c>adr/0064</c>).
+    /// <b>The one writer, which is why the column is private and <see cref="CapacityAt"/> only reads.</b> That is
+    /// <see cref="Move"/>'s argument applied to the other column — the level hides behind a method
+    /// because a write must drain a wait list, and the ceiling hides behind one because a write must
+    /// come from the Ruleset (<c>adr/0064</c>).
     /// </remarks>
-    internal void SetCapacity(int slot, long units) => Capacity[slot] = units;
+    internal void SetCapacity(int slot, long units) => _capacity[slot] = units;
 
     /// <summary>
     /// Moves the level. The one writer, and it is <see langword="internal"/> so that the drain cannot

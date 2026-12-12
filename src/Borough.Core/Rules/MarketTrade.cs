@@ -219,7 +219,7 @@ internal static class MarketTrade
 
             if (trade.Seller == Rows.NoSlot)
             {
-                world.PayOutside(new Money(paid));
+                world.Settlement.LeaveOutside(paid, MoneyChannel.Import, tick);
             }
             else if (trade.Stock == Rows.NoSlot)
             {

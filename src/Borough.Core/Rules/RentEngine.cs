@@ -350,17 +350,11 @@ internal sealed class RentEngine(World world)
 
         if (paid > 0)
         {
-            // Through World's doors rather than BinTable.Move, on Transfer's reason one engine
-            // across: both writes drain their Bins' wait lists.
-            _world.Withdraw(_world.Bins.Rows.At(purse), paid, tick);
-            _world.Deposit(_world.Bins.Rows.At(payee), paid, tick);
-
             // L9: the city collects a held Lot's rent, and that is treasury income the budget owes a
             // line. TryPayee names no Landowner in exactly the city-held case.
-            if (landowner == Rows.NoSlot)
-            {
-                _world.Arrears.CollectForTreasury(paid, tick);
-            }
+            _world.Settlement.Transfer(
+                _world.Bins.Rows.At(purse), _world.Bins.Rows.At(payee), paid,
+                landowner == Rows.NoSlot ? MoneyChannel.RentToTreasury : MoneyChannel.Rent, tick);
         }
 
         // 🔴 PUBLISHED BEFORE THE CHAIN IS FOLLOWED, and the order is the correctness.

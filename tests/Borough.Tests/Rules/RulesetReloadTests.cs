@@ -242,7 +242,7 @@ public sealed class RulesetReloadTests
             world.Bins.Rows.At(world.BuildingBins.PeekFront(world.Buildings.Rows.Resolve(building))));
 
         Assert.Same(large, world.Rules);
-        Assert.Equal(900, world.Bins.Capacity[slot]);
+        Assert.Equal(900, world.Bins.CapacityAt(slot));
     }
 
     /// <summary>

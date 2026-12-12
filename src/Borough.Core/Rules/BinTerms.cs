@@ -203,9 +203,7 @@ internal static class BinTerms
         World world,
         int instance,
         ReadOnlySpan<TouchedBin> touched,
-        Ticks tick,
-        ref long tickToTreasury,
-        ref long tickFromTreasury)
+        Ticks tick)
     {
         for (int i = 0; i < touched.Length; i++)
         {
@@ -219,7 +217,7 @@ internal static class BinTerms
 
                 if (entry.Treasury)
                 {
-                    tickFromTreasury += -delta;
+                    world.Settlement.Record(MoneyChannel.RuleFromTreasury, -delta, tick);
                 }
 
                 MoveNeed(world, instance, entry.Bin, met: true);
@@ -230,7 +228,7 @@ internal static class BinTerms
 
                 if (entry.Treasury)
                 {
-                    tickToTreasury += delta;
+                    world.Settlement.Record(MoneyChannel.RuleToTreasury, delta, tick);
                 }
             }
         }

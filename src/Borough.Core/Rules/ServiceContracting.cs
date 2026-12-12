@@ -297,7 +297,8 @@ internal static class ServiceContracting
             world.AccessPoint(from, TravelMode.Foot),
             world.AccessPoint(to, TravelMode.Foot),
             world.Rules.Trips.CrossingCost,
-            scratch.ReachWalk);
+            scratch.ReachWalk,
+            maxCost: budget);
 
         return !cost.IsImpassable && cost <= budget;
     }
