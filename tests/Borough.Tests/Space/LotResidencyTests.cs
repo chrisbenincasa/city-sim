@@ -1,3 +1,4 @@
+using Borough.Core.Arithmetic;
 using Borough.Core.Entities;
 using Borough.Core.Quantities;
 using Borough.Core.Space;
@@ -5,7 +6,7 @@ using Borough.Core.Space;
 namespace Borough.Tests.Space;
 
 /// <summary>
-/// The Lot index behind <see cref="LotSubdivider"/>'s free-ground test. A Cell is 32 Tiles wide.
+/// The explicitly maintained Lot spatial index behind <see cref="LotSubdivider"/> and spatial queries.
 /// </summary>
 public sealed class LotResidencyTests
 {
@@ -20,40 +21,62 @@ public sealed class LotResidencyTests
     }
 
     [Fact]
-    public void A_lot_created_without_registering_is_found()
+    public void Near_is_read_only_and_does_not_lazily_rebuild_unregistered_lots()
     {
         var world = new World(1000);
-        int lot = world.Lots.Rows.Resolve(world.Lots.Create(new Tiles(10), new Tiles(10), LotTable.Housing,
-            wide: new Tiles(4), deep: new Tiles(4)));
+        _ = world.Lots.Create(new Tiles(10), new Tiles(10), LotTable.Housing,
+            wide: new Tiles(4), deep: new Tiles(4));
 
-        Assert.Equal([lot], Near(world, 12, 12, 13, 13));
+        Assert.Equal(0, world.LotsInCells.EntryCount);
+        Assert.Empty(Near(world, 12, 12, 13, 13));
+        Assert.Equal(0, world.LotsInCells.EntryCount);
+
+        world.LotsInCells.Rebuild(world.Lots);
+        Assert.Equal(1, world.LotsInCells.EntryCount);
+        Assert.Equal([0], Near(world, 12, 12, 13, 13));
     }
 
     [Fact]
-    public void A_freed_lot_is_gone_and_its_recycled_slot_answers_once()
+    public void Remove_and_update_maintain_entries_in_O1_without_stale_growth()
     {
         var world = new World(1000);
         int first = Lot(world, east: 10, north: 10, wide: 4);
-        world.Lots.Rows.Free(world.Lots.Rows.At(first));
+        Assert.Equal(1, world.LotsInCells.EntryCount);
+
+        world.Lots.ParcelEastQ16[first] = Fixed.FromInt(80);
+        world.Lots.ParcelNorthQ16[first] = Fixed.FromInt(80);
+        world.Lots.East[first] = new Tiles(80);
+        world.Lots.North[first] = new Tiles(80);
+        world.LotsInCells.Update(world.Lots, first);
+
+        Assert.Equal(1, world.LotsInCells.EntryCount);
         Assert.Empty(Near(world, 10, 10, 14, 14));
+        Assert.Equal([first], Near(world, 80, 80, 84, 84));
+
+        world.LotsInCells.Remove(first);
+        world.Lots.Rows.Free(world.Lots.Rows.At(first));
+        Assert.Equal(0, world.LotsInCells.EntryCount);
+        Assert.Empty(Near(world, 80, 80, 84, 84));
 
         int second = Lot(world, east: 12, north: 12, wide: 4);
         Assert.Equal(first, second);
+        Assert.Equal(1, world.LotsInCells.EntryCount);
         Assert.Equal([second], Near(world, 10, 10, 16, 16));
     }
 
     [Fact]
-    public void Stale_entries_stay_bounded_by_the_live_lots()
+    public void Repeated_add_and_remove_keeps_entry_count_exact()
     {
         var world = new World(1000);
         Lot(world, east: 0, north: 0, wide: 4);
         for (int i = 0; i < 1000; i++)
         {
             int lot = Lot(world, east: 40, north: 40, wide: 4);
+            world.LotsInCells.Remove(lot);
             world.Lots.Rows.Free(world.Lots.Rows.At(lot));
         }
 
-        Assert.True(world.LotsInCells.EntryCount <= 2 * (world.Lots.Rows.LiveCount + 1) + 64);
+        Assert.Equal(1, world.LotsInCells.EntryCount);
         Assert.Empty(Near(world, 40, 40, 44, 44));
     }
 
@@ -64,6 +87,7 @@ public sealed class LotResidencyTests
         Lot(world, east: 5, north: 5, wide: 30);
         Lot(world, east: 70, north: 5, wide: 6);
         int freed = Lot(world, east: 90, north: 90, wide: 6);
+        world.LotsInCells.Remove(freed);
         world.Lots.Rows.Free(world.Lots.Rows.At(freed));
         int[] maintained = Near(world, 0, 0, 120, 120);
 

@@ -200,13 +200,27 @@ public sealed class MapLayers
 
     /// <summary>What the terrain table folded to when the ground was laid. See <see cref="LayTerrain"/>.</summary>
     private ulong _terrainLaidFold;
-    private readonly CellResidency _residency = new();
+    private readonly CellSlotMap<LayerCellTable> _residency = new();
 
     /// <summary>Scratch for the land value pass. Rebuilt each pass; never saved, never hashed.</summary>
     private readonly TrafficPresence _traffic = new();
 
     private LayerRuleset _ruleset;
-    private CellRect _pollutionDirty = CellRect.Empty;
+
+    // 8x8-Cell diffusion chunks over the CellGrid.WorldCells^2 grid (256x256 -> 32x32 = 1024 chunks = 16 ulong words).
+    private const int DirtyChunkShift = 3;
+    private const int DirtyChunkCells = 1 << DirtyChunkShift;
+    private const int DirtyChunksPerAxis = CellGrid.WorldCells >> DirtyChunkShift;
+    private const int DirtyChunkMaskWords = (DirtyChunksPerAxis * DirtyChunksPerAxis) >> 6;
+
+    private readonly ulong[] _pollutionDirtyChunks = new ulong[DirtyChunkMaskWords];
+    private readonly ulong[] _pollutionOutputChunks = new ulong[DirtyChunkMaskWords];
+    private readonly ulong[] _pollutionBandChunks = new ulong[DirtyChunkMaskWords];
+    private CellRect _pollutionDirtyBounds = CellRect.Empty;
+    private bool _pollutionAnyDirty;
+
+    /// <summary>How many 8x8-Cell Chunks the most recent <see cref="DiffusePollution"/> convolved.</summary>
+    internal int LastDiffusedChunks { get; private set; }
 
     /// <param name="ruleset">The cadence, the rates and the constants. See <see cref="LayerRuleset"/>.</param>
     public MapLayers(LayerRuleset ruleset)
@@ -227,7 +241,7 @@ public sealed class MapLayers
     public LayerCellTable Cells => _cells;
 
     /// <summary>Which slot holds which Cell.</summary>
-    public CellResidency Residency => _residency;
+    public CellSlotMap<LayerCellTable> Residency => _residency;
 
     /// <summary>
     /// What sort of ground every Cell is. <b>Dense, and it has no residency index.</b>
@@ -393,7 +407,7 @@ public sealed class MapLayers
     }
 
     /// <summary>Whether any source has changed since pollution was last recomputed.</summary>
-    public bool PollutionIsDirty => !_pollutionDirty.IsEmpty;
+    public bool PollutionIsDirty => _pollutionAnyDirty;
 
     /// <summary>
     /// Adds to what a Cell emits, and residents everything its plume can reach.
@@ -418,8 +432,20 @@ public sealed class MapLayers
     }
 
     /// <summary>Records that a Cell's pollution sources changed, without changing them.</summary>
-    public void MarkPollutionDirty(Cells east, Cells north) =>
-        _pollutionDirty = _pollutionDirty.Union(CellRect.At(east, north));
+    public void MarkPollutionDirty(Cells east, Cells north)
+    {
+        if (!CellGrid.Contains(east, north))
+        {
+            return;
+        }
+
+        int ce = IntegerMath.ShiftRight(east.Raw, DirtyChunkShift);
+        int cn = IntegerMath.ShiftRight(north.Raw, DirtyChunkShift);
+        int bit = (cn * DirtyChunksPerAxis) + ce;
+        _pollutionDirtyChunks[bit >> 6] |= (ulong)IntegerMath.ShiftLeft(1L, bit & 63);
+        _pollutionDirtyBounds = _pollutionDirtyBounds.Union(CellRect.At(east, north));
+        _pollutionAnyDirty = true;
+    }
 
     /// <summary>Phase 5: recompute whichever Layers this Tick's cadence is due for.</summary>
     /// <remarks>
@@ -506,33 +532,104 @@ public sealed class MapLayers
     /// </returns>
     public CellRect DiffusePollution()
     {
-        if (_pollutionDirty.IsEmpty)
+        if (!PollutionIsDirty)
         {
+            LastDiffusedChunks = 0;
             return CellRect.Empty;
         }
 
-        // Returned rather than discarded, because the halo is the claim. "Only the changed Cells and
-        // their surroundings were recomputed" is checkable only if the caller can see which ones, and
-        // the headless dump prints it beside the two fields for exactly that reason.
-        CellRect recomputed = _pollutionDirty.Dilate(PollutionKernel.Radius).Clamp();
+        CellRect recomputed = _pollutionDirtyBounds.Dilate(PollutionKernel.Radius).Clamp();
+        int chunkRadius = IntegerMath.CeilDiv(PollutionKernel.Radius.Raw, DirtyChunkCells);
 
-        Diffuse(recomputed);
-        _pollutionDirty = CellRect.Empty;
+        Array.Clear(_pollutionOutputChunks);
+        Array.Clear(_pollutionBandChunks);
+
+        // Dilate dirty Chunks by chunkRadius in both axes to cover every Cell within kernel radius.
+        for (int wordIndex = 0; wordIndex < DirtyChunkMaskWords; wordIndex++)
+        {
+            ulong word = _pollutionDirtyChunks[wordIndex];
+            int baseBit = wordIndex * 64;
+
+            while (word != 0)
+            {
+                int bit = baseBit + System.Numerics.BitOperations.TrailingZeroCount(word);
+                word &= word - 1;
+
+                int ce = bit % DirtyChunksPerAxis;
+                int cn = IntegerMath.FloorDiv(bit, DirtyChunksPerAxis);
+                int minE = ce > chunkRadius ? ce - chunkRadius : 0;
+                int maxE = ce + chunkRadius < DirtyChunksPerAxis ? ce + chunkRadius : DirtyChunksPerAxis - 1;
+                int minN = cn > chunkRadius ? cn - chunkRadius : 0;
+                int maxN = cn + chunkRadius < DirtyChunksPerAxis ? cn + chunkRadius : DirtyChunksPerAxis - 1;
+
+                for (int n = minN; n <= maxN; n++)
+                {
+                    int row = n * DirtyChunksPerAxis;
+                    for (int e = minE; e <= maxE; e++)
+                    {
+                        int b = row + e;
+                        _pollutionOutputChunks[b >> 6] |= (ulong)IntegerMath.ShiftLeft(1L, b & 63);
+                    }
+                }
+            }
+        }
+
+        // Dilate output Chunks north-south by chunkRadius for the horizontal pass intermediate band.
+        for (int wordIndex = 0; wordIndex < DirtyChunkMaskWords; wordIndex++)
+        {
+            ulong word = _pollutionOutputChunks[wordIndex];
+            int baseBit = wordIndex * 64;
+
+            while (word != 0)
+            {
+                int bit = baseBit + System.Numerics.BitOperations.TrailingZeroCount(word);
+                word &= word - 1;
+
+                int ce = bit % DirtyChunksPerAxis;
+                int cn = IntegerMath.FloorDiv(bit, DirtyChunksPerAxis);
+                int minN = cn > chunkRadius ? cn - chunkRadius : 0;
+                int maxN = cn + chunkRadius < DirtyChunksPerAxis ? cn + chunkRadius : DirtyChunksPerAxis - 1;
+
+                for (int n = minN; n <= maxN; n++)
+                {
+                    int b = (n * DirtyChunksPerAxis) + ce;
+                    _pollutionBandChunks[b >> 6] |= (ulong)IntegerMath.ShiftLeft(1L, b & 63);
+                }
+            }
+        }
+
+        _cells.Rows.PrepareBack();
+
+        LastDiffusedChunks = LayerDiffusion.RunChunks(
+            _cells,
+            _residency,
+            PollutionKernel,
+            _cells.PollutionSource,
+            _cells.PollutionPass,
+            _cells.Pollution,
+            _pollutionBandChunks,
+            _pollutionOutputChunks,
+            DirtyChunkCells);
+
+        _cells.Rows.SwapBuffers();
+
+        ClearPollutionDirty();
 
         return recomputed;
     }
 
     /// <summary>Recomputes pollution over the whole map, ignoring what is dirty.</summary>
-    /// <remarks>
-    /// <b>Not called by the Tick.</b> It is the reference the incremental path is checked against, and
-    /// what a load would call before anything has been marked. Keeping both behind one implementation
-    /// — <see cref="LayerDiffusion"/> over two rectangles — is what makes the comparison a test of the
-    /// halo arithmetic rather than of two hand-written convolutions agreeing.
-    /// </remarks>
     public void RediffusePollution()
     {
         Diffuse(CellRect.World);
-        _pollutionDirty = CellRect.Empty;
+        ClearPollutionDirty();
+    }
+
+    private void ClearPollutionDirty()
+    {
+        Array.Clear(_pollutionDirtyChunks);
+        _pollutionDirtyBounds = CellRect.Empty;
+        _pollutionAnyDirty = false;
     }
 
     /// <summary>
@@ -546,7 +643,7 @@ public sealed class MapLayers
     {
         int slot = _residency.Slot(east, north);
 
-        return slot == CellResidency.NotResident
+        return slot == CellSlotMap.NotResident
             ? 0
             : PollutionKernel.Normalise(_cells.Pollution[slot]);
     }
@@ -556,7 +653,7 @@ public sealed class MapLayers
     {
         int slot = _residency.Slot(east, north);
 
-        return slot == CellResidency.NotResident ? 0 : _cells.PollutionSource[slot];
+        return slot == CellSlotMap.NotResident ? 0 : _cells.PollutionSource[slot];
     }
 
     /// <summary>
@@ -1373,7 +1470,7 @@ public sealed class MapLayers
     {
         int slot = _residency.Slot(east, north);
 
-        return slot == CellResidency.NotResident ? 0 : column[slot];
+        return slot == CellSlotMap.NotResident ? 0 : column[slot];
     }
 
     private void Diffuse(CellRect output)

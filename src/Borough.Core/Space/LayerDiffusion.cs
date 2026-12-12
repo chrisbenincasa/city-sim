@@ -1,3 +1,4 @@
+using Borough.Core.Arithmetic;
 using Borough.Core.Tables;
 
 namespace Borough.Core.Space;
@@ -36,7 +37,7 @@ public static class LayerDiffusion
     /// <summary>Recomputes a Layer over the whole map.</summary>
     public static void Run(
         LayerCellTable cells,
-        CellResidency residency,
+        CellSlotMap<LayerCellTable> residency,
         SeparableKernel kernel,
         Column<int> source,
         Column<int> pass,
@@ -66,7 +67,7 @@ public static class LayerDiffusion
     /// </remarks>
     public static void Run(
         LayerCellTable cells,
-        CellResidency residency,
+        CellSlotMap<LayerCellTable> residency,
         SeparableKernel kernel,
         Column<int> source,
         Column<int> pass,
@@ -99,9 +100,75 @@ public static class LayerDiffusion
         Vertical(residency, kernel, pass, value, target, radius);
     }
 
+    /// <summary>
+    /// Recomputes a Layer only over the Chunks marked in <paramref name="outputChunks"/>, using
+    /// <paramref name="bandChunks"/> for the horizontal pass.
+    /// </summary>
+    internal static int RunChunks(
+        LayerCellTable cells,
+        CellSlotMap<LayerCellTable> residency,
+        SeparableKernel kernel,
+        Column<int> source,
+        Column<int> pass,
+        Column<int> value,
+        ReadOnlySpan<ulong> bandChunks,
+        ReadOnlySpan<ulong> outputChunks,
+        int chunkCells)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+        ArgumentNullException.ThrowIfNull(residency);
+        ArgumentNullException.ThrowIfNull(kernel);
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(pass);
+        ArgumentNullException.ThrowIfNull(value);
+
+        int radius = kernel.Radius.Raw;
+        int chunksPerAxis = IntegerMath.FloorDiv(CellGrid.WorldCells, chunkCells);
+        Cells chunkSize = new(chunkCells);
+
+        for (int wordIndex = 0; wordIndex < bandChunks.Length; wordIndex++)
+        {
+            ulong word = bandChunks[wordIndex];
+            int baseBit = wordIndex * 64;
+
+            while (word != 0)
+            {
+                int bit = baseBit + System.Numerics.BitOperations.TrailingZeroCount(word);
+                word &= word - 1;
+
+                int ce = bit % chunksPerAxis;
+                int cn = IntegerMath.FloorDiv(bit, chunksPerAxis);
+                CellRect chunk = new(new Cells(ce * chunkCells), new Cells(cn * chunkCells), chunkSize, chunkSize);
+                Horizontal(residency, kernel, source, pass, chunk, radius);
+            }
+        }
+
+        int diffused = 0;
+
+        for (int wordIndex = 0; wordIndex < outputChunks.Length; wordIndex++)
+        {
+            ulong word = outputChunks[wordIndex];
+            int baseBit = wordIndex * 64;
+
+            while (word != 0)
+            {
+                int bit = baseBit + System.Numerics.BitOperations.TrailingZeroCount(word);
+                word &= word - 1;
+
+                int ce = bit % chunksPerAxis;
+                int cn = IntegerMath.FloorDiv(bit, chunksPerAxis);
+                CellRect chunk = new(new Cells(ce * chunkCells), new Cells(cn * chunkCells), chunkSize, chunkSize);
+                Vertical(residency, kernel, pass, value, chunk, radius);
+                diffused++;
+            }
+        }
+
+        return diffused;
+    }
+
     /// <summary>Pass one: each Cell gathers its east-west neighbourhood of sources.</summary>
     private static void Horizontal(
-        CellResidency residency,
+        CellSlotMap<LayerCellTable> residency,
         SeparableKernel kernel,
         Column<int> source,
         Column<int> pass,
@@ -114,7 +181,7 @@ public static class LayerDiffusion
             {
                 int slot = residency.Slot(new Cells(east), new Cells(north));
 
-                if (slot == CellResidency.NotResident)
+                if (slot == CellSlotMap.NotResident)
                 {
                     continue;
                 }
@@ -125,7 +192,7 @@ public static class LayerDiffusion
                 {
                     int neighbour = residency.Slot(new Cells(east + offset), new Cells(north));
 
-                    if (neighbour != CellResidency.NotResident)
+                    if (neighbour != CellSlotMap.NotResident)
                     {
                         accumulated += (long)kernel.Weight(offset) * source[neighbour];
                     }
@@ -138,7 +205,7 @@ public static class LayerDiffusion
 
     /// <summary>Pass two: each Cell gathers its north-south neighbourhood of pass-one results.</summary>
     private static void Vertical(
-        CellResidency residency,
+        CellSlotMap<LayerCellTable> residency,
         SeparableKernel kernel,
         Column<int> pass,
         Column<int> value,
@@ -151,7 +218,7 @@ public static class LayerDiffusion
             {
                 int slot = residency.Slot(new Cells(east), new Cells(north));
 
-                if (slot == CellResidency.NotResident)
+                if (slot == CellSlotMap.NotResident)
                 {
                     continue;
                 }
@@ -162,7 +229,7 @@ public static class LayerDiffusion
                 {
                     int neighbour = residency.Slot(new Cells(east), new Cells(north + offset));
 
-                    if (neighbour != CellResidency.NotResident)
+                    if (neighbour != CellSlotMap.NotResident)
                     {
                         accumulated += (long)kernel.Weight(offset) * pass[neighbour];
                     }

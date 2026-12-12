@@ -110,6 +110,12 @@ public enum RulesetChange
     /// <summary>A Zone Rule's kind or permission bit changed.</summary>
     ZoneRuleShape,
 
+    /// <summary>A Life Stage was added or removed.</summary>
+    LifeStageCount,
+
+    /// <summary>A Life Stage id names a different declaration than it did. The file was reordered.</summary>
+    LifeStageIdentity,
+
     /// <summary>A Policy was added or removed.</summary>
     /// <remarks>
     /// <b>On <see cref="ZoneRuleCount"/>'s precedent rather than on this file's stated test</b>, and
@@ -121,6 +127,9 @@ public enum RulesetChange
     /// rotation.
     /// </remarks>
     PolicyCount,
+
+    /// <summary>A Policy index names a different declaration than it did. The file was reordered or renamed.</summary>
+    PolicyIdentity,
 
     /// <summary>A Policy's population, its transfer's direction, or the Resource it moves changed.</summary>
     PolicyShape,
@@ -158,7 +167,7 @@ public enum RulesetChange
 /// <b>And an id is not an identity, which this comparison assumed for two tasks.</b> Ids are
 /// declaration order, so a designer who reorders a file changes every id below the edit while every
 /// count and every shape stays identical — a reload this would have called <em>numbers only</em>
-/// while every live Bin started naming a different Good. <see cref="Ruleset.ResourceKeys"/> is what
+/// while every live Bin started naming a different Good. <see cref="Ruleset.ResourceKey"/> is what
 /// closes it: a key per declaration, hashed from its name by the loader, compared before anything
 /// else about that id is compared. **A comparison of two declarations that are not the same
 /// declaration produces true sentences about the wrong pair**, which is why the key check comes
@@ -175,6 +184,30 @@ public static class RulesetShape
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(replacement);
+
+        // Check surviving Resources' families by key before ResourceCount so a file that adds or
+        // removes a Resource while changing another Resource's family still surfaces ResourceFamily
+        // (adr/0024 conservation violation) rather than masking it behind ResourceCount.
+        for (int i = 1; i <= current.ResourceCount; i++)
+        {
+            var was = new ResourceId((ushort)i);
+            ulong key = current.ResourceKey(was);
+
+            for (int j = 1; j <= replacement.ResourceCount; j++)
+            {
+                var now = new ResourceId((ushort)j);
+
+                if (replacement.ResourceKey(now) == key)
+                {
+                    if (current.Family(was) != replacement.Family(now))
+                    {
+                        return RulesetChange.ResourceFamily;
+                    }
+
+                    break;
+                }
+            }
+        }
 
         if (current.ResourceCount != replacement.ResourceCount)
         {
@@ -263,6 +296,19 @@ public static class RulesetShape
             }
         }
 
+        if (current.LifeStageCount != replacement.LifeStageCount)
+        {
+            return RulesetChange.LifeStageCount;
+        }
+
+        for (int i = 1; i <= current.LifeStageCount; i++)
+        {
+            if (current.LifeStageKey((byte)i) != replacement.LifeStageKey((byte)i))
+            {
+                return RulesetChange.LifeStageIdentity;
+            }
+        }
+
         if (current.ZoneRules.Length != replacement.ZoneRules.Length)
         {
             return RulesetChange.ZoneRuleCount;
@@ -290,6 +336,11 @@ public static class RulesetShape
 
         for (int i = 0; i < current.Policies.Length; i++)
         {
+            if (current.PolicyKey(i) != replacement.PolicyKey(i))
+            {
+                return RulesetChange.PolicyIdentity;
+            }
+
             PolicyDefinition was = current.Policies[i];
             PolicyDefinition now = replacement.Policies[i];
 

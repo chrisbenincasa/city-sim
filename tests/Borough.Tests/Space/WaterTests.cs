@@ -161,7 +161,7 @@ public sealed class WaterTests
     {
         World world = Generated(Key);
 
-        WaterResidency rebuilt = new();
+        CellSlotMap<WaterCellTable> rebuilt = new();
         rebuilt.Rebuild(world.WaterCells);
 
         Assert.Equal(world.WaterInCells.Count, rebuilt.Count);

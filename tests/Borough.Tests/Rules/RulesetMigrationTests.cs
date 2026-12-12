@@ -324,22 +324,18 @@ public sealed class RulesetMigrationTests
     }
 
     /// <summary>
-    /// <b>The refusal cannot be read off <see cref="RulesetShape.Compare"/>, and this is the file that
-    /// proves it.</b>
+    /// Adding a Resource while changing another surviving Resource's family reports
+    /// <see cref="RulesetChange.ResourceFamily"/> rather than masking it behind
+    /// <see cref="RulesetChange.ResourceCount"/>, and <see cref="RulesetMigration.Between"/>
+    /// records the same family refusal.
     /// </summary>
-    /// <remarks>
-    /// <c>Compare</c> returns the <em>first</em> way two Rulesets differ, and the Resource count is
-    /// compared before any family is. So a file that adds a Resource and refamilies another reports
-    /// <see cref="RulesetChange.ResourceCount"/> and never looks at the families — harmless while
-    /// every structural difference was refused outright, and a silent hole the moment they stop being.
-    /// </remarks>
     [Fact]
     public void The_family_refusal_survives_a_file_that_also_adds_a_resource()
     {
         Ruleset current = Load(TwoGoods);
         Ruleset replacement = Load(WiderAndFlourIsMoney);
 
-        Assert.Equal(RulesetChange.ResourceCount, RulesetShape.Compare(current, replacement));
+        Assert.Equal(RulesetChange.ResourceFamily, RulesetShape.Compare(current, replacement));
         Assert.Equal(1, RulesetMigration.Between(current, replacement).FamilyChanged.Raw);
     }
 

@@ -259,7 +259,7 @@ public class LayerDiffusionTests
     {
         int slot = layers.Residency.Slot(new Cells(east), new Cells(north));
 
-        return slot == CellResidency.NotResident ? 0 : layers.Cells.Pollution[slot];
+        return slot == CellSlotMap.NotResident ? 0 : layers.Cells.Pollution[slot];
     }
 
     private static int RawAt(MapLayers layers, int index) =>

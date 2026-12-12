@@ -99,6 +99,43 @@ public sealed class PlacementEngine
     }
 
     /// <summary>
+    /// Where this Household sits on the space-against-centrality axis, from <c>0</c> (wants room) to
+    /// <see cref="Fixed.One"/> (wants the middle), <b>fixed for the Household's whole life</b>.
+    /// </summary>
+    /// <remarks>
+    /// Drawn at <see cref="Ticks.Zero"/> against the Household's monotonic id under
+    /// <see cref="PurposeTag.CentralityTaste"/>; stage <c>0</c> (or out-of-range) answers
+    /// <see cref="Ruleset.CentralityNeutral"/>.
+    /// </remarks>
+    /// <param name="rules">The Ruleset in force.</param>
+    /// <param name="key">The world seed.</param>
+    /// <param name="entityId">The Household's monotonic id — never its slot, which is recycled.</param>
+    /// <param name="stage">The Household's current Life Stage; <c>0</c> when the world has none.</param>
+    public static int CentralityTaste(Ruleset rules, WorldKey key, ulong entityId, byte stage)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+
+        if (stage == 0 || stage > rules.LifeStages.Length)
+        {
+            return Ruleset.CentralityNeutral;
+        }
+
+        LifeStageDefinition definition = rules.LifeStages[stage - 1];
+
+        // The position within the stage's range, on [0, Fixed.One). Drawn at Tick zero so it is a
+        // property of the Household rather than of the moment it was asked about.
+        ulong position = Randomness.Draw(key, entityId, Ticks.Zero, PurposeTag.CentralityTaste)
+            % (ulong)Fixed.One;
+
+        // (base + spread * position) as a percent in Q16.16, then percent to fraction. The loader
+        // refuses base + spread above 100, so this cannot exceed Fixed.One.
+        long scaled = ((long)definition.CentralityBasePercent * Fixed.One)
+            + ((long)definition.CentralitySpreadPercent * (long)position);
+
+        return (int)IntegerMath.FloorDiv(scaled, 100);
+    }
+
+    /// <summary>
     /// Reads what placement did since the last call, and resets the counters.
     /// </summary>
     /// <remarks>

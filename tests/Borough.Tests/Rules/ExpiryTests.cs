@@ -29,7 +29,11 @@ public sealed class ExpiryTests
         ];
 
         return new Ruleset(
-            resources: [ResourceFamily.Good, ResourceFamily.Good],
+            resources:
+            [
+                new ResourceDefinition(ResourceFamily.Good, ShelfLife: breadSpoils ? flour : default),
+                new ResourceDefinition(ResourceFamily.Good, ShelfLife: breadSpoils ? new ShelfLife(Cycle, 2) : default),
+            ],
             rules: rules,
             kinds: [new KindDefinition(0, 2, 0, rules.Length)],
             inputs: [],
@@ -39,10 +43,7 @@ public sealed class ExpiryTests
                 new BinDeclaration(Flour, BinCapacity.Of(100)),
                 new BinDeclaration(Bread, BinCapacity.Of(20))],
             kindRules: [new RuleId(1), FillingTen],
-            zoneRules: [])
-        {
-            ResourceShelfLives = breadSpoils ? [flour, new ShelfLife(Cycle, 2)] : [],
-        };
+            zoneRules: []);
     }
 
     private static RuleDefinition Definition(ApplyCount band, int outputs) =>

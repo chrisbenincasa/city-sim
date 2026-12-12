@@ -12,11 +12,14 @@ internal static class LocalLayoutCommit
 {
     /// <param name="zoned">Whether a Zone Rule raises it, as <c>World.CreateBuilding</c> takes it.</param>
     internal static LocalLayoutCheck Apply(World world, LocalLayoutProposal proposal, WorldKey key,
-        out Handle<Building> building, bool zoned = false)
+        out Handle<Building> building, bool zoned = false, bool revalidated = false)
     {
         building = default;
-        LocalLayoutCheck check = LocalLayout.Revalidate(world, proposal);
-        if (!check.Accepted) { return check; }
+        if (!revalidated)
+        {
+            LocalLayoutCheck check = LocalLayout.Revalidate(world, proposal);
+            if (!check.Accepted) { return check; }
+        }
         LocalLayoutCheck ownership = world.AssemblyOwner(proposal, out int owner);
         if (!ownership.Accepted) { return ownership; }
         if (!Prepare(world, proposal)) { return new(LocalLayoutRefusal.Storage); }
@@ -25,9 +28,7 @@ internal static class LocalLayoutCommit
         int buyer = Rows.NoSlot;
         if (zoned && world.Rules.Lots.LandSales)
         {
-            Money land = world.LandPrice(new Tiles(door.East), new Tiles(door.North),
-                (long)proposal.Building.Footprint.Width * proposal.Building.Footprint.Height);
-            Money charge = world.ConstructionCharge(proposal.FloorTiles);
+            HousingConstruction.ProposalCost(world, proposal, out Money land, out Money charge);
             buyer = world.ConstructionBuyer(world.Lots.Rows.Resolve(door.Handle), owner, land, charge, world.Tick, draw: true);
             if (buyer == Rows.NoSlot) { return new(LocalLayoutRefusal.NoCapital); }
             world.PayConstruction(buyer, owner, land, charge, world.Tick);
@@ -38,7 +39,14 @@ internal static class LocalLayoutCommit
         int doorRow = world.Lots.Rows.Resolve(door.Handle);
         Handle<RoadSegment> fronts = world.Lots.FrontageSegment[doorRow];
         Tiles offset = world.Lots.FrontageOffset[doorRow];
-        foreach (LocalLot source in proposal.Sources) { world.Lots.Rows.Free(source.Handle); }
+        foreach (LocalLot source in proposal.Sources)
+        {
+            int srcRow = world.Lots.Rows.Resolve(source.Handle);
+            int seg = world.Lots.FrontageOn(srcRow);
+            if (seg != Rows.NoSlot) { world.Frontage.Remove(world.Lots, seg, srcRow); }
+            world.LotsInCells.Remove(srcRow);
+            world.Lots.Rows.Free(source.Handle);
+        }
         // Zone is a transitional discovery summary. Geographic permissions remain unchanged.
         Handle<Lot> lot = world.Lots.Create(new Tiles(door.East), new Tiles(door.North), LotTable.Housing,
             (StreetSide)door.Side);
@@ -63,7 +71,8 @@ internal static class LocalLayoutCommit
         world.Lots.PodiumStoreys[row] = world.Rules.Lots.PodiumOn(world.Key, new Tiles(site.X), new Tiles(site.Y));
         world.Lots.Pattern[row] = (byte)((int)proposal.Building.Form + 1);
         world.LotsInCells.Add(world.Lots, row);
-        world.Frontage.Rebuild(world.Lots);
+        int frontedSegment = world.Lots.FrontageOn(row);
+        if (frontedSegment != Rows.NoSlot) { world.Frontage.Add(world.Lots, frontedSegment, row); }
         world.RefreshPermissionSummaries(site);
         building = world.CreateBuilding(lot, proposal.Building.Kind, world.Tick, key, zoned);
         return default;
@@ -95,7 +104,7 @@ internal static class LocalLayoutCommit
         {
             for (int x = x0; x <= x1; x++)
             {
-                if (world.Layers.Residency.Slot(new Cells(x), new Cells(y)) == CellResidency.NotResident) { cells++; }
+                if (world.Layers.Residency.Slot(new Cells(x), new Cells(y)) == CellSlotMap.NotResident) { cells++; }
             }
         }
         // Fit creates only these tables. Check every allocator before reserving any column capacity.

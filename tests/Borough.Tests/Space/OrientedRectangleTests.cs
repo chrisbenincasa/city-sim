@@ -196,10 +196,12 @@ public sealed class OrientedRectangleTests
         world.Lots.ParcelNorthQ16[row] = Fixed.FromInt(proposal.Site.Y + proposal.Site.Height - 1);
         world.Lots.AxisEastQ16[row] = 46341;
         world.Lots.AxisNorthQ16[row] = 46341;
+        world.LotsInCells.Add(world.Lots, row);
         Assert.True(World.Overlaps(proposal.Site, world.Lots.ParcelBounds(row)));
         Assert.False(World.Overlaps(proposal.Site, world.Lots.Parcel(row)));
         Assert.True(LocalLayout.Evaluate(world, [lots[1]], proposal.Building, out _).Accepted);
         world.Lots.ParcelEastQ16[row] -= Fixed.FromInt(2);
+        world.LotsInCells.Update(world.Lots, row);
         Assert.Equal(LocalLayoutRefusal.Overlap,
             LocalLayout.Evaluate(world, [lots[1]], proposal.Building, out _).Refusal);
     }

@@ -34,14 +34,14 @@ public static class HousingConstruction
         while (sourceCount < sources.Length)
         {
             int next = Rows.NoSlot;
-            for (int row = 0; row < world.Lots.Rows.SlotCount; row++)
+            foreach (int row in world.Frontage.LotsOn(world.Lots, street))
             {
                 if (!world.Lots.Rows.IsLive(row) || !world.Lots.IsVacant(row)) { continue; }
                 LocalLot lot = LocalLot.Read(world.Lots, row);
                 bool adjacent = horizontal
                     ? lot.Parcel.Y == end.Y && lot.Parcel.Height == end.Height && lot.Parcel.X == end.X + end.Width
                     : lot.Parcel.X == end.X && lot.Parcel.Width == end.Width && lot.Parcel.Y == end.Y + end.Height;
-                if (adjacent && lot.Side == origin.Side && world.Lots.FrontageOn(row) == street)
+                if (adjacent && lot.Side == origin.Side)
                 { next = row; break; }
             }
             if (next == Rows.NoSlot) { break; }
@@ -117,7 +117,7 @@ public static class HousingConstruction
         if (!site.Accepted) { return site; }
         if (!AdmitsForm(world, proposal)) { return new(LocalLayoutRefusal.InvalidGeometry); }
         if (!HousingNeedAssessment.Evaluate(world, key, proposal).Accepted) { return new(LocalLayoutRefusal.HousingNeed); }
-        return LocalLayoutCommit.Apply(world, proposal, key, out building, zoned: true);
+        return LocalLayoutCommit.Apply(world, proposal, key, out building, zoned: true, revalidated: true);
     }
 
     private static bool AdmitsForm(World world, LocalLayoutProposal proposal)
@@ -144,9 +144,10 @@ public static class HousingConstruction
         bool aligned = false, sameForm = false;
         LandRectangle site = proposal.Site, footprint = proposal.Building.Footprint;
         LocalLot source = proposal.Sources[0];
-        for (int row = 0; row < world.Lots.Rows.SlotCount; row++)
+        foreach (int row in world.LotsInCells.Near(world.Lots,
+            (long)site.X - 1, (long)site.Y - 1, (long)site.X + site.Width + 1, (long)site.Y + site.Height + 1))
         {
-            if (!world.Lots.Rows.IsLive(row) || world.Lots.IsVacant(row)) { continue; }
+            if (world.Lots.IsVacant(row)) { continue; }
             LocalLot neighbour = LocalLot.Read(world.Lots, row);
             if (neighbour.Side != source.Side || (horizontal ? neighbour.North != source.North : neighbour.East != source.East)) { continue; }
             LandRectangle ground = neighbour.Parcel;
@@ -163,6 +164,50 @@ public static class HousingConstruction
             sameForm |= front && neighbour.Pattern == (byte)proposal.Building.Form;
         }
         return (aligned ? rules.AlignmentBonus : 0) + (sameForm ? rules.SameFormBonus : 0);
+    }
+
+    internal static bool IsLocalHousingRule(Ruleset rules, ZoneRuleDefinition definition) =>
+        !definition.ReadsDemand && rules.HousingConstruction is not null
+        && rules.Declares(definition.Kind) && rules.Kind(definition.Kind).Houses;
+
+    internal static void ProposalCost(World world, LocalLayoutProposal proposal, out Money land, out Money charge)
+    {
+        LocalLot door = proposal.Sources[0];
+        land = world.LandPrice(new Tiles(door.East), new Tiles(door.North),
+            (long)proposal.Building.Footprint.Width * proposal.Building.Footprint.Height);
+        charge = world.ConstructionCharge(proposal.FloorTiles);
+    }
+
+    /// <summary>
+    /// Whether some Household can finance construction on <paramref name="lot"/> under
+    /// <paramref name="definition"/>. Sets <paramref name="measured"/> when the Rule applies to this Lot.
+    /// </summary>
+    internal static bool CanFinanceLot(
+        World world, ZoneRuleDefinition definition, int lot, out bool measured, int? capitalBuyer = null)
+    {
+        measured = false;
+        if (!definition.ReadsDemand && world.UnplacedPool.Count == 0) { return false; }
+
+        if (IsLocalHousingRule(world.Rules, definition))
+        {
+            if ((definition.Admits & LotTable.Housing) == 0) { return false; }
+            LocalLayoutProposal? proposal = Select(world, world.Key, world.Lots.Rows.At(lot), definition.Kind);
+            if (proposal is null) { return false; }
+            measured = true;
+            int source = world.Lots.Rows.Resolve(proposal.Sources[0].Handle);
+            ProposalCost(world, proposal, out Money land, out Money charge);
+            return world.ConstructionBuyer(source, world.Lots.LandownerOn(source), land, charge,
+                world.Tick, draw: false, capitalBuyer) != Rows.NoSlot;
+        }
+
+        if (world.ConstructionPermission(lot, definition.Admits) == PermissionRefusal.None)
+        {
+            measured = true;
+            return world.ConstructionBuyer(lot, world.Lots.LandownerOn(lot), world.LandPrice(lot),
+                world.ConstructionCharge(world.Lots.FloorTiles(lot)), world.Tick, draw: false, capitalBuyer) != Rows.NoSlot;
+        }
+
+        return false;
     }
 
     private static bool Overlaps(LandRectangle a, LandRectangle b) => World.Overlaps(a, b);

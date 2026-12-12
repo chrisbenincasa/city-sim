@@ -1172,6 +1172,33 @@ public sealed class RuleEngine
         }
     }
 
+    internal readonly record struct RuleTimingInfo(
+        uint Rate, Ticks LastRan, bool Succeeded, Blocking Blocked, Ticks StarvedSince, long MissedFirings);
+
+    /// <summary>
+    /// Derives a Rule Instance's last run Tick, success state, and missed-firing count from
+    /// <see cref="RuleInstanceTable"/>'s Event Wheel / wait-list invariant (<c>adr/0053</c>).
+    /// </summary>
+    internal static RuleTimingInfo RuleTiming(World world, int instance, Ticks now)
+    {
+        RuleId id = world.RuleInstances.Rule[instance];
+        uint rate = world.Rules.Rule(id).Rate;
+        var blocked = (Blocking)world.RuleInstances.Blocked[instance];
+        bool succeeded = blocked == Blocking.Nothing;
+        Ticks due = world.RuleInstances.NextTick[instance];
+
+        Ticks lastRan = succeeded && due.Raw >= rate
+            ? new Ticks(due.Raw - rate)
+            : due;
+
+        Ticks starvedSince = world.RuleInstances.StarvedSince[instance];
+        long missed = starvedSince.Raw == 0 || rate == 0
+            ? 0
+            : IntegerMath.FloorDiv((long)(now.Raw - starvedSince.Raw), rate);
+
+        return new RuleTimingInfo(rate, lastRan, succeeded, blocked, starvedSince, missed);
+    }
+
     private static void EnsureStampArray(ref int[] stamps, int needed)
     {
         if (stamps.Length >= needed)

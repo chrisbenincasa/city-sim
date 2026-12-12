@@ -6,46 +6,37 @@ using Borough.Core.Tables;
 namespace Borough.Core.Space;
 
 /// <summary>
-/// Which Lots stand near a box of Tiles. The candidates <see cref="LotSubdivider"/> tests before it
-/// lays a parcel.
+/// Which Lots stand near a box of Tiles. Explicitly maintained on Lot create, free, and parcel update.
 /// </summary>
 /// <remarks>
 /// <para>
 /// A Lot is filed under the Cell holding the south-west corner of its reach: its parcel's bounds
-/// joined with its Address Tile. A Lot that overlaps a box, or has its Address in it, has a reach that
-/// meets the box, so widening a query south-west by the largest reach filed finds every such Lot.
+/// joined with its Address Tile. Widening a query south-west by the largest reach filed finds every
+/// Lot whose reach meets the query box.
 /// </para>
 /// <para>
-/// Each entry carries the Lot's id. A query skips an entry whose slot is dead or now holds another
-/// Lot, so freeing a Lot needs no call here. A rebuild compacts the entries once stale ones outnumber
-/// the live Lots, which bounds the index at about twice the Lot count.
+/// Each Cell holds a doubly-linked intrusive list indexed by Lot slot, giving <c>O(1)</c>
+/// <see cref="Add"/>, <see cref="Remove"/>, and <see cref="Update"/> with zero stale entries.
+/// <see cref="Near"/> is strictly read-only and safe for parallel readers.
 /// </para>
 /// <para>
-/// ⚠ <b>A Lot created without <see cref="Add"/> is still found.</b> Its allocation advances
-/// <see cref="Rows.NextId"/> past the id this index expects next, and the next query rebuilds. The
-/// generator and play register each Lot once its parcel is written, so the rebuild is a fallback for
-/// fixtures and costs one pass over the Lots.
-/// </para>
-/// <para>
-/// Derived and rebuilt (<c>05 §3</c>); it holds nothing a slot-order walk of the Lots cannot
-/// recover. The order a query returns Lots in is not a contract. Callers ask whether any candidate
-/// takes the ground, which no order changes. A query may rebuild, so it is not safe from parallel
-/// readers.
+/// Derived and rebuilt (<c>05 §3</c>); <see cref="Rebuild"/> recovers it from saved Lot geometry.
+/// Callers that depend on deterministic ordering over candidates tie-break or sort by slot.
 /// </para>
 /// </remarks>
 public sealed class LotResidency
 {
-    // Entry plus one, so a cleared head reads as an empty Cell.
+    // Slot plus one, so a cleared entry reads as empty / absent.
     private readonly int[] _head = new int[CellGrid.WorldCellCount];
 
-    private int[] _slot = new int[64];
-    private ulong[] _id = new ulong[64];
+    private int[] _prev = new int[64];
     private int[] _next = new int[64];
+    // Cell index plus one, so zero means the slot is not currently filed.
+    private int[] _cell = new int[64];
     private int _count;
     private int _reach;
-    private ulong _expected = 1;
 
-    /// <summary>Entries held, including stale ones for freed Lots.</summary>
+    /// <summary>Live Lots currently indexed.</summary>
     public int EntryCount => _count;
 
     /// <summary>Files every live Lot again, in slot order.</summary>
@@ -54,53 +45,129 @@ public sealed class LotResidency
         ArgumentNullException.ThrowIfNull(lots);
 
         Array.Clear(_head);
+        Array.Clear(_prev);
+        Array.Clear(_next);
+        Array.Clear(_cell);
         _count = 0;
         _reach = 0;
-        for (int slot = 0; slot < lots.Rows.SlotCount; slot++)
+
+        int slots = lots.Rows.SlotCount;
+        if (slots > _cell.Length)
         {
-            if (lots.Rows.IsLive(slot)) { File(lots, slot); }
+            EnsureCapacity(slots - 1);
         }
-        _expected = lots.Rows.NextId;
+
+        for (int slot = 0; slot < slots; slot++)
+        {
+            if (lots.Rows.IsLive(slot))
+            {
+                File(lots, slot);
+            }
+        }
     }
 
-    /// <summary>Files a Lot whose parcel and Address are written. Call once, after creation.</summary>
+    /// <summary>
+    /// Files a Lot whose parcel and Address are written. If the slot is already filed, moves it to
+    /// its current reach Cell.
+    /// </summary>
     public void Add(LotTable lots, int slot)
     {
         ArgumentNullException.ThrowIfNull(lots);
 
-        ulong id = lots.Rows.IdAt(slot);
-        if (id < _expected) { return; }
-        if (id > _expected) { Rebuild(lots); return; }
+        if ((uint)slot < (uint)_cell.Length && _cell[slot] != 0)
+        {
+            Remove(slot);
+        }
+
         File(lots, slot);
-        _expected = id + 1;
-        if (_count > 2 * lots.Rows.LiveCount + 64) { Rebuild(lots); }
     }
 
-    /// <summary>The live Lots whose reach may meet a box of Tiles. A superset; callers test each.</summary>
+    /// <summary>Re-files a Lot after its parcel or Address changes.</summary>
+    public void Update(LotTable lots, int slot) => Add(lots, slot);
+
+    /// <summary>Removes a Lot from the index in <c>O(1)</c>. Idempotent.</summary>
+    public void Remove(int slot)
+    {
+        if ((uint)slot >= (uint)_cell.Length || _cell[slot] == 0)
+        {
+            return;
+        }
+
+        int cell = _cell[slot] - 1;
+        int prev = _prev[slot];
+        int next = _next[slot];
+
+        if (prev != 0)
+        {
+            _next[prev - 1] = next;
+        }
+        else
+        {
+            _head[cell] = next;
+        }
+
+        if (next != 0)
+        {
+            _prev[next - 1] = prev;
+        }
+
+        _prev[slot] = 0;
+        _next[slot] = 0;
+        _cell[slot] = 0;
+        _count--;
+    }
+
+    /// <summary>
+    /// The live Lots whose reach may meet a closed box of Tiles. Read-only and safe for parallel
+    /// readers; returns a superset that callers test against exact geometry.
+    /// </summary>
     public Query Near(LotTable lots, long west, long south, long east, long north)
     {
         ArgumentNullException.ThrowIfNull(lots);
 
-        if (lots.Rows.NextId != _expected) { Rebuild(lots); }
-        int lowEast = Cell(west - _reach), lowNorth = Cell(south - _reach);
-        int highEast = Cell(east), highNorth = Cell(north);
-        var area = new CellRect(new Cells(lowEast), new Cells(lowNorth),
-            new Cells(highEast - lowEast + 1), new Cells(highNorth - lowNorth + 1));
-        return new Query(_head, _slot, _id, _next, lots.Rows, area);
+        if (_count == 0)
+        {
+            return new Query(_head, _next, lots.Rows, CellRect.Empty);
+        }
+
+        int lowEast = Cell(west - _reach);
+        int lowNorth = Cell(south - _reach);
+        int highEast = Cell(east);
+        int highNorth = Cell(north);
+        var area = new CellRect(
+            new Cells(lowEast),
+            new Cells(lowNorth),
+            new Cells(highEast - lowEast + 1),
+            new Cells(highNorth - lowNorth + 1));
+        return new Query(_head, _next, lots.Rows, area);
     }
 
     private void File(LotTable lots, int slot)
     {
         Reach(lots, slot, out long west, out long south, out long east, out long north);
         long extent = east - west > north - south ? east - west : north - south;
-        if (extent > _reach) { _reach = (int)extent; }
+        if (extent > _reach)
+        {
+            _reach = (int)extent;
+        }
 
-        if (_count == _slot.Length) { Grow(); }
+        if (slot >= _cell.Length)
+        {
+            EnsureCapacity(slot);
+        }
+
         int cell = CellGrid.Index(new Cells(Cell(west)), new Cells(Cell(south)));
-        _slot[_count] = slot;
-        _id[_count] = lots.Rows.IdAt(slot);
-        _next[_count] = _head[cell];
-        _head[cell] = ++_count;
+        int oldHead = _head[cell];
+        _next[slot] = oldHead;
+        _prev[slot] = 0;
+        if (oldHead != 0)
+        {
+            _prev[oldHead - 1] = slot + 1;
+        }
+
+        _head[cell] = slot + 1;
+        _cell[slot] = cell + 1;
+        _count++;
     }
 
     // The parcel's bounds joined with the Address Tile, as a closed box of Tiles.
@@ -116,16 +183,17 @@ public sealed class LotResidency
         if ((long)bounds.Y + bounds.Height > north) { north = (long)bounds.Y + bounds.Height; }
     }
 
-    private void Grow()
+    private void EnsureCapacity(int slot)
     {
-        int size = checked(_slot.Length * 2);
-        var slots = new int[size];
-        var ids = new ulong[size];
-        var next = new int[size];
-        _slot.AsSpan().CopyTo(slots);
-        _id.AsSpan().CopyTo(ids);
-        _next.AsSpan().CopyTo(next);
-        (_slot, _id, _next) = (slots, ids, next);
+        int size = _cell.Length;
+        while (size <= slot)
+        {
+            size = checked(size * 2);
+        }
+
+        Array.Resize(ref _prev, size);
+        Array.Resize(ref _next, size);
+        Array.Resize(ref _cell, size);
     }
 
     private static int Cell(long tile) => tile <= 0 ? 0
@@ -135,8 +203,6 @@ public sealed class LotResidency
     public ref struct Query
     {
         private readonly ReadOnlySpan<int> _head;
-        private readonly ReadOnlySpan<int> _slot;
-        private readonly ReadOnlySpan<ulong> _id;
         private readonly ReadOnlySpan<int> _next;
         private readonly Rows _rows;
         private readonly CellRect _area;
@@ -144,12 +210,9 @@ public sealed class LotResidency
         private int _north;
         private int _entry;
 
-        internal Query(ReadOnlySpan<int> head, ReadOnlySpan<int> slot, ReadOnlySpan<ulong> id,
-            ReadOnlySpan<int> next, Rows rows, CellRect area)
+        internal Query(ReadOnlySpan<int> head, ReadOnlySpan<int> next, Rows rows, CellRect area)
         {
             _head = head;
-            _slot = slot;
-            _id = id;
             _next = next;
             _rows = rows;
             _area = area;
@@ -170,10 +233,9 @@ public sealed class LotResidency
             {
                 while (_entry != 0)
                 {
-                    int entry = _entry - 1;
-                    _entry = _next[entry];
-                    int slot = _slot[entry];
-                    if (_rows.IsLive(slot) && _rows.IdAt(slot) == _id[entry])
+                    int slot = _entry - 1;
+                    _entry = _next[slot];
+                    if (_rows.IsLive(slot))
                     {
                         Current = slot;
                         return true;

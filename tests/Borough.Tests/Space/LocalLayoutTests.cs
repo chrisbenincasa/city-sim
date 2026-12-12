@@ -110,6 +110,7 @@ public sealed class LocalLayoutTests
                 int extraRow = world.Lots.Rows.Resolve(extra);
                 world.Lots.ParcelEastQ16[extraRow] = Fixed.FromInt(proposal.Site.X);
                 world.Lots.ParcelNorthQ16[extraRow] = Fixed.FromInt(proposal.Site.Y);
+                world.LotsInCells.Add(world.Lots, extraRow);
                 break;
         }
         RefusesCommit(simulation, proposal, refusal);
@@ -320,6 +321,7 @@ public sealed class LocalLayoutTests
                 int extraRow = world.Lots.Rows.Resolve(extra);
                 world.Lots.ParcelEastQ16[extraRow] = Fixed.FromInt(100);
                 world.Lots.ParcelNorthQ16[extraRow] = Fixed.FromInt(100);
+                world.LotsInCells.Add(world.Lots, extraRow);
                 break;
             case 5: plan = plan with { Storeys = 0 }; break;
         }
