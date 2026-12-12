@@ -75,7 +75,6 @@ public enum HouseholdState : byte
 internal sealed class SchoolingEngine
 {
     private readonly World _world;
-    private readonly WalkScratch _walk = new();
 
     private int[] _universities = [];
     private int[] _enrolled = [];
@@ -326,9 +325,8 @@ internal sealed class SchoolingEngine
                 continue;
             }
 
-            TravelTime cost = WalkRouting.Cost(
-                _world.Roads, mode, door, _world.AccessPoint(university, mode), trips.CrossingCost,
-                _walk);
+            TravelTime cost = _world.Router.Cost(
+                mode, door, _world.AccessPoint(university, mode), trips.CrossingCost, trips.CommuteBudget);
 
             if (!trips.TryRung(cost, out _))
             {
@@ -447,8 +445,9 @@ internal sealed class SchoolingEngine
             return false;
         }
 
-        _world.Withdraw(_world.Bins.Rows.At(purse), tuition, tick);
-        _world.Deposit(_world.Bins.Rows.At(till), tuition, tick);
+        _world.Settlement.Transfer(
+            _world.Bins.Rows.At(purse), _world.Bins.Rows.At(till), tuition, MoneyChannel.Tuition,
+            tick);
 
         // plans/0072 D15: a Day of teaching is DELIVERED here, so it is revenue here. A service and
         // not a Good -- no Bin falls, so there is no cost of goods to set against it, which is the

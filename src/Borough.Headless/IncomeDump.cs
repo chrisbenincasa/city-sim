@@ -604,7 +604,7 @@ internal static class IncomeDump
         /// <remarks>
         /// ⚠ <b>A city with a gate and no plant pays this every Day, and before this column the
         /// balance fell by money no flow here could name.</b> The purchase settles at the Day
-        /// boundary and the money leaves the supply through <c>World.PayOutside</c>, so it reaches
+        /// boundary and the money leaves the supply through <c>MoneySettlement.PayOutside</c>, so it reaches
         /// nobody in the city, exactly as <see cref="Placed"/> and <see cref="Kept"/> do. It is a
         /// column of its own for their reason too, because the lever behind it is a
         /// <c>[[hinterland]]</c> price against an Outside Connection rather than a

@@ -957,7 +957,7 @@ public enum MetricSource : byte
     /// </remarks>
     Money,
 
-    /// <summary>One money magnitude the Policy sweeps moved: a flow, accumulated and drained.</summary>
+    /// <summary>One money magnitude that crossed the treasury's edge: a flow, read per interval.</summary>
     /// <remarks>
     /// <b>A tenth family, and the pair to <see cref="Money"/> rather than to
     /// <see cref="Policies"/>.</b> <c>plans/0033</c> task 7's sentence is that a balance sheet is a

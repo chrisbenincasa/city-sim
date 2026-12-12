@@ -114,9 +114,7 @@ public partial class Main
     /// </summary>
     /// <remarks>
     /// <b>The one step surface the shell hands to <see cref="SimulationThread"/> and to its own
-    /// main-thread path</b>, so the account cannot be kept on one and dropped on the other. The
-    /// drain is the shell's only one — see <c>Simulation.DrainTreasuryFlows</c>, which a Census
-    /// would otherwise be competing with for the same movements.
+    /// main-thread path</b>, so the account cannot be kept on one and dropped on the other.
     /// </remarks>
     /// <param name="input">The Tick's commands and the Ruleset hash in force.</param>
     private void StepAccounting(in TickInput input)

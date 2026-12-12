@@ -285,15 +285,14 @@ public sealed class OpeningGrantTests
 
     private static long Run(Simulation sim, int ticks)
     {
-        long granted = 0;
+        long before = sim.World.Settlement.Cumulative(MoneyChannel.OpeningGrant);
 
         for (int t = 0; t < ticks; t++)
         {
             sim.Step(default);
-            granted += sim.Zoning.DrainGrants().Sum;
         }
 
-        return granted;
+        return sim.World.Settlement.Cumulative(MoneyChannel.OpeningGrant) - before;
     }
 
     private static int Unemployed(World world)

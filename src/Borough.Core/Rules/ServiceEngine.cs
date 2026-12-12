@@ -106,9 +106,18 @@ public sealed class ServiceEngine
     /// </remarks>
     private int[] _services = [];
 
-    /// <summary>Reused across every route this pass asks for. A per-candidate allocation would be
-    /// one in the daily pass's inner loop.</summary>
-    private readonly WalkScratch _walk = new();
+    private int _batchPrepared;
+    private int _batchUsed;
+    private int _batchFallback;
+
+    /// <summary>
+    /// The last Day's prefetch: routes the Router's workers answered, and how many of the serial
+    /// pass's questions the cache served or had to search. Default when no prefetch ran.
+    /// </summary>
+    public RouteBatchReading LastBatch => new(_batchPrepared, _batchUsed, _batchFallback);
+
+    /// <summary>Siblings whose candidate list was copied from an elder's rather than routed.</summary>
+    internal long SiblingsShared { get; private set; }
 
     private int _serviceCount;
 
@@ -328,6 +337,7 @@ public sealed class ServiceEngine
         _tickAttended = 0;
         _tickUnreached = 0;
         _tickNoService = 0;
+        _batchPrepared = _batchUsed = _batchFallback = 0;
         _tickFull = 0;
 
         NeedRuleset needs = _world.Rules.Needs;
@@ -403,7 +413,27 @@ public sealed class ServiceEngine
 
         _lastNeed = need;
 
+        Router router = _world.Router;
+        bool prefetched = router.WorkerCount > 1;
+
+        // The prefetch walks the same Households asking the same questions and writes nothing but
+        // the Router's cache, which the real pass then reads.
+        if (prefetched)
+        {
+            router.BeginBatch();
+            Collect(need, depth, radius, needs, trips, day, prefetch: true);
+            _batchPrepared += router.RunBatch();
+        }
+
+        long served = router.Served, searched = router.Searched;
         Collect(need, depth, radius, needs, trips, day);
+
+        if (prefetched)
+        {
+            _batchUsed += (int)(router.Served - served);
+            _batchFallback += (int)(router.Searched - searched);
+        }
+
         Match(day);
 
         for (int entry = 0; entry < _occasionCount; entry++)
@@ -445,7 +475,8 @@ public sealed class ServiceEngine
     /// </para>
     /// </remarks>
     private void Collect(
-        Need need, Column<int> depth, Cells radius, NeedRuleset needs, TripRuleset trips, int day)
+        Need need, Column<int> depth, Cells radius, NeedRuleset needs, TripRuleset trips, int day,
+        bool prefetch = false)
     {
         _occasionCount = 0;
         _candidateCount = 0;
@@ -490,21 +521,48 @@ public sealed class ServiceEngine
 
             if (need == Need.Education && _world.Rules.School.Runs)
             {
+                // Siblings share a home and a level, so a sibling travelling the same way has the
+                // same candidates in the same order; the first one's list is copied, not searched.
+                bool shared = false;
+                TravelMode sharedMode = default;
+                Miss sharedRefusal = Miss.None;
+                int sharedFirst = 0, sharedCount = 0;
                 foreach (int child in _world.Members.Walk(slot))
                 {
                     if (_world.Citizens.Age[child] != 0 || CivicEngine.TooIllToWork(_world, child)
                         || (CitizenActivity)_world.Citizens.Activity[child] != CitizenActivity.AtHome) { continue; }
                     int existing = _civic?.RowOf(child) ?? -1;
                     if (existing >= 0 && (VisitStage)_world.Civic.Stage[existing] != VisitStage.None) { continue; }
+                    TravelMode mode = _world.ModeOf(child);
+                    if (shared && mode == sharedMode)
+                    {
+                        if (prefetch) { continue; }
+                        if (sharedRefusal != Miss.None) { Fail(sharedRefusal, need, depth, slot, needs); continue; }
+                        int copy = _candidateCount;
+                        GrowCandidates(copy + sharedCount);
+                        Array.Copy(_candidates, sharedFirst, _candidates, copy, sharedCount);
+                        SiblingsShared++;
+                        _candidateCount = copy + sharedCount;
+                        Enqueue(slot, child, home, copy, sharedCount);
+                        continue;
+                    }
                     int first = _candidateCount;
-                    Miss refusal = Candidates(home, _world.ModeOf(child), radius, trips, level);
+                    Miss refusal = Candidates(home, mode, radius, trips, level, prefetch);
+                    (shared, sharedMode, sharedRefusal) = (true, mode, refusal);
+                    (sharedFirst, sharedCount) = (first, _candidateCount - first);
+                    if (prefetch) { continue; }
                     if (refusal != Miss.None) { _candidateCount = first; Fail(refusal, need, depth, slot, needs); continue; }
                     Enqueue(slot, child, home, first, _candidateCount - first);
                 }
                 continue;
             }
             int start = _candidateCount;
-            Miss miss = Candidates(home, _world.ModeOf(traveller), radius, trips, level);
+            Miss miss = Candidates(home, _world.ModeOf(traveller), radius, trips, level, prefetch);
+
+            if (prefetch)
+            {
+                continue;
+            }
 
             if (miss != Miss.None)
             {
@@ -551,7 +609,8 @@ public sealed class ServiceEngine
     /// reason the second stage is a real route rather than a tightened box.
     /// </para>
     /// </remarks>
-    private Miss Candidates(int home, TravelMode mode, Cells radius, TripRuleset trips, byte level)
+    private Miss Candidates(
+        int home, TravelMode mode, Cells radius, TripRuleset trips, byte level, bool prefetch = false)
     {
         if (!_world.Lots.Rows.TryResolve(_world.Buildings.Lot[home], out int lot))
         {
@@ -599,9 +658,17 @@ public sealed class ServiceEngine
 
             inBox = true;
 
-            TravelTime cost = WalkRouting.Cost(
-                _world.Roads, mode, door, _world.AccessPoint(candidate, mode), trips.CrossingCost,
-                _walk);
+            Address to = _world.AccessPoint(candidate, mode);
+
+            if (prefetch)
+            {
+                _world.Router.Enqueue(new RouteQuery(
+                    mode, door, to, trips.CrossingCost, trips.CommuteBudget, RecordPath: false));
+                continue;
+            }
+
+            // Capped at the Commute Budget: TryRung refuses a cost above it exactly as it refuses no route.
+            TravelTime cost = _world.Router.Cost(mode, door, to, trips.CrossingCost, trips.CommuteBudget);
 
             // The rung is the CEILING and not the choice: it refuses a school outside the Commute
             // Budget, and what survives is ranked by cost. Rung and cost order the same set the same

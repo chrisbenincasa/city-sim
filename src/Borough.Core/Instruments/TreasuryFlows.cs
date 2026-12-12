@@ -20,10 +20,8 @@ using Borough.Core.Rules;
 /// <b>The same figures a Census carries, in a different shape of carrier.</b> A Census keeps a
 /// series over a ring and a <see cref="MoneyFlow.Peak"/> beside every <see cref="MoneyFlow.Sum"/>;
 /// this is one interval's sums, small enough to add to another and to hold beside a panel.
-/// ⚠ <b>A reading of either DRAINS the engines</b>, so a run has exactly one drainer:
-/// <c>Borough.Headless</c> observes through a Census and <c>Borough.Shell</c> accounts through
-/// <see cref="Simulation.DrainTreasuryFlows"/>, and a process doing both would see each movement
-/// once, through whichever asked first.
+/// Both read <see cref="Entities.MoneySettlement"/> through their own <see cref="Entities.TreasuryFlowCursor"/>, so
+/// each sees every movement whichever reads first.
 /// </para>
 /// <para>
 /// ⚠ <b><see cref="Income"/> less <see cref="Expenditure"/> is the change in the treasury balance
