@@ -386,9 +386,8 @@ public partial class Main
         //
         // Clamped rather than wrapped, so all day it sits at 1 — past every lamp's hour, which is
         // the same as saying they are all out.
-        _paint?.SetShaderParameter(
-            "night_phase",
-            Mathf.Min(1f, (Clock(_world.Tick.Raw, within) + (1f - NightOpensAt)) % 1f / NightSpans));
+        float nightPhase = Mathf.Min(1f, (Clock(_world.Tick.Raw, within) + (1f - NightOpensAt)) % 1f / NightSpans);
+        _paint?.SetShaderParameter("night_phase", nightPhase);
 
         // 🔴 WHICH NIGHT IT IS, so that not every lamp in the city keeps the same hours for ever.
         // Every draw in the shader was keyed on the bay, the storey and the Building -- none of
@@ -403,12 +402,12 @@ public partial class Main
         // ⚠ WRAPPED AT 1024 BECAUSE IT IS A HASH SEED AND NOT A COUNT. A float loses whole numbers
         // past 2^24, and a seed that stops incrementing is a city that stops changing -- which is
         // the defect this exists to fix, arriving quietly a few thousand Days in.
-        _paint?.SetShaderParameter(
-            "night_index",
-            Mathf.Floor(
-                (((_world.Tick.Raw % (ulong)(Ticks.PerDay * 1024)) + within) / Ticks.PerDay)
-                + (Ticks.DayBeginsAtHour / (float)Ticks.HoursPerDay)
-                + (1f - NightOpensAt)));
+        float nightIndex = Mathf.Floor(
+            (((_world.Tick.Raw % (ulong)(Ticks.PerDay * 1024)) + within) / Ticks.PerDay)
+            + (Ticks.DayBeginsAtHour / (float)Ticks.HoursPerDay)
+            + (1f - NightOpensAt));
+        _paint?.SetShaderParameter("night_index", nightIndex);
+        ApplyBodyNight(nightPhase, nightIndex);
 
         _above.SkyTopColor = new Color(0.03f, 0.04f, 0.11f)
             .Lerp(new Color(0.28f, 0.42f, 0.66f), lit)

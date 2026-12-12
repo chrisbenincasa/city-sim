@@ -12,7 +12,10 @@ public partial class Main
         string FamilyId,
         string BodyVariant,
         IReadOnlyDictionary<string, Color> PaintSrgb,
-        IReadOnlyList<FamilyBodyFarCell> CellTable);
+        IReadOnlyList<FamilyBodyFarCell> CellTable,
+        Texture2D? PaletteMap = null,
+        int FramePaletteSlot = -1,
+        int GlassPaletteSlot = -1);
 
     private delegate Material FarWindowFactory(FarWindowFactoryInput input);
 
@@ -50,7 +53,9 @@ public partial class Main
         _bodyLayers.Clear();
         _fadingBodyLayers.Clear();
         _familyBodyMeshes.Clear();
+        _farWindowMaterials.Clear();
         _fadeFacades.Clear();
+        _bodyFarShaders.Clear();
         _world.Changes!.Invalidate();
     }
 }

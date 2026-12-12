@@ -1,0 +1,379 @@
+{
+  "painted": [
+    "canvas",
+    "paint",
+    "bloom"
+  ],
+  "modules": [
+    {
+      "module": "hvac-chiller",
+      "vertices": 356,
+      "faces": 266,
+      "triangles": 612,
+      "bounds_min": [
+        -1.5,
+        -0.72,
+        0.0
+      ],
+      "bounds_max": [
+        1.36,
+        0.72,
+        1.35
+      ],
+      "materials": [
+        "galv",
+        "iron",
+        "louver",
+        "steel",
+        "steel-dark"
+      ],
+      "geometry_sha256": "9cfac948a66b87cf4e91275605902463a72221fe6fc9fe489ff96ff2cc49583e"
+    },
+    {
+      "module": "plant-screen",
+      "vertices": 504,
+      "faces": 388,
+      "triangles": 808,
+      "bounds_min": [
+        -2.12,
+        -1.62,
+        0.0
+      ],
+      "bounds_max": [
+        2.12,
+        1.62,
+        2.52
+      ],
+      "materials": [
+        "concrete",
+        "galv",
+        "louver",
+        "steel",
+        "steel-dark"
+      ],
+      "geometry_sha256": "8cf78fc08c94956e5d7446d67dca5978e4a38c6fc99ac9c53ddbbae89f8f1b5e"
+    },
+    {
+      "module": "water-tank",
+      "vertices": 462,
+      "faces": 308,
+      "triangles": 824,
+      "bounds_min": [
+        -1.14,
+        -1.123,
+        0.0
+      ],
+      "bounds_max": [
+        1.14,
+        1.123,
+        4.65
+      ],
+      "materials": [
+        "concrete",
+        "iron",
+        "slate",
+        "steel-dark",
+        "timber",
+        "timber-dark"
+      ],
+      "geometry_sha256": "30a3f4b42a4de2b2bd9d67f26f9603e153af5a83ce8976133ac4a57ff274401c"
+    },
+    {
+      "module": "skylight-ridge",
+      "vertices": 146,
+      "faces": 99,
+      "triangles": 240,
+      "bounds_min": [
+        -1.6,
+        -0.9,
+        0.0
+      ],
+      "bounds_max": [
+        1.6,
+        0.9,
+        0.86
+      ],
+      "materials": [
+        "concrete",
+        "glass",
+        "steel-dark"
+      ],
+      "geometry_sha256": "4456c418a3b9d6a792ba2b77148c4f9e65c6b36ab7032354fd5831e1e93a58dc"
+    },
+    {
+      "module": "solar-bank",
+      "vertices": 136,
+      "faces": 96,
+      "triangles": 216,
+      "bounds_min": [
+        -1.68,
+        -1.02,
+        0.0
+      ],
+      "bounds_max": [
+        1.68,
+        1.02,
+        0.765
+      ],
+      "materials": [
+        "concrete",
+        "solar",
+        "solar-rib",
+        "steel"
+      ],
+      "geometry_sha256": "dffb2007168038cbe359132904589f00db77582d9eac47b2166ca02ba433da6d"
+    },
+    {
+      "module": "roof-pergola",
+      "vertices": 436,
+      "faces": 618,
+      "triangles": 756,
+      "bounds_min": [
+        -2.245,
+        -1.46,
+        0.0
+      ],
+      "bounds_max": [
+        2.26,
+        1.46,
+        2.66
+      ],
+      "materials": [
+        "concrete",
+        "leaf",
+        "leaf-light",
+        "soil",
+        "steel-dark",
+        "timber"
+      ],
+      "geometry_sha256": "7d72eb773bd40d9cab2d56b32a32dfd60de422b2feb7b013f23f749d407d223f"
+    },
+    {
+      "module": "entry-canopy-modern",
+      "vertices": 88,
+      "faces": 64,
+      "triangles": 136,
+      "bounds_min": [
+        -1.115,
+        -1.25,
+        -0.06
+      ],
+      "bounds_max": [
+        1.115,
+        0.02,
+        0.56
+      ],
+      "materials": [
+        "glass",
+        "steel",
+        "steel-dark"
+      ],
+      "geometry_sha256": "949babc139330848b9e20f0db8d62f5831466ad3b01051cbf0a7c6e25ab6c995"
+    },
+    {
+      "module": "entry-portico",
+      "vertices": 64,
+      "faces": 46,
+      "triangles": 100,
+      "bounds_min": [
+        -1.12,
+        -1.1,
+        -0.461
+      ],
+      "bounds_max": [
+        1.12,
+        0.02,
+        0.56
+      ],
+      "materials": [
+        "slate",
+        "stone",
+        "timber-dark"
+      ],
+      "geometry_sha256": "15c851cef974ef0458aaca4512df6d037098b5f159cb4bc2093bb88c0407bfe1"
+    },
+    {
+      "module": "shop-awning",
+      "vertices": 60,
+      "faces": 44,
+      "triangles": 92,
+      "bounds_min": [
+        -1.62,
+        -1.36,
+        -0.02
+      ],
+      "bounds_max": [
+        1.62,
+        0.02,
+        0.9
+      ],
+      "materials": [
+        "canvas",
+        "iron",
+        "steel-dark"
+      ],
+      "geometry_sha256": "ca9a0b331a0a2beacdc09f33a5521cce1f076c68ddba079aeb8e157021c25bdb"
+    },
+    {
+      "module": "blade-sign",
+      "vertices": 76,
+      "faces": 52,
+      "triangles": 124,
+      "bounds_min": [
+        -0.06,
+        -0.96,
+        -0.3
+      ],
+      "bounds_max": [
+        0.06,
+        0.02,
+        0.34
+      ],
+      "materials": [
+        "iron",
+        "paint"
+      ],
+      "geometry_sha256": "f63c74449c5fa7a05db1cd605e41078eb7bcf5ca591e04ce63738d65f361fd6b"
+    },
+    {
+      "module": "window-box",
+      "vertices": 410,
+      "faces": 744,
+      "triangles": 768,
+      "bounds_min": [
+        -0.72,
+        -0.325,
+        -0.16
+      ],
+      "bounds_max": [
+        0.72,
+        0.02,
+        0.456
+      ],
+      "materials": [
+        "bloom",
+        "iron",
+        "leaf",
+        "leaf-dark",
+        "soil",
+        "timber-dark"
+      ],
+      "geometry_sha256": "a45320bbde590488c60825ce8d1b97ca49dfa2d706c5d88167bee5612ee6e48f"
+    },
+    {
+      "module": "tree-columnar",
+      "vertices": 234,
+      "faces": 418,
+      "triangles": 444,
+      "bounds_min": [
+        -0.943,
+        -0.912,
+        0.0
+      ],
+      "bounds_max": [
+        0.97,
+        0.905,
+        8.273
+      ],
+      "materials": [
+        "bark",
+        "cypress",
+        "leaf",
+        "leaf-dark"
+      ],
+      "geometry_sha256": "62d4adf2021c348bf151be303bb6f8fb9a62794ef32f325cf16aa1eef9002856"
+    },
+    {
+      "module": "tree-conifer",
+      "vertices": 240,
+      "faces": 192,
+      "triangles": 452,
+      "bounds_min": [
+        -1.973,
+        -2.068,
+        0.0
+      ],
+      "bounds_max": [
+        2.1,
+        2.068,
+        8.65
+      ],
+      "materials": [
+        "bark",
+        "pine",
+        "pine-dark"
+      ],
+      "geometry_sha256": "8d20ebfcee56069bf8c006211ac325284a633a259aea687f4243b86bb527af2f"
+    },
+    {
+      "module": "tree-canopy",
+      "vertices": 354,
+      "faces": 602,
+      "triangles": 664,
+      "bounds_min": [
+        -3.105,
+        -2.998,
+        0.0
+      ],
+      "bounds_max": [
+        3.217,
+        2.311,
+        7.581
+      ],
+      "materials": [
+        "bark",
+        "leaf",
+        "leaf-dark",
+        "leaf-light"
+      ],
+      "geometry_sha256": "c865bd3b171c1a40cf5d5c5a8fbd512fdf893933781b82d699cc8eb161fa76a3"
+    },
+    {
+      "module": "civic-cupola",
+      "vertices": 272,
+      "faces": 204,
+      "triangles": 456,
+      "bounds_min": [
+        -1.65,
+        -1.65,
+        0.0
+      ],
+      "bounds_max": [
+        1.65,
+        1.65,
+        5.25
+      ],
+      "materials": [
+        "clock-face",
+        "copper",
+        "iron",
+        "stone"
+      ],
+      "geometry_sha256": "4db26cccd43d2f1cdbb6aaa09d9ea10e6922a32387ecd51351d17d96ca3af8be"
+    },
+    {
+      "module": "hospital-helipad",
+      "vertices": 376,
+      "faces": 280,
+      "triangles": 648,
+      "bounds_min": [
+        -3.45,
+        -3.45,
+        0.0
+      ],
+      "bounds_max": [
+        3.45,
+        3.45,
+        0.62
+      ],
+      "materials": [
+        "beacon",
+        "clock-face",
+        "pad",
+        "safety-yellow",
+        "steel-dark"
+      ],
+      "geometry_sha256": "6bbc468dbe7e89b29213894a815f41293e61062141b3e91c2e76645920783a50"
+    }
+  ]
+}

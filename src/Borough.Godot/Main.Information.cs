@@ -608,6 +608,15 @@ public partial class Main
             case "far-fade":
                 FarFadeStudy(words);
                 break;
+            case "body-look":
+                BodyLookStudy(words);
+                break;
+            case "coherence":
+                CoherenceStudy(words);
+                break;
+            case "sockets":
+                FamilySocketsStudy(words);
+                break;
             case "exact-bodies":
                 ExactBodyStudy(words);
                 break;

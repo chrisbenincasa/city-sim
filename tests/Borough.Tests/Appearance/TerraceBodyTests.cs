@@ -184,11 +184,16 @@ public sealed class TerraceBodyTests
             {
                 var facts = new BuildingFacts((face * 100) + (ulong)i, "dwelling", frontage, 12, 2 + (i % 2), BlockPattern.Perimeter,
                     LotTable.Housing, 0, face, StreetSide.Left, Offset: (frontage * i) + 1, ParcelFrontage: frontage);
-                TerraceBody terrace = FamilyPicker.Pick(preset, World, facts).Family!.Body!.Terrace!;
+                AppearanceFamily family = FamilyPicker.Pick(preset, World, facts).Family!;
                 all++;
-                if (!terrace.Period) continue;
-                if (terrace.Contemporary) con++;
-                else mid++;
+                if (family.Body!.Terrace is { } terrace)
+                {
+                    if (!terrace.Period) continue;
+                    if (terrace.Contemporary) con++;
+                    else mid++;
+                }
+                else if (family.Id.Contains("contemporary", StringComparison.Ordinal)) con++;
+                else if (family.Id.Contains("midcentury", StringComparison.Ordinal)) mid++;
             }
         }
 

@@ -84,6 +84,7 @@ public static partial class FamilyBodyBuilder
         if (IsPerimeter(shape.Variant))
         {
             BuildPerimeter(writer, bounds, rects, ring, attached, total, shape, detail);
+            if (detail == FamilyBodyDetail.Near) EmitMidriseSockets(mesh, shape, bounds, rects, total, ring);
             return mesh;
         }
 
@@ -132,6 +133,7 @@ public static partial class FamilyBodyBuilder
             }
         }
 
+        if (detail == FamilyBodyDetail.Near) EmitMidriseSockets(mesh, shape, bounds, rects, total, ring);
         return mesh;
     }
 

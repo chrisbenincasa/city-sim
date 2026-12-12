@@ -40,7 +40,9 @@ public readonly record struct BuildingFacts(
     ParkingForm Parking = ParkingForm.None,
     bool Corner = false,
     int Offset = 0,
-    int ParcelFrontage = 0)
+    int ParcelFrontage = 0,
+    int EastMetres = int.MinValue,
+    int NorthMetres = int.MinValue)
 {
     /// <summary>Reads the facts of the live Building in <paramref name="slot"/>.</summary>
     /// <returns><c>false</c> where the slot is dead or the Building has no Lot or no footprint.</returns>
@@ -63,6 +65,10 @@ public readonly record struct BuildingFacts(
         {
             return false;
         }
+
+        LandRectangle footBounds = lots.FootprintBounds(lot);
+        int eastMetres = ((footBounds.X * 2) + footBounds.Width) * Tiles.Metres / 2;
+        int northMetres = ((footBounds.Y * 2) + footBounds.Height) * Tiles.Metres / 2;
 
         bool alongA = LotGeometry.Front(world, lot).Y != 0;
         LandRectangle parcel = lots.ParcelBounds(lot);
@@ -101,7 +107,9 @@ public readonly record struct BuildingFacts(
             },
             IsCorner(world.Roads.Streets, lots, lot),
             address.Exists ? address.Offset.Raw : 0,
-            alongA ? parcel.Width : parcel.Height);
+            alongA ? parcel.Width : parcel.Height,
+            eastMetres,
+            northMetres);
         return true;
     }
 

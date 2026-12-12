@@ -21,17 +21,23 @@ public sealed class FamilyBodyMesh
 {
     private readonly List<(string Part, ShellMesh Mesh)> _parts = [];
     private readonly List<FamilyDoor> _doors = [];
+    private readonly List<BodySocket> _sockets = [];
 
     public IReadOnlyList<(string Part, ShellMesh Mesh)> Parts => _parts;
 
     /// <summary>The street doors, west to east along the frontage.</summary>
     public IReadOnlyList<FamilyDoor> Doors => _doors;
 
+    /// <summary>Near-band architectural detail attachment sockets in Godot Y-up local space.</summary>
+    public IReadOnlyList<BodySocket> Sockets => _sockets;
+
     internal void AddDoor(FamilyDoor door)
     {
         int at = _doors.FindIndex(d => d.Across > door.Across);
         _doors.Insert(at < 0 ? _doors.Count : at, door);
     }
+
+    internal void AddSocket(BodySocket socket) => _sockets.Add(socket);
 
     internal ShellMesh Part(string name)
     {
@@ -84,6 +90,7 @@ public static partial class FamilyBodyBuilder
         if (body.Tower is not null) throw new ArgumentException("A tower body must be built with BuildTower().", nameof(body));
         if (body.Midrise is not null) throw new ArgumentException("A mid-rise body must be built with BuildMidrise().", nameof(body));
         if (body.House is not null) throw new ArgumentException("A house body must be built with BuildHouse().", nameof(body));
+        if (body.Composed is not null) return BuildComposed(body, frontage, depth, storeys, attached, corner: false, ring: false, place, FamilyBodyDetail.Near);
         if (body.Terrace is { } terrace) return BuildTerrace(body, terrace, frontage, depth, storeys, attached, place);
         if (body.Apartment is { } apartment && Drawn(apartment, storeys) != ApartmentForm.Parapet)
         {
@@ -190,6 +197,7 @@ public static partial class FamilyBodyBuilder
             }
         }
 
+        EmitBlockSockets(mesh, body, frontage, depth, storeys);
         return mesh;
     }
 
@@ -670,7 +678,7 @@ public static partial class FamilyBodyBuilder
             Polygon("far-facade", points, uvs, cell);
         }
 
-        private void Quad(string part, Vector3 a, Vector3 b, Vector3 c, Vector3 d) => Polygon(part, [a, b, c, d]);
+        public void Quad(string part, Vector3 a, Vector3 b, Vector3 c, Vector3 d) => Polygon(part, [a, b, c, d]);
 
         private void Polygon(string part, ReadOnlySpan<Vector3> points, ReadOnlySpan<Vector2> gridUvs, int cell)
         {
