@@ -1,4 +1,5 @@
 using Borough.Core.Arithmetic;
+using Borough.Core.Invariants;
 using Borough.Core.Quantities;
 using Borough.Core.Rules;
 using Borough.Core.Space;
@@ -39,6 +40,40 @@ public sealed partial class World
     private int[] _importGate = [];
     private int[] _importDistrict = [];
     private long[] _importPrice = [];
+
+    // A reserve Utility's scratch, per District slot: what its tower Bins held when the settle
+    // opened, what they can hold, the room they had left after the Day's drain, what the Day drew
+    // out of them for consumers here, and what the refill put back.
+    private long[] _utilityReserveLevel = [];
+    private long[] _utilityReserveCapacity = [];
+    private long[] _utilityReserveSpace = [];
+    private long[] _utilityDrained = [];
+    private long[] _utilityFilled = [];
+    private long[] _utilityFromReserve = [];
+
+    // What an idle District's roads have still to take out of the refill it accepts. Zero for a
+    // District with a consumer or a plant, which owes its road loss out of its need instead.
+    private long[] _utilityRefillOwed = [];
+
+    // What a pass opened a District's source and sink edges at, so the pass that follows can read
+    // back what each one carried, and what pass 1 left of each District's own production.
+    private long[] _utilitySurplusLeft = [];
+    private long[] _utilityOffered = [];
+    private long[] _utilityWanted = [];
+
+    // One District's proportional split, per District slot. The basis total is what its tower Bins
+    // hold or can hold, exactly rather than saturated at UtilityFlowTable.Bound, because it divides
+    // every share and a ceiling on it would skew the split instead of understating a counter. Int128
+    // because enough Bins at adr/0065's permitted ceiling overflow a long between them.
+    private Int128[] _towerBasisWhole = [];
+    private long[] _towerLeftToPlace = [];
+
+    // The tower Bins of the Utility being settled, in ascending Bin slot order, with the District
+    // each one stands in. Recomputed at each settle: membership follows the Bins and the watershed,
+    // and nothing outside the settle reads it.
+    private int[] _reserveBins = [];
+    private int[] _reserveBinDistricts = [];
+    private int _reserveBinCount;
 
     // The max-flow residual network, (Districts + 2)² entries with the source and the sink last.
     // A matrix rather than an edge list because the District count is small and a dense residual
@@ -81,6 +116,54 @@ public sealed partial class World
 
         return flow == Rows.NoSlot ? Ratio.Zero : UtilityFlows.Delivered[flow];
     }
+
+    /// <summary>Totals a District's current reserve from Building-owned Bins without changing it.</summary>
+    /// <remarks>Totals saturate at UtilityFlowTable.Bound, like the settle's reserve totals.</remarks>
+    public (long Level, long Capacity) ReadUtilityReserve(int districtSlot, ResourceId utility)
+    {
+        long level = 0;
+        long capacity = 0;
+
+        for (int bin = 0; bin < Bins.Rows.SlotCount; bin++)
+        {
+            int district = TowerDistrictOf(bin, utility);
+
+            if (district == Rows.NoSlot || district != districtSlot)
+            {
+                continue;
+            }
+
+            level = UtilityFlowTable.Total(level, Bins.LevelAt(bin), 1);
+            capacity = UtilityFlowTable.Total(capacity, Bins.Capacity[bin], 1);
+        }
+
+        return (level, capacity);
+    }
+
+    /// <summary>
+    /// The District slot a tower Bin of <paramref name="utility"/> stands in, or
+    /// <see cref="Rows.NoSlot"/> where <paramref name="bin"/> is no tower of it.
+    /// </summary>
+    /// <remarks>
+    /// <b>A tower is a Building-owned Bin of the Utility, and its District is its Lot's</b> — the
+    /// chain <c>RuleEngine.MarketRow</c> walks, because a Building carries no District handle and
+    /// must not. One definition for <see cref="CollectReserves"/> and for
+    /// <see cref="ReadUtilityReserve"/>, so what a panel reads is what the settle moved.
+    /// </remarks>
+    private int TowerDistrictOf(int bin, ResourceId utility) =>
+        Bins.Rows.IsLive(bin)
+        && Bins.Resource[bin] == utility
+        && Bins.OwnerKind[bin] == BinOwnerKind.Building
+        && Buildings.Rows.TryResolve(Bins.Owner[bin], out int building)
+        && Lots.Rows.TryResolve(Buildings.Lot[building], out int lot)
+        && Districts.Rows.TryResolve(
+            DistrictsInCells.Of(
+                DistrictCells,
+                CellGrid.ToCells(Lots.East[lot]),
+                CellGrid.ToCells(Lots.North[lot])),
+            out int district)
+            ? district
+            : Rows.NoSlot;
 
     /// <summary>Rebuilds the Pool-to-network index from the rows' own saved handles.</summary>
     internal void RebuildUtilityFlows()
@@ -143,8 +226,9 @@ public sealed partial class World
     /// <para>
     /// <b>The Pool row goes with it, which is the one place <see cref="FitDistrictPools"/>' "adds and
     /// never removes" does not hold.</b> That rule protects the stock standing in a Good's Pool, and
-    /// a delivered Utility has none — <c>storage</c> is 0 and <c>adr/0139</c> makes a Pool a market
-    /// rather than a store. Left behind, the row is an undelivered Resource that
+    /// a delivered Utility's Pool holds none — <c>adr/0139</c> makes a Pool a market rather than a
+    /// store, and a reserve Utility's carry-over stands in Building Bins, which this does not touch.
+    /// Left behind, the row is an undelivered Resource that
     /// <see cref="RepriceDistrictPools"/> no longer skips, so it reprices against a zero import
     /// ceiling and runs away from below, which is what <c>adr/0050</c> names.
     /// </para>
@@ -185,8 +269,9 @@ public sealed partial class World
 
     /// <summary>Closes the network a dying District's Pool row carried, if it had one.</summary>
     /// <remarks>
-    /// There is nothing to hand an heir. A delivered Utility has no stock in this slice, and what
-    /// these rows hold is one Day's flow through a network that no longer exists.
+    /// There is nothing to hand an heir. The network row holds no stock — a reserve Utility's stock
+    /// stands in Building Bins and stays there as a plain local Bin — and what this row holds is one
+    /// Day's flow through a network that no longer exists.
     /// </remarks>
     internal void RetireUtilityFlow(int poolSlot)
     {
@@ -221,13 +306,23 @@ public sealed partial class World
     /// moment its roads outrun its plants.
     /// </para>
     /// <para>
-    /// Nothing is woken. A delivered-Utility term never blocks — <c>RuleEngine.Check</c> serves it
-    /// short instead — so no Rule Instance is ever asleep on one of these rows, and a Rule that
-    /// fired at zero applications re-armed on its own rate.
+    /// <b>A Utility declaring <c>storage = "reserve"</c> has three more steps, and
+    /// <see cref="TransmitReserves"/> is where they are.</b> Its carry-over stands in the Bins of the
+    /// Buildings holding it rather than in any row here, so the settle drains those Bins to cover
+    /// what production could not and refills them with what the Day had left over.
     /// </para>
     /// <para>
-    /// Unused supply is lost and the fraction is recomputed from scratch, so a Day that produced
-    /// nothing delivers nothing however large yesterday's surplus was.
+    /// Nothing on a network row is woken. A delivered-Utility term never blocks —
+    /// <c>RuleEngine.Check</c> serves it short instead — so no Rule Instance is ever asleep on one of
+    /// these rows, and a Rule that fired at zero applications re-armed on its own rate. ⚠ <b>A tower
+    /// Bin is an ordinary Bin and its wait lists are drained</b>, because a Rule may hold a
+    /// <c>local</c> term on a reserve Utility; <see cref="Deposit"/> and <see cref="Withdraw"/> are
+    /// what the reserve moves through.
+    /// </para>
+    /// <para>
+    /// Supply no reserve absorbs is lost and the fraction is recomputed from scratch, so a Day that
+    /// produced nothing delivers nothing beyond what its reserves hold, however large yesterday's
+    /// surplus was.
     /// </para>
     /// <para>
     /// <b>Imports come last, after the local cover and the transfer</b>, because a plant's output is
@@ -273,6 +368,13 @@ public sealed partial class World
         Grow(ref _utilityImportPaid, districts);
         Grow(ref _utilityShort, districts);
 
+        bool reserve = Rules.HasReserve(utility);
+
+        if (reserve)
+        {
+            CollectReserves(utility, districts);
+        }
+
         long loss = Rules.LossPerRoadTile(utility);
         bool anySurplus = false;
         bool anyDeficit = false;
@@ -308,12 +410,24 @@ public sealed partial class World
             long produced = UtilityFlows.Produced[flow];
 
             // A District with neither a consumer nor a plant runs no network, so its roads lose
-            // nothing. One with either owes its whole road length, and owes it before anybody in it
-            // is served.
-            long tiles = demanded > 0 || produced > 0 ? _utilityAdjacency.RoadTilesOf(district) : 0;
+            // nothing out of the city's supply. One with either owes its whole road length, and owes
+            // it before anybody in it is served.
+            bool running = demanded > 0 || produced > 0;
+
+            long tiles = running ? _utilityAdjacency.RoadTilesOf(district) : 0;
             long owed = UtilityFlowTable.Total(0, loss, tiles);
             long need = UtilityFlowTable.Total(demanded, loss, tiles);
             long local = produced < need ? produced : need;
+
+            // Leakage is a toll on flow, so an idle District holding towers pays its road length out
+            // of the refill it takes rather than out of a need the max-flow would serve. One that
+            // takes no refill — full towers, or none — moves no water and loses none.
+            if (reserve)
+            {
+                _utilityRefillOwed[district] = running || _utilityReserveCapacity[district] <= 0
+                    ? 0
+                    : UtilityFlowTable.Total(0, loss, _utilityAdjacency.RoadTilesOf(district));
+            }
 
             _utilityOwed[district] = owed;
             _utilityServed[district] = local;
@@ -329,7 +443,16 @@ public sealed partial class World
         int gates = anyDeficit ? ListImportGates(utility) : 0;
         long paid = 0;
 
-        if (anyDeficit && (anySurplus || gates > 0))
+        if (reserve)
+        {
+            // The reserve passes are worth opening a residual for even with nothing to transmit: a
+            // District's own towers can cover its own deficit, and its own production can refill them.
+            if (anySurplus || anyDeficit || _reserveBinCount > 0)
+            {
+                paid = TransmitReserves(utility, districts, gates);
+            }
+        }
+        else if (anyDeficit && (anySurplus || gates > 0))
         {
             Transmit(utility, districts);
 
@@ -371,6 +494,15 @@ public sealed partial class World
             UtilityFlows.Received[flow] = served;
             UtilityFlows.Imported[flow] = _utilityImported[district];
             UtilityFlows.ImportPaid[flow] = new Money(_utilityImportPaid[district]);
+
+            // Written on every settle rather than only on a reserve Utility's, so a reload that drops
+            // the storage mode leaves no figure standing from the Rules that are gone.
+            UtilityFlows.FromReserve[flow] = reserve
+                ? UtilityFlowTable.Total(0, _utilityFromReserve[district], 1)
+                : 0;
+            UtilityFlows.ToReserve[flow] = reserve
+                ? UtilityFlowTable.Total(0, _utilityFilled[district], 1)
+                : 0;
             UtilityFlows.Produced[flow] = 0;
             UtilityFlows.Demanded[flow] = 0;
         }
@@ -403,8 +535,34 @@ public sealed partial class World
     /// </remarks>
     private void Transmit(ResourceId utility, int districts)
     {
+        int nodes = OpenResidual(utility, districts);
         int source = districts;
         int sink = districts + 1;
+
+        for (int district = 0; district < districts; district++)
+        {
+            _utilityResidual[(source * nodes) + district] = _utilitySurplus[district];
+            _utilityResidual[(district * nodes) + sink] = _utilityDeficit[district];
+        }
+
+        while (Augment(nodes, source, sink))
+        {
+        }
+
+        for (int district = 0; district < districts; district++)
+        {
+            // What the sink edge carried is what this District took off the network.
+            _utilityServed[district] +=
+                _utilityDeficit[district] - _utilityResidual[(district * nodes) + sink];
+        }
+    }
+
+    /// <summary>
+    /// Clears the residual network, lays the links in it, and answers how many nodes it has. The
+    /// source and the sink are the last two, with no capacity on either until a pass gives them one.
+    /// </summary>
+    private int OpenResidual(ResourceId utility, int districts)
+    {
         int nodes = districts + 2;
 
         Grow(ref _utilityResidual, nodes * nodes);
@@ -427,6 +585,55 @@ public sealed partial class World
             _utilityResidual[(link.Higher * nodes) + link.Lower] = capacity;
         }
 
+        return nodes;
+    }
+
+    /// <summary>
+    /// Settles a Utility that keeps a reserve: production, then the reserves, then the refill, on one
+    /// residual network.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Five steps in the order <c>plans/utilities.md</c> sets, three of them passes of
+    /// <see cref="Augment"/>.</b> Production covers local need and then crosses the links; each
+    /// District's own reserve covers what is left of its own deficit, before any link; a reserve with
+    /// anything left over exports it over whatever link capacity production did not use; the Day's
+    /// leftover production refills the District's own towers; and what is still left reaches a
+    /// neighbor's towers over the links. Anything after that is lost.
+    /// </para>
+    /// <para>
+    /// <b>An idle District's road loss rides on the refill</b> (<see cref="TakeRefillToll"/>) rather
+    /// than on a need the two delivery passes would serve, so towers nobody draws on compete with no
+    /// consumer for a short Day's supply.
+    /// </para>
+    /// <para>
+    /// <b>⚠ No pass can take back what an earlier one delivered.</b> An augmenting path leaves the
+    /// source on a source edge and enters the sink on a sink edge, both of them forward, because the
+    /// search expands neither node — so flow on those edges only ever grows, whatever a later pass
+    /// reroutes between them.
+    /// </para>
+    /// <para>
+    /// <b>The source and sink capacities are rewritten between passes and the link capacities are
+    /// not.</b> Each pass asks a different question of the same network, and what the links have left
+    /// is the previous pass's answer. Rewriting a source or sink edge is safe for the reason above:
+    /// the flow already on it stands in the reverse entry, which no path can reach.
+    /// </para>
+    /// <para>
+    /// <b>No District is both a source and a sink in the same pass</b>, because the local step before
+    /// each one takes the smaller of the two and leaves at most one standing.
+    /// </para>
+    /// </remarks>
+    private long TransmitReserves(ResourceId utility, int districts, int gates)
+    {
+        int nodes = OpenResidual(utility, districts);
+        int source = districts;
+        int sink = districts + 1;
+
+        Grow(ref _utilitySurplusLeft, districts);
+        Grow(ref _utilityOffered, districts);
+        Grow(ref _utilityWanted, districts);
+
+        // Pass 1: production to deficit, which is the whole of what a Utility with no reserve does.
         for (int district = 0; district < districts; district++)
         {
             _utilityResidual[(source * nodes) + district] = _utilitySurplus[district];
@@ -439,10 +646,359 @@ public sealed partial class World
 
         for (int district = 0; district < districts; district++)
         {
-            // What the sink edge carried is what this District took off the network.
             _utilityServed[district] +=
                 _utilityDeficit[district] - _utilityResidual[(district * nodes) + sink];
+            _utilitySurplusLeft[district] = _utilityResidual[(source * nodes) + district];
         }
+
+        // A District's own reserve covers what is left of its own deficit, before any link is used.
+        for (int district = 0; district < districts; district++)
+        {
+            long want = _utilityResidual[(district * nodes) + sink];
+            long held = _utilityReserveLevel[district];
+            long drawn = held < want ? held : want;
+
+            if (drawn <= 0)
+            {
+                continue;
+            }
+
+            _utilityResidual[(district * nodes) + sink] = want - drawn;
+            _utilityDrained[district] += drawn;
+            _utilityServed[district] += drawn;
+            _utilityFromReserve[district] += drawn;
+        }
+
+        // Pass 2: what the reserves still hold, over whatever link capacity pass 1 left free. The
+        // source edges carry reserve now rather than production, so what each one gives up is
+        // unambiguously an export from that District's towers.
+        for (int district = 0; district < districts; district++)
+        {
+            _utilityOffered[district] =
+                _utilityReserveLevel[district] - _utilityDrained[district];
+            _utilityWanted[district] = _utilityResidual[(district * nodes) + sink];
+            _utilityResidual[(source * nodes) + district] = _utilityOffered[district];
+            _utilityResidual[(district * nodes) + source] = 0;
+        }
+
+        while (Augment(nodes, source, sink))
+        {
+        }
+
+        for (int district = 0; district < districts; district++)
+        {
+            long taken = _utilityWanted[district] - _utilityResidual[(district * nodes) + sink];
+
+            _utilityDrained[district] +=
+                _utilityOffered[district] - _utilityResidual[(source * nodes) + district];
+            _utilityServed[district] += taken;
+            _utilityFromReserve[district] += taken;
+        }
+
+        DrainReserves(districts);
+
+        // Pass 3: Outside Connection imports cover whatever production and reserves still left
+        // short. Reserves are drawn before paying to import, and imports never refill towers.
+        long paid = gates > 0 ? Import(utility, districts, gates) : 0;
+
+        MeasureReserveSpace(districts);
+
+        // The Day's leftover production refills its own District's towers first, and an idle
+        // District's roads take their toll out of what arrives before any of it lands.
+        for (int district = 0; district < districts; district++)
+        {
+            long room = _utilityReserveSpace[district];
+
+            if (room <= 0)
+            {
+                continue;
+            }
+
+            long taking = UtilityFlowTable.Total(room, _utilityRefillOwed[district], 1);
+            long left = _utilitySurplusLeft[district];
+            long taken = left < taking ? left : taking;
+
+            if (taken <= 0)
+            {
+                continue;
+            }
+
+            _utilitySurplusLeft[district] = left - taken;
+            _utilityFilled[district] += TakeRefillToll(district, taken);
+        }
+
+        // Pass 4: the rest of the production into the rest of the reserve space and the toll still
+        // owed on it. The sink edges carry room now rather than unserved demand — a consumer this Day
+        // could not reach gets nothing, and what would have gone to it fills a tower instead.
+        for (int district = 0; district < districts; district++)
+        {
+            _utilityWanted[district] = _utilityReserveSpace[district] > 0
+                ? UtilityFlowTable.Total(
+                    _utilityReserveSpace[district] - _utilityFilled[district],
+                    _utilityRefillOwed[district],
+                    1)
+                : 0;
+            _utilityResidual[(source * nodes) + district] = _utilitySurplusLeft[district];
+            _utilityResidual[(district * nodes) + source] = 0;
+            _utilityResidual[(district * nodes) + sink] = _utilityWanted[district];
+            _utilityResidual[(sink * nodes) + district] = 0;
+        }
+
+        while (Augment(nodes, source, sink))
+        {
+        }
+
+        for (int district = 0; district < districts; district++)
+        {
+            _utilityFilled[district] += TakeRefillToll(
+                district,
+                _utilityWanted[district] - _utilityResidual[(district * nodes) + sink]);
+        }
+
+        FillReserves(districts);
+
+        return paid;
+    }
+
+    /// <summary>
+    /// Pays what an idle District's roads are still owed out of a refill it has just taken, and
+    /// answers what is left of that refill to put in its towers.
+    /// </summary>
+    /// <remarks>
+    /// The toll is a first claim on the refill, as the road loss is a first claim on what a running
+    /// District gathers. It is zero for a District with a consumer or a plant, which owes its roads
+    /// out of its need instead, so this leaves such a District's refill whole.
+    /// </remarks>
+    private long TakeRefillToll(int district, long arriving)
+    {
+        if (arriving <= 0)
+        {
+            return 0;
+        }
+
+        long owed = _utilityRefillOwed[district];
+        long paid = arriving < owed ? arriving : owed;
+
+        _utilityRefillOwed[district] = owed - paid;
+
+        return arriving - paid;
+    }
+
+    /// <summary>
+    /// Finds the tower Bins of one reserve Utility and totals what each District's towers hold and
+    /// could hold.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A tower is what <see cref="TowerDistrictOf"/> answers a District for.</b> The list comes out
+    /// in ascending Bin slot order, which is what makes the splits below reproducible across a save
+    /// and a reload.
+    /// </para>
+    /// <para>
+    /// <b>⚠ The totals saturate at <see cref="UtilityFlowTable.Bound"/></b>, because they become
+    /// source and sink capacities in the residual matrix and that is the headroom it is sized for. A
+    /// saturated total is below the true one, so the settle offers less than the towers hold and the
+    /// splits stay exact.
+    /// </para>
+    /// </remarks>
+    private void CollectReserves(ResourceId utility, int districts)
+    {
+        Grow(ref _utilityReserveLevel, districts);
+        Grow(ref _utilityReserveCapacity, districts);
+        Grow(ref _utilityReserveSpace, districts);
+        Grow(ref _utilityDrained, districts);
+        Grow(ref _utilityFilled, districts);
+        Grow(ref _utilityFromReserve, districts);
+        Grow(ref _utilityRefillOwed, districts);
+
+        Array.Clear(_utilityReserveLevel, 0, districts);
+        Array.Clear(_utilityReserveCapacity, 0, districts);
+        Array.Clear(_utilityReserveSpace, 0, districts);
+        Array.Clear(_utilityDrained, 0, districts);
+        Array.Clear(_utilityFilled, 0, districts);
+        Array.Clear(_utilityFromReserve, 0, districts);
+        Array.Clear(_utilityRefillOwed, 0, districts);
+
+        _reserveBinCount = 0;
+
+        for (int bin = 0; bin < Bins.Rows.SlotCount; bin++)
+        {
+            int district = TowerDistrictOf(bin, utility);
+
+            if (district == Rows.NoSlot)
+            {
+                continue;
+            }
+
+            Grow(ref _reserveBins, _reserveBinCount + 1);
+            Grow(ref _reserveBinDistricts, _reserveBinCount + 1);
+
+            _reserveBins[_reserveBinCount] = bin;
+            _reserveBinDistricts[_reserveBinCount] = district;
+            _reserveBinCount++;
+
+            _utilityReserveLevel[district] = UtilityFlowTable.Total(
+                _utilityReserveLevel[district], Bins.LevelAt(bin), 1);
+            _utilityReserveCapacity[district] = UtilityFlowTable.Total(
+                _utilityReserveCapacity[district], Bins.Capacity[bin], 1);
+        }
+    }
+
+    /// <summary>Totals the room each District's towers have left, after the Day's drain.</summary>
+    /// <remarks>
+    /// ⚠ <b>Taken after the drain rather than with the levels</b>, because draining a tower is what
+    /// makes room in it, and a refill measured before the drain would leave the Day's own production
+    /// outside a reserve it had just emptied.
+    /// </remarks>
+    private void MeasureReserveSpace(int districts)
+    {
+        Array.Clear(_utilityReserveSpace, 0, districts);
+
+        for (int at = 0; at < _reserveBinCount; at++)
+        {
+            int district = _reserveBinDistricts[at];
+
+            _utilityReserveSpace[district] = UtilityFlowTable.Total(
+                _utilityReserveSpace[district], BasisOf(_reserveBins[at], draining: false), 1);
+        }
+    }
+
+    /// <summary>
+    /// Takes each District's drain out of its tower Bins, in proportion to what each one holds.
+    /// </summary>
+    private void DrainReserves(int districts) =>
+        SpreadAcrossTowers(districts, _utilityDrained, draining: true);
+
+    /// <summary>Puts each District's refill into its tower Bins, in proportion to their room.</summary>
+    private void FillReserves(int districts) =>
+        SpreadAcrossTowers(districts, _utilityFilled, draining: false);
+
+    /// <summary>
+    /// Moves one total per District through that District's tower Bins, in proportion to what each
+    /// Bin holds when draining or to the room it has when filling.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A floor share per Bin, then one unit each in ascending Bin slot order.</b> That places the
+    /// remainder without a second division and without depending on anything but the slot numbering.
+    /// The remainder is below the count of Bins with a basis, because a sum of floors is above the sum
+    /// less that count; and every one of those Bins keeps at least one unit of headroom unless the
+    /// District moves its whole basis, because <c>floor(total × basis / whole)</c> reaches
+    /// <c>basis</c> only when the total reaches the whole. So the unit the second sweep takes is
+    /// always there.
+    /// </para>
+    /// <para>
+    /// ⚠ <b>The divisor is the District's exact basis total and not
+    /// <see cref="UtilityFlowTable.Total"/>'s saturated one.</b> A Bin's ceiling may be any positive
+    /// <see cref="long"/> (<c>adr/0065</c>), so a District's towers can hold more than
+    /// <see cref="UtilityFlowTable.Bound"/> between them — and dividing by the bound rather than the
+    /// truth makes every share the whole total, which hands the lowest slot everything and the rest
+    /// nothing. <see cref="Int128"/> carries the sum, which <see cref="long"/> cannot for enough Bins
+    /// at that ceiling, and <see cref="IntegerMath.MulDivFloor(long, long, Int128)"/> is the floor
+    /// division that takes it.
+    /// </para>
+    /// <para>
+    /// <b>Through <see cref="Withdraw"/> and <see cref="Deposit"/> rather than into the level</b>,
+    /// which is what keeps <see cref="Invariant.BinLevelIsWithinCapacity"/> checked at the write and
+    /// drains the Bin's wait list. A Rule may hold a <c>local</c> term on a reserve Utility, so
+    /// neither list is provably empty.
+    /// </para>
+    /// </remarks>
+    private void SpreadAcrossTowers(int districts, long[] totals, bool draining)
+    {
+        Grow(ref _towerBasisWhole, districts);
+        Grow(ref _towerLeftToPlace, districts);
+
+        Array.Clear(_towerBasisWhole, 0, districts);
+        Array.Copy(totals, _towerLeftToPlace, districts);
+
+        // Read before anything moves. Withdrawing from a Bin changes both its level and its room, and
+        // the divisor has to be the basis the settle decided its totals against.
+        for (int at = 0; at < _reserveBinCount; at++)
+        {
+            _towerBasisWhole[_reserveBinDistricts[at]] += BasisOf(_reserveBins[at], draining);
+        }
+
+        for (int at = 0; at < _reserveBinCount; at++)
+        {
+            int district = _reserveBinDistricts[at];
+            int bin = _reserveBins[at];
+            long basis = BasisOf(bin, draining);
+
+            if (totals[district] <= 0 || basis <= 0)
+            {
+                continue;
+            }
+
+            long share = IntegerMath.MulDivFloor(
+                totals[district], basis, _towerBasisWhole[district]);
+
+            if (share > _towerLeftToPlace[district])
+            {
+                share = _towerLeftToPlace[district];
+            }
+
+            if (share <= 0)
+            {
+                continue;
+            }
+
+            MoveTowerStock(bin, share, draining);
+            _towerLeftToPlace[district] -= share;
+        }
+
+        for (int at = 0; at < _reserveBinCount; at++)
+        {
+            int district = _reserveBinDistricts[at];
+            int bin = _reserveBins[at];
+
+            if (_towerLeftToPlace[district] <= 0 || BasisOf(bin, draining) <= 0)
+            {
+                continue;
+            }
+
+            MoveTowerStock(bin, 1, draining);
+            _towerLeftToPlace[district]--;
+        }
+
+        for (int district = 0; district < districts; district++)
+        {
+            Invariants.Require(
+                _towerLeftToPlace[district] == 0,
+                Invariant.UtilityReserveIsConserved,
+                district,
+                _towerLeftToPlace[district]);
+        }
+    }
+
+    /// <summary>Moves one share out of a tower Bin, or into it.</summary>
+    private void MoveTowerStock(int bin, long share, bool draining)
+    {
+        if (draining)
+        {
+            Withdraw(Bins.Rows.At(bin), share, Tick);
+        }
+        else
+        {
+            Deposit(Bins.Rows.At(bin), share, Tick);
+        }
+    }
+
+    /// <summary>What one tower Bin's share is proportional to — its level, or the room it has left.</summary>
+    /// <remarks>
+    /// A retuned ceiling can land under a Bin's level, which <c>BinTable.SpaceAt</c> answers as a
+    /// negative. That Bin bleeds down on its own and takes no part in a refill.
+    /// </remarks>
+    private long BasisOf(int bin, bool draining)
+    {
+        if (draining)
+        {
+            return Bins.LevelAt(bin);
+        }
+
+        long room = Bins.SpaceAt(bin);
+
+        return room > 0 ? room : 0;
     }
 
     /// <summary>

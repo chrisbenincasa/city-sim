@@ -75,7 +75,6 @@ public enum HouseholdState : byte
 internal sealed class SchoolingEngine
 {
     private readonly World _world;
-    private readonly WalkScratch _walk = new();
 
     private int[] _universities = [];
     private int[] _enrolled = [];
@@ -326,9 +325,8 @@ internal sealed class SchoolingEngine
                 continue;
             }
 
-            TravelTime cost = WalkRouting.Cost(
-                _world.Roads, mode, door, _world.AccessPoint(university, mode), trips.CrossingCost,
-                _walk);
+            TravelTime cost = _world.Router.Cost(
+                mode, door, _world.AccessPoint(university, mode), trips.CrossingCost, trips.CommuteBudget);
 
             if (!trips.TryRung(cost, out _))
             {
