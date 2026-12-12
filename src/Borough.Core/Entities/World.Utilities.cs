@@ -134,7 +134,7 @@ public sealed partial class World
             }
 
             level = UtilityFlowTable.Total(level, Bins.LevelAt(bin), 1);
-            capacity = UtilityFlowTable.Total(capacity, Bins.Capacity[bin], 1);
+            capacity = UtilityFlowTable.Total(capacity, Bins.CapacityAt(bin), 1);
         }
 
         return (level, capacity);
@@ -840,7 +840,7 @@ public sealed partial class World
             _utilityReserveLevel[district] = UtilityFlowTable.Total(
                 _utilityReserveLevel[district], Bins.LevelAt(bin), 1);
             _utilityReserveCapacity[district] = UtilityFlowTable.Total(
-                _utilityReserveCapacity[district], Bins.Capacity[bin], 1);
+                _utilityReserveCapacity[district], Bins.CapacityAt(bin), 1);
         }
     }
 

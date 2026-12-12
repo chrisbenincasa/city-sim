@@ -942,7 +942,7 @@ public sealed class WaterReserveTests
         {
             int bin = Store(world, tower);
 
-            Assert.InRange(world.Bins.LevelAt(bin), 0, world.Bins.Capacity[bin]);
+            Assert.InRange(world.Bins.LevelAt(bin), 0, world.Bins.CapacityAt(bin));
         }
     }
 

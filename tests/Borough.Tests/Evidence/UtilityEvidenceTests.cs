@@ -1031,7 +1031,7 @@ public sealed class UtilityEvidenceTests
         foreach (int tower in city.Towers)
         {
             int bin = world.FindBin(tower, new ResourceId(1));
-            world.Deposit(world.Bins.Rows.At(bin), world.Bins.Capacity[bin], world.Tick);
+            world.Deposit(world.Bins.Rows.At(bin), world.Bins.CapacityAt(bin), world.Tick);
         }
 
         UtilityEvidence drawn = Drawn(world, city.Home);
@@ -1165,7 +1165,7 @@ public sealed class UtilityEvidenceTests
              pump                 {Where(city.Generator)}
              tower                {Where(city.Towers[0])}
              tower                {Where(city.Towers[1])}
-             tower capacity       {world.Bins.Capacity[world.FindBin(city.Towers[0], water)]} units each
+             tower capacity       {world.Bins.CapacityAt(world.FindBin(city.Towers[0], water))} units each
 
              """);
 
