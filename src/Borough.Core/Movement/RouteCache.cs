@@ -70,12 +70,22 @@ public sealed class RouteCache
 
     private readonly ulong[] _keyOrigin;
     private readonly ulong[] _keyDestination;
+    private readonly ulong[] _keyDetail;
     private readonly int[] _length;
     private readonly ulong[] _used;
 
+    /// <summary>
+    /// The journey's cost, or for a capped entry the ceiling the route is known to exceed.
+    /// </summary>
+    private readonly TravelTime[] _cost;
+    private readonly bool[] _capped;
+    private readonly bool[] _hasPath;
+
     private readonly int[] _segment;
-    private readonly Handle<RoadSegment>[] _handle;
-    private readonly uint[] _epoch;
+
+    // Only node-pair entries are validated Segment by Segment, so only Find allocates these.
+    private Handle<RoadSegment>[] _handle = [];
+    private uint[] _epoch = [];
 
     /// <summary>
     /// Where a route too long for the store is extracted to, so the caller still gets a correct one.
@@ -89,6 +99,7 @@ public sealed class RouteCache
 
     private ulong _clock;
     private uint _seenVersion;
+    private RoadGraph? _seenGraph;
     private int _rotor;
 
     /// <param name="entries">
@@ -118,12 +129,14 @@ public sealed class RouteCache
 
         _keyOrigin = new ulong[slots];
         _keyDestination = new ulong[slots];
+        _keyDetail = new ulong[slots];
         _length = new int[slots];
         _used = new ulong[slots];
+        _cost = new TravelTime[slots];
+        _capped = new bool[slots];
+        _hasPath = new bool[slots];
 
         _segment = new int[slots * _stride];
-        _handle = new Handle<RoadSegment>[slots * _stride];
-        _epoch = new uint[slots * _stride];
 
         Array.Fill(_length, Empty);
     }
@@ -218,16 +231,42 @@ public sealed class RouteCache
         int destination,
         TravelMode mode,
         WalkScratch scratch,
-        out ReadOnlySpan<int> route)
+        out ReadOnlySpan<int> route) =>
+        Find(graph, origin, destination, mode, scratch, out route, out _);
+
+    /// <summary>
+    /// <see cref="Find(RoadGraph, int, int, TravelMode, WalkScratch, out ReadOnlySpan{int})"/>, with
+    /// the route's cost.
+    /// </summary>
+    /// <remarks>
+    /// The mode is part of the key: a walk and a drive between the same two nodes are different
+    /// routes over different subgraphs, and sharing an entry would serve one as the other.
+    /// </remarks>
+    public bool Find(
+        RoadGraph graph,
+        int origin,
+        int destination,
+        TravelMode mode,
+        WalkScratch scratch,
+        out ReadOnlySpan<int> route,
+        out TravelTime cost)
     {
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(scratch);
+
+        if (_handle.Length == 0)
+        {
+            _handle = new Handle<RoadSegment>[_segment.Length];
+            _epoch = new uint[_segment.Length];
+        }
 
         if (_policy == RouteStaleness.Exact && graph.Version != _seenVersion)
         {
             Clear();
             _seenVersion = graph.Version;
         }
+
+        cost = TravelTime.Impassable;
 
         if (!graph.Nodes.Rows.IsLive(origin) || !graph.Nodes.Rows.IsLive(destination))
         {
@@ -236,14 +275,13 @@ public sealed class RouteCache
             return false;
         }
 
-        ulong from = graph.Nodes.Rows.IdAt(origin);
-        ulong to = graph.Nodes.Rows.IdAt(destination);
-        int set = SetOf(from, to);
-        int first = set * Ways;
+        var key = new RouteKey(
+            graph.Nodes.Rows.IdAt(origin), graph.Nodes.Rows.IdAt(destination), (ulong)mode);
+        int first = SetOf(key) * Ways;
 
         for (int slot = first; slot < first + Ways; slot++)
         {
-            if (_length[slot] == Empty || _keyOrigin[slot] != from || _keyDestination[slot] != to)
+            if (_length[slot] == Empty || !Holds(slot, key))
             {
                 continue;
             }
@@ -260,14 +298,204 @@ public sealed class RouteCache
             _used[slot] = _clock;
             Hits++;
             route = _segment.AsSpan(slot * _stride, _length[slot]);
+            cost = _cost[slot];
 
             return true;
         }
 
         Misses++;
 
-        return Insert(graph, origin, destination, mode, scratch, from, to, first, out route);
+        return Insert(graph, origin, destination, mode, scratch, key, first, out route, out cost);
     }
+
+    /// <summary>Flushes the store when the Road Graph has changed since it was last read.</summary>
+    /// <remarks>
+    /// Serial only. <see cref="TryLookup"/> never flushes, so parallel workers can read the store while
+    /// the coordinator alone decides when it is stale.
+    /// </remarks>
+    internal void Synchronize(RoadGraph graph)
+    {
+        if (graph.Version == _seenVersion && ReferenceEquals(graph, _seenGraph))
+        {
+            return;
+        }
+
+        Clear();
+        _seenVersion = graph.Version;
+        _seenGraph = graph;
+    }
+
+    /// <summary>
+    /// Reads an exact-query entry without writing anything, so any number of threads may call it
+    /// while nobody stores.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A capped entry answers <see cref="TravelTime.Impassable"/> to any ceiling at or below the one
+    /// it was capped at, and misses above it. An exact entry answers its cost, or Impassable when the
+    /// cost exceeds <paramref name="ceiling"/>, which is what the capped search itself returns.
+    /// </para>
+    /// <para>
+    /// Exact-query entries hold Arc slots, which a rebuild renumbers, so they are only correct within
+    /// one <see cref="RoadGraph.Version"/>. <see cref="Synchronize"/> enforces that.
+    /// </para>
+    /// </remarks>
+    internal bool TryLookup(
+        RoadGraph graph, in RouteKey key, TravelTime ceiling, bool needPath, out int slot,
+        out TravelTime cost)
+    {
+        cost = TravelTime.Impassable;
+        slot = NoSlot;
+
+        if (graph.Version != _seenVersion || !ReferenceEquals(graph, _seenGraph))
+        {
+            return false;
+        }
+
+        int first = SetOf(key) * Ways;
+
+        for (int at = first; at < first + Ways; at++)
+        {
+            if (_length[at] == Empty || !Holds(at, key))
+            {
+                continue;
+            }
+
+            if (_capped[at])
+            {
+                if (ceiling > _cost[at])
+                {
+                    return false;
+                }
+
+                slot = at;
+
+                return true;
+            }
+
+            if (needPath && !_hasPath[at])
+            {
+                return false;
+            }
+
+            cost = _cost[at] > ceiling ? TravelTime.Impassable : _cost[at];
+            slot = at;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The Arcs an exact-query entry holds, valid until the next store.</summary>
+    internal ReadOnlySpan<int> PathAt(int slot) =>
+        _hasPath[slot] ? _segment.AsSpan(slot * _stride, _length[slot]) : default;
+
+    /// <summary>Counts a serial hit and refreshes its recency. Never called from a worker.</summary>
+    internal void Touch(int slot)
+    {
+        _clock++;
+        _used[slot] = _clock;
+        Hits++;
+    }
+
+    /// <summary>Counts a serial miss. Never called from a worker.</summary>
+    internal void CountMiss() => Misses++;
+
+    /// <summary>
+    /// Stores an exact-query answer. Serial only, and never weakens what the store already knows.
+    /// </summary>
+    /// <param name="graph">The graph the answer was computed on; the store must be synchronised to it.</param>
+    /// <param name="key">The whole query.</param>
+    /// <param name="cost">The search's answer.</param>
+    /// <param name="capped">Whether the answer was Impassable only because of <paramref name="ceiling"/>.</param>
+    /// <param name="ceiling">The ceiling the search ran under.</param>
+    /// <param name="path">The Arcs crossed, when <paramref name="hasPath"/>.</param>
+    /// <param name="hasPath">Whether the search recorded its path.</param>
+    internal void Store(
+        RoadGraph graph, in RouteKey key, TravelTime cost, bool capped, TravelTime ceiling,
+        ReadOnlySpan<int> path, bool hasPath)
+    {
+        if (graph.Version != _seenVersion || !ReferenceEquals(graph, _seenGraph))
+        {
+            return;
+        }
+
+        if (capped)
+        {
+            cost = ceiling;
+            hasPath = false;
+        }
+        else if (hasPath && path.Length > _stride)
+        {
+            TooLong++;
+            hasPath = false;
+        }
+
+        int first = SetOf(key) * Ways;
+        int victim = NoSlot;
+
+        for (int at = first; at < first + Ways; at++)
+        {
+            if (_length[at] != Empty && Holds(at, key))
+            {
+                if (!Improves(at, cost, capped, hasPath))
+                {
+                    return;
+                }
+
+                victim = at;
+
+                break;
+            }
+        }
+
+        if (victim == NoSlot)
+        {
+            victim = Victim(first, key);
+
+            if (victim == NoSlot)
+            {
+                return;
+            }
+
+            if (_length[victim] != Empty)
+            {
+                Evictions++;
+            }
+        }
+
+        int length = hasPath ? path.Length : 0;
+
+        if (hasPath)
+        {
+            path.CopyTo(_segment.AsSpan(victim * _stride, length));
+        }
+
+        _keyOrigin[victim] = key.Origin;
+        _keyDestination[victim] = key.Destination;
+        _keyDetail[victim] = key.Detail;
+        _length[victim] = length;
+        _cost[victim] = cost;
+        _capped[victim] = capped;
+        _hasPath[victim] = hasPath;
+        _clock++;
+        _used[victim] = _clock;
+    }
+
+    private bool Improves(int slot, TravelTime cost, bool capped, bool hasPath)
+    {
+        if (_capped[slot])
+        {
+            return !capped || cost > _cost[slot];
+        }
+
+        return !capped && hasPath && !_hasPath[slot];
+    }
+
+    private bool Holds(int slot, in RouteKey key) =>
+        _keyOrigin[slot] == key.Origin && _keyDestination[slot] == key.Destination
+        && _keyDetail[slot] == key.Detail;
 
     /// <summary>
     /// Drops <paramref name="count"/> entries, advancing a cursor around the store.
@@ -342,8 +570,8 @@ public sealed class RouteCache
     /// conflict misses. A uniform draw cannot see the difference, which is why the spike nearly did
     /// not make the change.
     /// </remarks>
-    private int SetOf(ulong origin, ulong destination) =>
-        (int)((Mix(origin, destination) >> 32) % (uint)_sets);
+    private int SetOf(in RouteKey key) =>
+        (int)((Mix(key.Origin, key.Destination ^ (key.Detail * 0xD6E8FEB86659FD93UL)) >> 32) % (uint)_sets);
 
     /// <summary>splitmix64's finaliser over a node-id pair.</summary>
     /// <remarks>
@@ -392,11 +620,12 @@ public sealed class RouteCache
         int destination,
         TravelMode mode,
         WalkScratch scratch,
-        out ReadOnlySpan<int> route)
+        out ReadOnlySpan<int> route,
+        out TravelTime cost)
     {
         scratch.Begin(graph.Nodes.Rows.SlotCount, recordPath: true);
         scratch.Seed(origin, TravelTime.Zero);
-        scratch.Search(graph, mode, destination, destination, TravelTime.Zero, TravelTime.Zero);
+        cost = scratch.Search(graph, mode, destination, destination, TravelTime.Zero, TravelTime.Zero);
 
         if (scratch.Arrived != destination)
         {
@@ -425,25 +654,25 @@ public sealed class RouteCache
         int destination,
         TravelMode mode,
         WalkScratch scratch,
-        ulong from,
-        ulong to,
+        RouteKey key,
         int first,
-        out ReadOnlySpan<int> route)
+        out ReadOnlySpan<int> route,
+        out TravelTime cost)
     {
-        int victim = Victim(first, from, to);
+        int victim = Victim(first, key);
 
         if (victim == NoSlot)
         {
             // The set is full and this policy displaces nothing, so the route is computed, served and
             // discarded. Correct, and it is the whole of what RouteEviction.None costs.
-            return Serve(graph, origin, destination, mode, scratch, out route);
+            return Serve(graph, origin, destination, mode, scratch, out route, out cost);
         }
 
         int at = victim * _stride;
 
         scratch.Begin(graph.Nodes.Rows.SlotCount, recordPath: true);
         scratch.Seed(origin, TravelTime.Zero);
-        scratch.Search(graph, mode, destination, destination, TravelTime.Zero, TravelTime.Zero);
+        cost = scratch.Search(graph, mode, destination, destination, TravelTime.Zero, TravelTime.Zero);
 
         if (scratch.Arrived != destination)
         {
@@ -484,9 +713,13 @@ public sealed class RouteCache
             _epoch[at + i] = graph.Segments.Epoch[segment];
         }
 
-        _keyOrigin[victim] = from;
-        _keyDestination[victim] = to;
+        _keyOrigin[victim] = key.Origin;
+        _keyDestination[victim] = key.Destination;
+        _keyDetail[victim] = key.Detail;
         _length[victim] = length;
+        _cost[victim] = cost;
+        _capped[victim] = false;
+        _hasPath[victim] = true;
         _clock++;
         _used[victim] = _clock;
 
@@ -505,7 +738,7 @@ public sealed class RouteCache
     /// outright, and a Tick would make eviction order depend on when a lookup happened rather than on
     /// what happened.
     /// </remarks>
-    private int Victim(int first, ulong from, ulong to)
+    private int Victim(int first, in RouteKey key)
     {
         for (int slot = first; slot < first + Ways; slot++)
         {
@@ -526,7 +759,7 @@ public sealed class RouteCache
                 // Counter-based and drawn from the arriving key, so two identical cities evict
                 // identically. A stream would be a second source of order in a structure whose whole
                 // claim is that a hit equals a miss.
-                return first + (int)((Mix(from, to) >> 16) % Ways);
+                return first + (int)((Mix(key.Origin, key.Destination ^ key.Detail) >> 16) % Ways);
 
             case RouteEviction.Mru:
                 {
@@ -560,3 +793,9 @@ public sealed class RouteCache
         }
     }
 }
+
+/// <summary>
+/// What a <see cref="RouteCache"/> entry answers. Node-pair entries carry node ids and the mode;
+/// exact-query entries carry two packed Addresses and every other input of the query.
+/// </summary>
+internal readonly record struct RouteKey(ulong Origin, ulong Destination, ulong Detail);

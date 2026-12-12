@@ -158,12 +158,17 @@ public sealed class CarParkResidency
             return;
         }
 
+        // Doubling, so a city laying Streets one at a time copies the lists O(log n) times, not n.
         if (_head.Length < wanted)
         {
-            Array.Resize(ref _head, wanted);
-            Array.Resize(ref _tail, wanted);
+            int size = _head.Length * 2 < wanted ? wanted : _head.Length * 2;
+            Array.Resize(ref _head, size);
+            Array.Resize(ref _tail, size);
         }
 
+        // Spare capacity may hold a longer table's lists from before a rebuild.
+        Array.Clear(_head, Segments, wanted - Segments);
+        Array.Clear(_tail, Segments, wanted - Segments);
         Segments = wanted;
     }
 }
