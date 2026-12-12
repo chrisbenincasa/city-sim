@@ -497,7 +497,7 @@ public static class Evidence
             bins.Add(new BinEvidence(
                 world.Bins.Resource[bin],
                 world.Bins.LevelAt(bin),
-                world.Bins.Capacity[bin],
+                world.Bins.CapacityAt(bin),
                 default));
         }
 
@@ -514,7 +514,7 @@ public static class Evidence
                     bins.Add(new BinEvidence(
                         world.Bins.Resource[bin],
                         world.Bins.LevelAt(bin),
-                        world.Bins.Capacity[bin],
+                        world.Bins.CapacityAt(bin),
                         tenant));
                 }
 
@@ -959,7 +959,7 @@ public static class Evidence
             WaitingBin = hasBin
                 ? world.Bins.Rows.At(blocking) : default,
             WaitingLevel = hasBin ? world.Bins.LevelAt(blocking) : 0,
-            WaitingCapacity = hasBin ? world.Bins.Capacity[blocking] : 0,
+            WaitingCapacity = hasBin ? world.Bins.CapacityAt(blocking) : 0,
         };
     }
 

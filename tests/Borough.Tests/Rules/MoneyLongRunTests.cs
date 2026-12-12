@@ -1,6 +1,7 @@
 using Borough.Core;
 using Borough.Core.Determinism;
 using Borough.Core.Entities;
+using Borough.Core.Instruments;
 using Borough.Core.Quantities;
 using Borough.Core.Rules;
 using Borough.Formats;
@@ -327,6 +328,7 @@ public sealed class MoneyLongRun
             "the populator built no Households, so every reading below is over an empty city.");
 
         List<Reading> readings = [];
+        TreasuryFlowCursor cursor = default;
 
         for (int tick = 0; tick < Ticks; tick++)
         {
@@ -344,6 +346,7 @@ public sealed class MoneyLongRun
 
             MoneyLedger ledger = MoneyLedger.Of(world);
             PolicyActivity policy = simulation.Policies.Drain();
+            TreasuryFlows flows = simulation.ReadTreasuryFlows(ref cursor);
             (long lowest, long highest) = Balances(world);
 
             readings.Add(new Reading(
@@ -351,8 +354,8 @@ public sealed class MoneyLongRun
                 ledger.Total,
                 world.MoneySupply.Issued[MoneySupplyTable.Slot].Raw,
                 ledger.Treasury,
-                policy.ToTreasury.Sum,
-                policy.FromTreasury.Sum,
+                flows.PolicyIn,
+                flows.PolicyOut,
                 policy.Exhausted.Sum,
                 policy.Unaffordable.Sum,
                 lowest,

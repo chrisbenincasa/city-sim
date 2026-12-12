@@ -562,7 +562,7 @@ public sealed class RulesetMigrationTests
         Assert.Equal(0, cost.BinsDropped);
         Assert.Equal(0, cost.BuildingsDerelicted);
         Assert.NotEqual(Core.Tables.Rows.NoSlot, world.FindBin(First, new ResourceId(2)));
-        Assert.Equal(4, world.Bins.Capacity[world.FindBin(First, new ResourceId(2))]);
+        Assert.Equal(4, world.Bins.CapacityAt(world.FindBin(First, new ResourceId(2))));
 
         world.Invariants.RunEndOfRun(world);
     }
@@ -648,7 +648,7 @@ public sealed class RulesetMigrationTests
 
         int sundries = world.FindBin(First, new ResourceId(1));
 
-        Assert.Equal(12, world.Bins.Capacity[sundries]);
+        Assert.Equal(12, world.Bins.CapacityAt(sundries));
         Assert.Equal(12, world.Bins.LevelAt(sundries));
 
         simulation.Step(new TickInput(default, HashB));
@@ -657,7 +657,7 @@ public sealed class RulesetMigrationTests
         Assert.Equal(0, simulation.LastReload.BinsDropped);
         Assert.Equal(0, simulation.LastReload.RuleInstancesRearmed);
 
-        Assert.Equal(2, world.Bins.Capacity[sundries]);
+        Assert.Equal(2, world.Bins.CapacityAt(sundries));
         Assert.True(world.Bins.LevelAt(sundries) > 2,
             "the swap clamped the level to the new ceiling instead of leaving it to drain.");
         Assert.True(world.Bins.SpaceAt(sundries) < 0, "space above a lowered ceiling is negative.");

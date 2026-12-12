@@ -134,7 +134,7 @@ public sealed partial class World
             }
 
             level = UtilityFlowTable.Total(level, Bins.LevelAt(bin), 1);
-            capacity = UtilityFlowTable.Total(capacity, Bins.Capacity[bin], 1);
+            capacity = UtilityFlowTable.Total(capacity, Bins.CapacityAt(bin), 1);
         }
 
         return (level, capacity);
@@ -840,7 +840,7 @@ public sealed partial class World
             _utilityReserveLevel[district] = UtilityFlowTable.Total(
                 _utilityReserveLevel[district], Bins.LevelAt(bin), 1);
             _utilityReserveCapacity[district] = UtilityFlowTable.Total(
-                _utilityReserveCapacity[district], Bins.Capacity[bin], 1);
+                _utilityReserveCapacity[district], Bins.CapacityAt(bin), 1);
         }
     }
 
@@ -1130,7 +1130,7 @@ public sealed partial class World
     /// supply that stops balancing.
     /// </para>
     /// <para>
-    /// The withdrawal and <see cref="PayOutside"/> are paired here and never left to the caller, so
+    /// The withdrawal and the write-down are one <see cref="MoneySettlement.PayOutside"/> call, so
     /// the Bin and <c>MoneySupply.Issued</c> move by the same amount in the same call
     /// (<c>adr/0024</c>).
     /// </para>
@@ -1211,8 +1211,7 @@ public sealed partial class World
         {
             // Through Withdraw rather than out of the level, on SpendOnPlacement's reason: a Bin
             // written without draining its wait list strands whoever was waiting for the space.
-            Withdraw(Bins.Rows.At(bin), paid, Tick);
-            PayOutside(new Money(paid));
+            Settlement.PayOutside(Bins.Rows.At(bin), paid, MoneyChannel.UtilityImport, Tick);
         }
 
         return paid;

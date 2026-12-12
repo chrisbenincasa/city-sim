@@ -336,25 +336,30 @@ public sealed class BusinessTaxSweepTests
         long till = books.World.Bins.LevelAt(books.Till);
         long treasury = books.World.Bins.LevelAt(books.Treasury);
 
+        TreasuryFlowCursor cursor = default;
+        Collected(books, ref cursor);
+
         Assert.Equal(default, books.Engine.Sweep(Day(Base + 1)));
-        Assert.Equal(default, books.Engine.DrainCollected());
+        Assert.Equal(default, Collected(books, ref cursor));
 
         Assert.Equal(hash, books.World.HashState());
         Assert.Equal(till, books.World.Bins.LevelAt(books.Till));
         Assert.Equal(treasury, books.World.Bins.LevelAt(books.Treasury));
     }
 
-    // ---- the flow the Census drains --------------------------------------------------------------
+    // ---- the flow the Census reads ---------------------------------------------------------------
 
-    /// <summary>What the sweeps took accumulates between drains, and a drain resets it.</summary>
+    /// <summary>What the sweeps took accumulates between reads, and a read resets the reader.</summary>
     /// <remarks>
     /// <b>A flow has no value at an instant</b> — <c>PolicyEngine</c>'s precedent, and the reason a
     /// Census sampling the last reading would keep one Day of however many its cadence covered.
     /// </remarks>
     [Fact]
-    public void The_collection_accumulates_between_drains_and_a_drain_resets_it()
+    public void The_collection_accumulates_between_reads_and_a_read_resets_the_reader()
     {
         Books books = Start();
+        TreasuryFlowCursor cursor = default;
+        Collected(books, ref cursor);
 
         Earn(books, revenue: 400_000, wages: 100_000);
         Fill(books, till: 5_000_000);
@@ -368,13 +373,22 @@ public sealed class BusinessTaxSweepTests
 
         Assert.True(first > 0 && second > 0);
 
-        MoneyFlow flow = books.Engine.DrainCollected();
+        MoneyFlow flow = Collected(books, ref cursor);
 
         Assert.Equal(first + second, flow.Sum);
         Assert.Equal(first > second ? first : second, flow.Peak);
 
-        // Drained, so a second reading of the same interval is empty rather than a repeat.
-        Assert.Equal(default, books.Engine.DrainCollected());
+        // Read, so a second reading of the same interval is empty rather than a repeat.
+        Assert.Equal(default, Collected(books, ref cursor));
+    }
+
+    private static MoneyFlow Collected(Books books, ref TreasuryFlowCursor cursor)
+    {
+        Span<MoneyFlow> flows = stackalloc MoneyFlow[(int)MoneyChannel.Count];
+
+        books.World.Settlement.Read(ref cursor, flows);
+
+        return flows[(int)MoneyChannel.ProfitTax];
     }
 
     // ---- a whole run -----------------------------------------------------------------------------
