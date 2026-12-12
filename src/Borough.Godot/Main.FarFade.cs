@@ -73,7 +73,12 @@ public partial class Main
             ? Rebuilt(authored)
             : (Material)material.Duplicate();
         copy.ResourceName = $"{material.ResourceName}-{suffix}";
-        if (copy is ShaderMaterial shader) shader.SetShaderParameter("fade_near_side", nearSide);
+        if (copy is ShaderMaterial shader)
+        {
+            shader.SetShaderParameter("fade_near_side", nearSide);
+            RegisterBodyShader(shader);
+        }
+
         return copy;
     }
 
@@ -86,6 +91,7 @@ public partial class Main
         copy.SetShaderParameter("metallic", authored.Metallic);
         copy.SetShaderParameter("specular", authored.MetallicSpecular);
         copy.SetShaderParameter("tint_by_vertex_colour", authored.VertexColorUseAsAlbedo);
+        RegisterBodyWallShader(copy);
         return copy;
     }
 
@@ -234,12 +240,20 @@ public partial class Main
     }
 
     /// <summary>The abandonment overlay a body layer wears, on its own side of the fade.</summary>
-    private Material DerelictBody(InstanceLayer layer) =>
-        Faded(_derelictBody ??= new ShaderMaterial
+    private Material DerelictBody(InstanceLayer layer)
+    {
+        if (_derelictBody is null)
         {
-            ResourceName = "derelict-body",
-            Shader = GD.Load<Shader>("res://derelict-body.gdshader"),
-        }, layer);
+            _derelictBody = new ShaderMaterial
+            {
+                ResourceName = "derelict-body",
+                Shader = GD.Load<Shader>("res://derelict-body.gdshader"),
+            };
+            _derelictBody.SetShaderParameter("derelict_tint", Derelict.SrgbToLinear() with { A = DerelictBodyShare });
+        }
+
+        return Faded(_derelictBody, layer);
+    }
 
     /// <summary>The copy of a shared material that fades on the same side as the layer it dresses.</summary>
     /// <remarks>

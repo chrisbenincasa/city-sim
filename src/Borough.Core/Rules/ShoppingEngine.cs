@@ -15,7 +15,6 @@ public sealed class ShoppingEngine
     private readonly World _world;
     private readonly TripEngine _trips;
     private readonly CommuteEngine _commutes;
-    private readonly WalkScratch _walk = new();
     private ulong[] _order = [];
     private int[] _active = [];
     private int[] _retireScratch = new int[64];
@@ -48,7 +47,6 @@ public sealed class ShoppingEngine
 
     public void Step(Ticks tick)
     {
-        _walk.Work = Work?.Estimates;
         _reading = default;
 
         int retiredCount = _world.PendingShoppingRetire.DrainOrdered(
@@ -129,7 +127,7 @@ public sealed class ShoppingEngine
             long daily = DailyUse(hh, home, good);
             if (bin < 0 || daily <= 0) { continue; }
             long level = _world.Bins.LevelAt(bin);
-            if (level >= daily * rules.LowDays || level >= _world.Bins.Capacity[bin]) { continue; }
+            if (level >= daily * rules.LowDays || level >= _world.Bins.CapacityAt(bin)) { continue; }
             if (chosen >= 0 && level * chosenDaily >= chosenLevel * daily) { continue; }
             chosen = bin; chosenDaily = daily; chosenLevel = level;
         }
@@ -149,7 +147,7 @@ public sealed class ShoppingEngine
         if (citizen < 0) { return; }
         State.Good[row] = _world.Bins.Resource[chosen];
         long target = chosenDaily * rules.TargetDays;
-        target = Min(target, _world.Bins.Capacity[chosen]);
+        target = Min(target, _world.Bins.CapacityAt(chosen));
         State.Wanted[row] = target - chosenLevel;
         State.Severe[row] = severe ? (byte)1 : (byte)0;
         State.Citizen[row] = _world.Citizens.Rows.At(citizen);
@@ -418,7 +416,7 @@ public sealed class ShoppingEngine
                 }
                 if (State.Cargo[row] > 0 && bin >= 0)
                 {
-                    long amount = Min(State.Cargo[row], _world.Bins.Capacity[bin] - _world.Bins.LevelAt(bin));
+                    long amount = Min(State.Cargo[row], _world.Bins.CapacityAt(bin) - _world.Bins.LevelAt(bin));
                     if (amount > 0)
                     {
                         _world.Deposit(_world.Bins.Rows.At(bin), amount, tick);
@@ -466,7 +464,7 @@ public sealed class ShoppingEngine
         if (price > 0)
         {
             amount = Min(amount, IntegerMath.FloorDiv(_world.Bins.LevelAt(purse), price));
-            amount = Min(amount, IntegerMath.FloorDiv(_world.Bins.Capacity[till] - _world.Bins.LevelAt(till), price));
+            amount = Min(amount, IntegerMath.FloorDiv(_world.Bins.CapacityAt(till) - _world.Bins.LevelAt(till), price));
         }
         if (amount <= 0) { Failure(row, ShoppingFailure.Unaffordable); return; }
 
@@ -479,8 +477,9 @@ public sealed class ShoppingEngine
         _world.Withdraw(_world.Bins.Rows.At(bin), amount, tick);
         if (price > 0)
         {
-            _world.Withdraw(_world.Bins.Rows.At(purse), amount * price, tick);
-            _world.Deposit(_world.Bins.Rows.At(till), amount * price, tick);
+            _world.Settlement.Transfer(
+                _world.Bins.Rows.At(purse), _world.Bins.Rows.At(till), amount * price,
+                MoneyChannel.Trade, tick);
         }
 
         BusinessAccounts.Deliver(_world, business, bin, amount, stock, amount * price, tick);
@@ -516,8 +515,10 @@ public sealed class ShoppingEngine
     {
         _reading = _reading with { Searches = _reading.Searches + 1 };
         TravelMode mode = _world.ModeOf(citizen);
-        return WalkRouting.Cost(_world.Roads, mode, _world.AccessPoint(from, mode), _world.AccessPoint(to, mode),
-            _world.Rules.Trips.CrossingCost, _walk);
+
+        // Capped at the Commute Budget: both callers refuse a cost above it exactly as they refuse no route.
+        return _world.Router.Cost(mode, _world.AccessPoint(from, mode), _world.AccessPoint(to, mode),
+            _world.Rules.Trips.CrossingCost, _world.Rules.Trips.CommuteBudget, Work?.Estimates);
     }
 
     private int StockBin(int business, ResourceId good)

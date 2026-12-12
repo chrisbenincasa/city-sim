@@ -75,9 +75,16 @@ public static partial class FamilyBodyBuilder
         Rect bounds = new(-frontage / 2f, -depth / 2f, frontage / 2f, depth / 2f);
         Rect[] rects = MidriseWings(bounds, ring);
         MidriseBody shape = body.Midrise;
+        if (IsCivic(shape.Variant))
+        {
+            BuildCivic(writer, bounds, rects, ring, attached, total, shape, detail);
+            return mesh;
+        }
+
         if (IsPerimeter(shape.Variant))
         {
             BuildPerimeter(writer, bounds, rects, ring, attached, total, shape, detail);
+            if (detail == FamilyBodyDetail.Near) EmitMidriseSockets(mesh, shape, bounds, rects, total, ring);
             return mesh;
         }
 
@@ -126,6 +133,7 @@ public static partial class FamilyBodyBuilder
             }
         }
 
+        if (detail == FamilyBodyDetail.Near) EmitMidriseSockets(mesh, shape, bounds, rects, total, ring);
         return mesh;
     }
 

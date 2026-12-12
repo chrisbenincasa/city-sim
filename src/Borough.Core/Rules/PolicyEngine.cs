@@ -16,20 +16,10 @@ using Borough.Core.Tables;
 /// instant, so each is accumulated between readings and a reading drains it.
 /// </para>
 /// <para>
-/// <b>Six counters and two magnitudes, and the split is kept where it matters rather than here.</b>
-/// Task 5 left the money magnitude out on a scope line — <em>counting here and measuring there</em> —
-/// and task 7 discharged it by finding that the line it wanted was in the <em>reader</em>, not in the
-/// producer. A count and an amount are not commensurable and must not share a block of a report; they
-/// are produced by the same method on the same Tick, and draining them separately would be two drains
-/// a caller can get one of right. So the counts and the two <see cref="MoneyFlow"/>s ride together
-/// and the Census splits them, surfacing these two under its money family
-/// (<c>MetricSource.MoneyFlow</c>) and never beside <c>PolicyCounter</c>.
-/// </para>
-/// <para>
-/// <b>The two are denominated in the direction of the treasury rather than in a Ruleset's names for
-/// them.</b> <c>rulesets/taxed.toml</c> calls them a levy and a rebate; the Core holds ids and
-/// numbers and never the words a human reads, and a Policy with <c>to = "global"</c> moves money to
-/// the treasury whatever it is called.
+/// <b>Six counters and no magnitudes.</b> The money a Policy moves is counted by
+/// <see cref="Entities.MoneySettlement"/> under <see cref="Entities.MoneyChannel.PolicyToTreasury"/>
+/// and <see cref="Entities.MoneyChannel.PolicyFromTreasury"/>, which every reader can read without
+/// draining another's.
 /// </para>
 /// </remarks>
 /// <param name="Triggers">Policy firings — one per Policy per Tick its interval divides.</param>
@@ -51,25 +41,13 @@ using Borough.Core.Tables;
 /// Members skipped because <em>they</em> could not cover the transfer, which is a different fact from
 /// the payer running dry and does not stop the sweep. Nobody is entitled to be taxed.
 /// </param>
-/// <param name="ToTreasury">
-/// Money moved <em>into</em> the treasury — every transfer whose <c>to</c> is <c>Scope.Global</c>,
-/// summed. One half of the circular flow.
-/// </param>
-/// <param name="FromTreasury">
-/// Money moved <em>out of</em> the treasury. The other half, and it is reported apart from
-/// <paramref name="ToTreasury"/> rather than netted: a net is the one figure that cannot say whether
-/// a city taxed nothing and paid nothing or taxed heavily and paid it all back, and those are
-/// different cities.
-/// </param>
 public readonly record struct PolicyActivity(
     RuleFlow Triggers,
     RuleFlow Considered,
     RuleFlow Applied,
     RuleFlow Floored,
     RuleFlow Exhausted,
-    RuleFlow Unaffordable,
-    MoneyFlow ToTreasury = default,
-    MoneyFlow FromTreasury = default);
+    RuleFlow Unaffordable);
 
 /// <summary>
 /// A money magnitude accumulated between two Census readings: how much moved, and the most that
@@ -161,12 +139,6 @@ public sealed class PolicyEngine
     private RuleFlow _exhaustedFlow;
     private RuleFlow _unaffordableFlow;
 
-    private long _tickToTreasury;
-    private long _tickFromTreasury;
-
-    private MoneyFlow _toTreasuryFlow;
-    private MoneyFlow _fromTreasuryFlow;
-
     private bool[] _shortAtLastFiring = [];
 
     /// <param name="world">The tables this sweeps, and the Ruleset it sweeps under. Not copied.</param>
@@ -184,7 +156,7 @@ public sealed class PolicyEngine
     {
         var activity = new PolicyActivity(
             _triggerFlow, _consideredFlow, _appliedFlow, _flooredFlow, _exhaustedFlow,
-            _unaffordableFlow, _toTreasuryFlow, _fromTreasuryFlow);
+            _unaffordableFlow);
 
         _triggerFlow = default;
         _consideredFlow = default;
@@ -192,8 +164,6 @@ public sealed class PolicyEngine
         _flooredFlow = default;
         _exhaustedFlow = default;
         _unaffordableFlow = default;
-        _toTreasuryFlow = default;
-        _fromTreasuryFlow = default;
 
         return activity;
     }
@@ -369,18 +339,6 @@ public sealed class PolicyEngine
             ? _world.Businesses.Rows.IsLive(slot)
             : _world.Households.Rows.IsLive(slot);
 
-    /// <summary>Settles one member's rent arrears out of what a Policy just paid it.</summary>
-    private void SettleRent(PolicySubject subject, int member, Ticks tick)
-    {
-        if (subject == PolicySubject.Business)
-        {
-            _world.Arrears.SettleBusiness(member, tick);
-            return;
-        }
-
-        _world.Arrears.SettleHousehold(member, tick);
-    }
-
     /// <summary>The Bin row holding one member's money.</summary>
     /// <remarks>
     /// ⚠ <b><c>Resolve</c> and not <c>TryResolve</c>, on both branches, and the asymmetry with
@@ -443,34 +401,32 @@ public sealed class PolicyEngine
         // Nothing waits on a balance today -- a Policy never subscribes and no Bin Rule can name a
         // Household's Bin -- and going round them would make that a permanent property of the code
         // rather than a temporary property of the city.
-        _world.Withdraw(_world.Bins.Rows.At(source), amount, tick);
-        _world.Deposit(_world.Bins.Rows.At(destination), amount, tick);
-
-        _tickApplied++;
+        // The channel is read off the Scopes rather than off the Bins the transfer resolved to,
+        // because a Bin is the treasury's by ownership and a transfer is the treasury's by
+        // direction: a Policy that moved money between two local Bins would make them disagree
+        // without either being wrong.
+        MoneyChannel channel = definition.To == Scope.Global ? MoneyChannel.PolicyToTreasury
+            : definition.From == Scope.Global ? MoneyChannel.PolicyFromTreasury
+            : MoneyChannel.PolicyTransfer;
 
         // L16: a rebate is income, and rent arrears are settled where income lands rather than at
         // the next Day boundary. Read off the DESTINATION Scope, so only a member that was paid
         // settles -- a levy took money off it, and settling after one would collect rent out of
-        // whatever the levy left behind. Returns zero where the Ruleset states no [rent].
-        if (definition.To != Scope.Global)
+        // whatever the levy left behind. Settles nothing where the Ruleset states no [rent].
+        ArrearsPayer settle = definition.To == Scope.Global ? ArrearsPayer.None
+            : definition.Subject == PolicySubject.Business ? ArrearsPayer.Business(member)
+            : ArrearsPayer.Household(member);
+
+        _world.Settlement.Transfer(
+            _world.Bins.Rows.At(source), _world.Bins.Rows.At(destination), amount, channel, tick,
+            settle);
+
+        if (definition.To == Scope.Global && definition.From == Scope.Global)
         {
-            SettleRent(definition.Subject, member, tick);
+            _world.Settlement.Record(MoneyChannel.PolicyFromTreasury, amount, tick);
         }
 
-        // Read off the Scopes rather than off the Bins the transfer resolved to, because a Bin is
-        // the treasury's by ownership and a transfer is the treasury's by direction, and task 5's
-        // close-out is the record of what happens when a levy is read off the Bin it spends: the
-        // two agree today and a Policy that moved money between two local Bins would make them
-        // disagree without either being wrong.
-        if (definition.To == Scope.Global)
-        {
-            _tickToTreasury += amount;
-        }
-
-        if (definition.From == Scope.Global)
-        {
-            _tickFromTreasury += amount;
-        }
+        _tickApplied++;
 
         return true;
     }
@@ -518,8 +474,6 @@ public sealed class PolicyEngine
         _flooredFlow = _flooredFlow.Fold(_tickFloored);
         _exhaustedFlow = _exhaustedFlow.Fold(_tickExhausted);
         _unaffordableFlow = _unaffordableFlow.Fold(_tickUnaffordable);
-        _toTreasuryFlow = _toTreasuryFlow.Fold(_tickToTreasury);
-        _fromTreasuryFlow = _fromTreasuryFlow.Fold(_tickFromTreasury);
 
         _tickTriggers = 0;
         _tickConsidered = 0;
@@ -527,7 +481,5 @@ public sealed class PolicyEngine
         _tickFloored = 0;
         _tickExhausted = 0;
         _tickUnaffordable = 0;
-        _tickToTreasury = 0;
-        _tickFromTreasury = 0;
     }
 }

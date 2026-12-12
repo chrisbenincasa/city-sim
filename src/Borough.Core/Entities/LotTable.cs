@@ -91,6 +91,7 @@ public sealed class LotTable
         FrontageSegment = _rows.SavedHandle(
             "frontage_segment", segments.Rows, Touch.Wake, Reference.Severable);
         FrontageOffset = _rows.Saved<Tiles>("frontage_offset");
+        FrontageNext = _rows.Derived<int>("frontage_next");
         ParcelEastQ16 = _rows.Saved<int>("parcel_east_q16");
         ParcelNorthQ16 = _rows.Saved<int>("parcel_north_q16");
         AxisEastQ16 = _rows.Saved<int>("axis_east_q16");
@@ -353,6 +354,11 @@ public sealed class LotTable
     public Column<Tiles> FrontageOffset { get; }
 
     /// <summary>
+    /// Next Lot slot (plus one) fronting the same Road Segment, threaded by <see cref="Space.Frontage"/>.
+    /// </summary>
+    public Column<int> FrontageNext { get; }
+
+    /// <summary>
     /// The Household holding this Lot and the Building on it — its Landowner (<c>L1</c>, <c>L2</c>).
     /// </summary>
     /// <remarks>
@@ -399,6 +405,7 @@ public sealed class LotTable
     {
         FrontageSegment[slot] = segment;
         FrontageOffset[slot] = offset;
+        _rows.Report(slot);
     }
 
     /// <summary>Records that this Lot fronts nothing. It keeps its ground and its Building.</summary>
@@ -406,6 +413,7 @@ public sealed class LotTable
     {
         FrontageSegment[slot] = default;
         FrontageOffset[slot] = Tiles.Zero;
+        _rows.Report(slot);
     }
 
     /// <summary>
@@ -434,10 +442,18 @@ public sealed class LotTable
     public int BuildingOn(int slot) => BuildingSlot[slot] - 1;
 
     /// <summary>Records that a Building now stands here.</summary>
-    public void Occupy(int slot, int buildingSlot) => BuildingSlot[slot] = buildingSlot + 1;
+    public void Occupy(int slot, int buildingSlot)
+    {
+        BuildingSlot[slot] = buildingSlot + 1;
+        _rows.Report(slot);
+    }
 
     /// <summary>Records that the Lot is clear again.</summary>
-    public void Vacate(int slot) => BuildingSlot[slot] = 0;
+    public void Vacate(int slot)
+    {
+        BuildingSlot[slot] = 0;
+        _rows.Report(slot);
+    }
 
     /// <summary>
     /// Allocates a Lot at a position, on a given side of the Street it fronts, standing on

@@ -188,9 +188,16 @@ founding run replayed to Day 45 by `FoundingPeriodProbe`:
 | Founding run | 65% | 32% | 3% | prewar apartment buildings |
 | `gridded.toml` | 66% | 17% | 17% | wide houses, apartments |
 | `pictured.toml` | 52% | 29% | 19% | narrow houses |
-| `base/ruleset.toml` | 50% | 23% | 27% | prewar apartment buildings |
-| `traded.toml` | 35% | 21% | 44% | rowhouses, narrow houses |
+| `base/ruleset.toml` | 53% | 24% | 23% | prewar apartment buildings |
+| `traded.toml` | 50% | 26% | 25% | narrow houses, rowhouses |
 | `platted.toml` | 28% | 23% | 49% | prewar apartment buildings, apartments |
+
+Rowhouses draw fifteen forms. Six are contemporary: the eaveless gable, roof terrace, sawtooth and box
+front, and the parapet and mansard re-dressed as flat-front infill and a zinc top storey. Three are
+mid-century: the cross wall, butterfly and tile-hung forms. Six are traditional. The families weigh
+7, 6 and 3 by period, chosen by the user on 11/03/2026. On `traded.toml`, rowhouses draw 51%
+contemporary, 22% mid-century and 27% traditional of 353 Buildings. `TerraceBodyTests` holds the
+picker's rowhouse shares within 7 points of 52% and 22%.
 
 Bringing the rest to this mix is the board row "Period mix in the shipped families".
 
@@ -264,6 +271,12 @@ side garden fill a wide Lot's remaining frontage. Its `export` job writes the pl
 reference sites to `art/mansion-forms/bodies.json`, and `MansionBodyTests` holds
 `FamilyBodyBuilder.PlanMansion` to them. Its `sheet-<style>` jobs render each style's plans as
 blockouts. The grounds' fountain, lamp, mailbox and car are modules in `scripts/art/front-yard.py`.
+
+The civic forms follow it too. `scripts/art/civic-forms.py` is the reference for three School forms
+(`roof-play` contemporary, `ribbon` mid-century, `board` traditional) and three Gate forms, which
+draw the port kind as a transit station (`interchange` contemporary, `hall` mid-century, `station`
+traditional). Its `export` job writes `art/civic-forms/bodies.json` and
+`assets/midrise-families/civic.glb`, and `CivicBodyTests` holds the builder to them.
 
 **Surface textures come from the library in `src/Borough.Godot/assets/city/library/`.** It sits
 inside the Godot project so the shell can load it. `textures.toml` lists each CC0 texture with its

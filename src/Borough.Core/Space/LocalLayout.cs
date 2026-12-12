@@ -162,30 +162,12 @@ public static class LocalLayout
 
         // Identity order determines retirement and which existing Address the new Lot retains.
         Array.Sort(sources, static (a, b) => a.Id.CompareTo(b.Id));
-        LocalLot door = sources[0];
-        for (int row = 0; row < world.Lots.Rows.SlotCount; row++)
-        {
-            if (!world.Lots.Rows.IsLive(row) || Includes(sources, world.Lots.Rows.At(row))) { continue; }
-            LocalLot other = LocalLot.Read(world.Lots, row);
-            if (Overlaps(site, other.ParcelGeometry)) { return new(LocalLayoutRefusal.Overlap); }
-            if (other.East == door.East && other.North == door.North && other.Side == door.Side)
-            {
-                return new(LocalLayoutRefusal.AddressConflict);
-            }
-        }
-        // Do not trust a stale reverse index when retiring source identities.
-        for (int row = 0; row < world.Buildings.Rows.SlotCount; row++)
-        {
-            if (world.Buildings.Rows.IsLive(row) && Includes(sources, world.Buildings.Lot[row]))
-            {
-                return new(LocalLayoutRefusal.Occupied);
-            }
-        }
+        LocalLayoutCheck conflict = CheckLotConflicts(world, sources, site);
+        if (!conflict.Accepted) { return conflict; }
+        if (HasBuildingOnSources(world, sources)) { return new(LocalLayoutRefusal.Occupied); }
 
-        ushort form = (ushort)IntegerMath.ShiftLeft(1, (int)building.Form);
-        PermissionRefusal permission = world.LandPermissions.Check(site, LotTable.Housing, form, out byte band);
-        if (permission != PermissionRefusal.None) { return new(LocalLayoutRefusal.Permission, permission); }
-        if ((world.Rules.Band(band).Admits & LotTable.Housing) == 0) { return new(LocalLayoutRefusal.Intensity); }
+        LocalLayoutCheck permission = CheckPermissions(world, site, building.Form, out byte band);
+        if (!permission.Accepted) { return permission; }
         if (!BuildingPlan.TryFloorTiles(building.Form, building.Footprint.Width, building.Footprint.Height,
             building.Storeys, out int floor, world.Rules.Lots.PodiumOn(world.Key, new Tiles(site.X), new Tiles(site.Y))))
         { return new(LocalLayoutRefusal.InvalidGeometry); }
@@ -209,12 +191,81 @@ public static class LocalLayout
         {
             if (!world.Lots.Rows.TryResolve(source.Handle, out int row)) { return new(LocalLayoutRefusal.StaleLot); }
             if (LocalLot.Read(world.Lots, row) != source) { return new(LocalLayoutRefusal.StaleProposal); }
+            if (!world.Lots.IsVacant(row)) { return new(LocalLayoutRefusal.Occupied); }
+            if (world.Lots.FrontageOn(row) != street) { return new(LocalLayoutRefusal.IncompatibleFrontage); }
         }
-        LocalLayoutCheck check = Evaluate(world, (LocalLot[])proposal.Sources.Clone(), proposal.Building, out var current);
-        if (!check.Accepted) { return check; }
-        return current!.Site == proposal.Site && current.FloorTiles == proposal.FloorTiles
-            && current.HousingCapacity == proposal.HousingCapacity && current.Band == proposal.Band
-            ? default : new(LocalLayoutRefusal.StaleProposal);
+        LocalLayoutCheck conflict = CheckLotConflicts(world, proposal.Sources, proposal.Site);
+        if (!conflict.Accepted) { return conflict; }
+        if (HasBuildingOnSources(world, proposal.Sources)) { return new(LocalLayoutRefusal.Occupied); }
+        LocalLayoutCheck permission = CheckPermissions(world, proposal.Site, proposal.Building.Form, out byte band);
+        if (!permission.Accepted) { return permission; }
+        return band == proposal.Band ? default : new(LocalLayoutRefusal.StaleProposal);
+    }
+
+    private static LocalLayoutCheck CheckLotConflicts(World world, ReadOnlySpan<LocalLot> sources, LandRectangle site)
+    {
+        LocalLot door = sources[0];
+        long west = door.East < site.X ? door.East : site.X;
+        long south = door.North < site.Y ? door.North : site.Y;
+        long east = door.East > (long)site.X + site.Width ? door.East : (long)site.X + site.Width;
+        long north = door.North > (long)site.Y + site.Height ? door.North : (long)site.Y + site.Height;
+        int overlapSlot = int.MaxValue;
+        int conflictSlot = int.MaxValue;
+
+        foreach (int row in world.LotsInCells.Near(world.Lots, west, south, east, north))
+        {
+            if (Includes(sources, world.Lots.Rows.At(row))) { continue; }
+            LocalLot other = LocalLot.Read(world.Lots, row);
+            if (row < overlapSlot && Overlaps(site, other.ParcelGeometry))
+            {
+                overlapSlot = row;
+            }
+            else if (row < conflictSlot && other.East == door.East && other.North == door.North && other.Side == door.Side)
+            {
+                conflictSlot = row;
+            }
+        }
+
+        if (overlapSlot < conflictSlot) { return new(LocalLayoutRefusal.Overlap); }
+        if (conflictSlot != int.MaxValue) { return new(LocalLayoutRefusal.AddressConflict); }
+        return default;
+    }
+
+    private static bool HasBuildingOnSources(World world, ReadOnlySpan<LocalLot> sources)
+    {
+        int minEast = int.MaxValue, minNorth = int.MaxValue, maxEast = int.MinValue, maxNorth = int.MinValue;
+        foreach (LocalLot source in sources)
+        {
+            int ce = CellGrid.ToCells(new Tiles(source.East)).Raw;
+            int cn = CellGrid.ToCells(new Tiles(source.North)).Raw;
+            if (ce < minEast) { minEast = ce; }
+            if (ce > maxEast) { maxEast = ce; }
+            if (cn < minNorth) { minNorth = cn; }
+            if (cn > maxNorth) { maxNorth = cn; }
+        }
+        var box = new CellRect(
+            new Cells(minEast),
+            new Cells(minNorth),
+            new Cells(maxEast - minEast + 1),
+            new Cells(maxNorth - minNorth + 1)).Clamp();
+        int count = world.BuildingsInCells.CountIn(box);
+        if (count == 0) { return false; }
+        Span<int> buffer = count <= 64 ? stackalloc int[64] : new int[count];
+        int found = world.BuildingsInCells.In(box, world.Buildings, buffer);
+        for (int i = 0; i < found; i++)
+        {
+            if (Includes(sources, world.Buildings.Lot[buffer[i]])) { return true; }
+        }
+        return false;
+    }
+
+    private static LocalLayoutCheck CheckPermissions(World world, LandRectangle site, BlockPattern form, out byte band)
+    {
+        ushort mask = (ushort)IntegerMath.ShiftLeft(1, (int)form);
+        PermissionRefusal permission = world.LandPermissions.Check(site, LotTable.Housing, mask, out band);
+        if (permission != PermissionRefusal.None) { return new(LocalLayoutRefusal.Permission, permission); }
+        if ((world.Rules.Band(band).Admits & LotTable.Housing) == 0) { return new(LocalLayoutRefusal.Intensity); }
+        return default;
     }
 
     private static bool Fronts(World world, LocalLot source, bool horizontal, int column, int row)

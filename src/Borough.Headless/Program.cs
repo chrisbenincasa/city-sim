@@ -57,6 +57,9 @@ internal static class Program
                 case Mode.Appearance:
                     return Session.Dump(options, AppearanceDump.Run);
 
+                case Mode.ExportBody:
+                    return BodyExportDump.Run(options, Console.Out);
+
                 case Mode.Roads:
                     return Session.DumpRoads(options);
 

@@ -148,7 +148,7 @@ public sealed class DistrictReevaluationTests
     {
         int slot = world.DistrictsInCells.Slot(east, north);
 
-        Assert.NotEqual(DistrictResidency.NotResident, slot);
+        Assert.NotEqual(CellSlotMap.NotResident, slot);
 
         world.DistrictCells.District[slot] = district;
     }

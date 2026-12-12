@@ -99,6 +99,7 @@ public sealed class DemolishVerbTests
         for (int i = 0; i < houses; i++)
         {
             Handle<Lot> lot = world.Lots.Create(new Tiles(i), new Tiles(0), Housing);
+            world.LotsInCells.Add(world.Lots, world.Lots.Rows.Resolve(lot));
             Handle<Building> building = world.CreateBuilding(lot, House, Ticks.Zero, simulation.Key);
 
             world.CreateHousehold(building, lifeStage: 0);

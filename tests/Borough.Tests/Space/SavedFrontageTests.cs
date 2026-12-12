@@ -189,7 +189,7 @@ public sealed class SavedFrontageTests
             TravelMode.Any);
 
         int createdSlot = world.Roads.Segments.Rows.Resolve(created);
-        int moved = Frontage.Split(world.Lots, world.Roads.Segments, original, createdSlot, cut);
+        int moved = world.Frontage.Split(world.Lots, world.Roads.Segments, original, createdSlot, cut);
 
         Assert.Equal(on.Count - 1, moved);
         Assert.Equal(original, world.Lots.FrontageOn(on[0]));

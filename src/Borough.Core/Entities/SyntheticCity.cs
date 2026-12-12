@@ -1091,8 +1091,9 @@ public static class SyntheticCity
             if (remainder > 0) { world.PaintUsePermissions(new LandRectangle(0, completeRows, remainder, 1), Housing); }
             for (int i = 0; i < wanted; i++)
             {
-                world.Lots.Create(
+                Handle<Lot> lot = world.Lots.Create(
                     new Tiles(i % LotsPerRow), new Tiles(IntegerMath.FloorDiv(i, LotsPerRow)), Housing);
+                world.LotsInCells.Add(world.Lots, world.Lots.Rows.Resolve(lot));
             }
 
             world.LotsAdmitting.Invalidate();

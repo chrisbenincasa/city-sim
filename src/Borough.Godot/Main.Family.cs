@@ -60,6 +60,30 @@ public partial class Main
         return _stylePreset;
     }
 
+    /// <summary><c>ui coherence off|gentle|balanced|strong</c> — switches Voronoi spatial district coherence live.</summary>
+    private void CoherenceStudy(string[] words)
+    {
+        if (words.Length != 2 || words[1] is not ("off" or "gentle" or "balanced" or "strong"))
+        {
+            _refused = "coherence off|gentle|balanced|strong";
+            return;
+        }
+
+        if (Preset() is not { } preset) return;
+        SpatialCoherence? coherence = words[1] switch
+        {
+            "gentle" => new SpatialCoherence(CellMetres: 180, FamilyBias: 1.5f, PaletteBias: 2.0f),
+            "balanced" => new SpatialCoherence(CellMetres: 160, FamilyBias: 3.0f, PaletteBias: 4.0f),
+            "strong" => new SpatialCoherence(CellMetres: 140, FamilyBias: 6.0f, PaletteBias: 7.0f),
+            _ => null,
+        };
+
+        _stylePreset = preset with { Coherence = coherence };
+        if (_palettePreset is not null) _palettePreset = _stylePreset;
+        _world.Changes!.Invalidate();
+        GD.Print($"coherence\t{words[1]}");
+    }
+
     private FamilyPick FamilyOf(int slot)
     {
         StylePreset? preset = Preset();

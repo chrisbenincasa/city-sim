@@ -34,7 +34,7 @@ public sealed class UnitTests
             zoneRules: [])
         {
             Capacity = new CapacityRuleset(floorPerOccupant, floorPerJob, 0),
-            BusinessKindCount = 1,
+            BusinessKinds = [default],
         };
 
     private static (World World, int Building) Raised(Ruleset? rules = null)

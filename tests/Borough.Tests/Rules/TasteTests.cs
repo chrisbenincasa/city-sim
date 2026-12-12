@@ -59,7 +59,7 @@ public sealed class TasteTests
         Ruleset rules = Load("aged.toml");
 
         Assert.False(rules.CentralityVaries);
-        Assert.Equal(Ruleset.CentralityNeutral, rules.CentralityTaste(Key, 1UL, 1));
+        Assert.Equal(Ruleset.CentralityNeutral, PlacementEngine.CentralityTaste(rules, Key, 1UL, 1));
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class TasteTests
 
         for (ulong id = 1; id <= 500; id++)
         {
-            int taste = rules.CentralityTaste(Key, id, 5);
+            int taste = PlacementEngine.CentralityTaste(rules, Key, id, 5);
 
             low = taste < low ? taste : low;
             high = taste > high ? taste : high;
@@ -143,8 +143,8 @@ public sealed class TasteTests
                 continue;
             }
 
-            int taste = rules.CentralityTaste(
-                Key, world.Households.Rows.IdAt(slot), world.Households.LifeStage[slot]);
+            int taste = PlacementEngine.CentralityTaste(
+                rules, Key, world.Households.Rows.IdAt(slot), world.Households.LifeStage[slot]);
 
             long walked = Walk(world, lot);
 

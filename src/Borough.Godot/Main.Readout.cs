@@ -319,7 +319,7 @@ public partial class Main
 
         int layer = _world.Layers.Residency.Slot(east, north);
 
-        if (layer != CellResidency.NotResident)
+        if (layer != CellSlotMap.NotResident)
         {
             LayerCellTable cells = _world.Layers.Cells;
 

@@ -361,19 +361,15 @@ public sealed class RulesetImpact
     private static readonly (string Root, string Section)[] Attributed =
     [
         ("_resources", "resource"),
-        ("ResourceNeeds", "resource"),
-        ("ResourceShelfLives", "resource"),
-        ("ResourceReaches", "resource"),
-        ("ResourceKeys", "resource"),
         ("_rules", "rule"),
         ("_kinds", "building"),
         ("KindKeys", "building"),
         ("BusinessKinds", "business"),
         ("BusinessKindKeys", "business"),
-        ("LifeStages", "life_stage"),
+        ("_lifeStages", "life_stage"),
         ("LifeStageKeys", "life_stage"),
         ("_zoneRules", "zone_rule"),
-        ("Policies", "policy"),
+        ("_policies", "policy"),
         ("PolicyKeys", "policy"),
     ];
 
@@ -383,6 +379,16 @@ public sealed class RulesetImpact
     /// </summary>
     private static readonly string[] Pooled =
         ["_inputs", "_outputs", "_emissions", "_bins", "_kindRules"];
+
+    /// <summary>
+    /// Precomputed O(1) lookup caches derived from authored declarations on <see cref="Ruleset"/>.
+    /// Excluded from world-level impact diffs so edits report only against their owning declarations.
+    /// </summary>
+    private static readonly string[] Cached =
+    [
+        "_declaresSchoolLevels", "_taughtLevels", "_isServiceTrade", "_tariffByResource",
+        "_centralityVaries",
+    ];
 
     private static readonly string[] Offsets =
     [
@@ -472,9 +478,7 @@ public sealed class RulesetImpact
     /// <summary>What a root array's element is, where the element is a bare value.</summary>
     private static string Leaf(string root) => root switch
     {
-        "_resources" => "family",
-        "ResourceNeeds" => "need",
-        "ResourceKeys" or "KindKeys" or "BusinessKindKeys" or "LifeStageKeys" or "PolicyKeys" => "key",
+        "KindKeys" or "BusinessKindKeys" or "LifeStageKeys" or "PolicyKeys" => "key",
         _ => root,
     };
 
@@ -504,6 +508,7 @@ public sealed class RulesetImpact
 
         // A count is reported as an added or removed declaration, not as a value that moved.
         return Pooled.Contains(root)
+            || Cached.Contains(root)
             || (parts.Length == 2 && parts[1] == "Length")
             || (bracket < 0 && parts.Length > 2 && parts[2] == "Length"
                 && Attributed.Any(a => a.Root == root));

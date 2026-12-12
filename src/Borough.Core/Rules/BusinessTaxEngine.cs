@@ -95,30 +95,6 @@ internal sealed class BusinessTaxEngine(World world)
     private readonly World _world = world;
 
     /// <summary>
-    /// Profit tax collected since the last <see cref="DrainCollected"/>.
-    /// </summary>
-    /// <remarks>
-    /// <b>Accumulated and drained, on <c>WageEngine._withheldFlow</c>'s precedent and for its
-    /// reason</b> — a Census observes on an interval that several Day boundaries fall inside, and a
-    /// flow has no value at an instant. ⚠ <b>Folded once per Day rather than once per Tick, and that
-    /// is the same number</b>: this sweep returns on every Tick that is not a Day boundary, and
-    /// folding a zero would move neither <see cref="MoneyFlow.Sum"/> nor <see cref="MoneyFlow.Peak"/>.
-    /// It is not simulation state and folds into no State Hash.
-    /// </remarks>
-    private MoneyFlow _collectedFlow;
-
-    /// <summary>Reads what the collections took since the last call, and resets the accumulator.</summary>
-    /// <returns>The interval's collection: everything taken, and the most taken on one Tick.</returns>
-    public MoneyFlow DrainCollected()
-    {
-        MoneyFlow flow = _collectedFlow;
-
-        _collectedFlow = default;
-
-        return flow;
-    }
-
-    /// <summary>
     /// Assesses every live Business on <em>yesterday's</em> profit and collects what it can, on a
     /// Day boundary and nothing on other Ticks.
     /// </summary>
@@ -264,14 +240,13 @@ internal sealed class BusinessTaxEngine(World world)
             // lists -- PolicyEngine.Move's reason and WageEngine.Pay's. ONE debit against ONE credit
             // of the same size: the money supply is untouched, because a tax moves money and does
             // not issue it.
-            _world.Withdraw(_world.Bins.Rows.At(till), taken, tick);
-            _world.Deposit(_world.Bins.Rows.At(treasury), taken, tick);
+            _world.Settlement.Transfer(
+                _world.Bins.Rows.At(till), _world.Bins.Rows.At(treasury), taken,
+                MoneyChannel.ProfitTax, tick);
 
             collected += taken;
             paying++;
         }
-
-        _collectedFlow = _collectedFlow.Fold(collected);
 
         return new ProfitTaxReading(
             due, collected, taxable, paying, shortTill, tilless, relieved);

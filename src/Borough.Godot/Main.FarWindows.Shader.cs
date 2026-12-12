@@ -75,6 +75,13 @@ public partial class Main
         material.SetShaderParameter("band", bands);
         material.SetShaderParameter("glass_color", glass);
         material.SetShaderParameter("frame_color", frame);
+        if (input.PaletteMap is not null)
+        {
+            material.SetShaderParameter("palette_map", input.PaletteMap);
+            material.SetShaderParameter("frame_palette_slot", input.FramePaletteSlot);
+            material.SetShaderParameter("glass_palette_slot", input.GlassPaletteSlot);
+        }
+
         return material;
     }
 }

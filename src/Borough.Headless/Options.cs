@@ -126,6 +126,12 @@ internal enum Mode
     Appearance,
 
     /// <summary>
+    /// Export one Appearance Family body (or a street lineup of seeds) directly from
+    /// <c>Borough.Appearance</c> to a binary glTF 2.0 (<c>.glb</c>) file. Makes no world.
+    /// </summary>
+    ExportBody,
+
+    /// <summary>
     /// Print the Road Graph and its connected components. Slice 5a's.
     /// </summary>
     /// <remarks>
@@ -396,8 +402,23 @@ internal sealed class Options
     /// <summary>Where the trace goes. Null is standard output.</summary>
     public string? OutPath { get; private init; }
 
-    /// <summary>The Style Preset directory the Appearance Family coverage report reads.</summary>
+    /// <summary>The Style Preset directory the Appearance Family coverage report or body export reads.</summary>
     public string? AppearancePath { get; private init; }
+
+    /// <summary>The Appearance Family id exported by <c>--export-body</c>.</summary>
+    public string? ExportBodyId { get; private init; }
+
+    /// <summary>Optional footprint frontage override for <c>--export-body</c>, in metres.</summary>
+    public float? ExportFrontageMetres { get; private init; }
+
+    /// <summary>Optional footprint depth override for <c>--export-body</c>, in metres.</summary>
+    public float? ExportDepthMetres { get; private init; }
+
+    /// <summary>Optional storey count override for <c>--export-body</c>.</summary>
+    public int? ExportStoreys { get; private init; }
+
+    /// <summary>Number of sequential-seed bodies laid along a street by <c>--export-body</c>.</summary>
+    public int ExportLineup { get; private init; } = 1;
 
     /// <summary>The seed for a fresh session.</summary>
     public ulong Seed { get; private init; }
@@ -599,6 +620,12 @@ internal sealed class Options
         bool zones = false;
         bool kinds = false;
         string? appearance = null;
+        string? exportBody = null;
+        float? exportFrontage = null;
+        float? exportDepth = null;
+        int? exportStoreys = null;
+        int exportLineup = 1;
+        bool exportTuningGiven = false;
         bool roads = false;
         bool morphology = false;
         bool trips = false;
@@ -941,6 +968,58 @@ internal sealed class Options
                     appearance = value;
                     break;
 
+                case "--export-body":
+                    exportBody = value;
+                    break;
+
+                case "--frontage":
+                    if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float frontageVal)
+                        || !float.IsFinite(frontageVal) || frontageVal <= 0f)
+                    {
+                        complaint = $"--frontage expects a positive number of metres; got '{value}'.";
+                        return false;
+                    }
+
+                    exportFrontage = frontageVal;
+                    exportTuningGiven = true;
+                    break;
+
+                case "--depth":
+                    if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float depthVal)
+                        || !float.IsFinite(depthVal) || depthVal <= 0f)
+                    {
+                        complaint = $"--depth expects a positive number of metres; got '{value}'.";
+                        return false;
+                    }
+
+                    exportDepth = depthVal;
+                    exportTuningGiven = true;
+                    break;
+
+                case "--storeys":
+                    if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int storeysVal)
+                        || storeysVal < 1 || storeysVal > 120)
+                    {
+                        complaint = $"--storeys expects an integer between 1 and 120; got '{value}'.";
+                        return false;
+                    }
+
+                    exportStoreys = storeysVal;
+                    exportTuningGiven = true;
+                    break;
+
+                case "--lineup":
+                    if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int lineupVal)
+                        || lineupVal < 1 || lineupVal > 32)
+                    {
+                        complaint = $"--lineup expects an integer between 1 and 32; got '{value}'.";
+                        return false;
+                    }
+
+                    exportLineup = lineupVal;
+                    exportTuningGiven = true;
+                    break;
+
                 case "--crash":
                     crash = value;
                     break;
@@ -1206,7 +1285,24 @@ internal sealed class Options
             return false;
         }
 
-        if (appearance is not null && (rulesets.Count != 1 || kinds || school || stages || day || money
+        if (exportTuningGiven && exportBody is null)
+        {
+            complaint = "--frontage, --depth, --storeys and --lineup require --export-body FAMILY.";
+            return false;
+        }
+
+        if (exportBody is not null && (appearance is null || output is null || rulesets.Count > 0 || log is not null
+                                       || kinds || school || stages || day || money || market || business || arrivals
+                                       || landValue || parking || evidence || traffic || commute || zones || roads
+                                       || trips || flood || watch || dump is not null || profile || shopping || care
+                                       || schema || keyReference || saveKey || against is not null))
+        {
+            complaint = "--export-body FAMILY requires --appearance DIR and --out PATH.glb, makes no world, "
+                      + "and cannot be combined with --ruleset or another run mode.";
+            return false;
+        }
+
+        if (appearance is not null && exportBody is null && (rulesets.Count != 1 || kinds || school || stages || day || money
                                        || market || business || arrivals || landValue || parking || evidence
                                        || traffic || commute || zones || roads || trips || flood || watch
                                        || dump is not null))
@@ -1813,6 +1909,7 @@ internal sealed class Options
                  : morphology ? Mode.Morphology
                  : zones ? Mode.Zones
                  : kinds ? Mode.Kinds
+                 : exportBody is not null ? Mode.ExportBody
                  : appearance is not null ? Mode.Appearance
                  : dump is not null ? Mode.Layer
                  : session ? Mode.Run
@@ -1825,6 +1922,11 @@ internal sealed class Options
             ReloadTicks = reloadAt,
             OutPath = output,
             AppearancePath = appearance,
+            ExportBodyId = exportBody,
+            ExportFrontageMetres = exportFrontage,
+            ExportDepthMetres = exportDepth,
+            ExportStoreys = exportStoreys,
+            ExportLineup = exportLineup,
             Seed = seed,
             Citizens = citizens,
             Schools = schools,
@@ -1931,6 +2033,11 @@ internal sealed class Options
           --appearance DIR      count the standing city by Appearance Family under the
                                 Style Preset in DIR, after --ticks Ticks, with the kinds
                                 that fall back. Needs one --ruleset
+          --export-body FAMILY  export one Appearance Family body (or --lineup N sequential
+                                seeds) directly from Borough.Appearance to a binary glTF 2.0
+                                (.glb) file at --out PATH. Needs --appearance DIR and --out;
+                                accepts --frontage M, --depth M, --storeys N, --lineup N and
+                                --seed N. Makes no world
           --roads               dump the Road Graph -- Segments by kind, the Arcs each mode
                                 admits, and the connected components of both subgraphs.
                                 Needs --ruleset, because a road network is content. Takes

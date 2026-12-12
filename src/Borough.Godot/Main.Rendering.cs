@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Collections.Generic;
+using System.Linq;
 using Borough.Core.Entities;
 using System.Text;
 
@@ -34,8 +35,7 @@ public partial class Main
             PlanGardens();
             _drawnBuildings = Massings(Buildings());
             PlaceFrontYards();
-            _vacantLots = Fill(_plots, Plots(), _plotIds);
-            Fill(_zones, ZonedBlocks());
+            PlaceFamilySockets();
             FillCarParks();
             FillGardens();
             _renderedBuildings.Clear();
@@ -73,6 +73,7 @@ public partial class Main
                     {
                         geometry |= ReplaceBuilding(old.Id) | RemoveFamilyBody(old.Id);
                         RemoveFrontYard(old.Id);
+                        fronts |= _moduleDrawnIds.Contains(old.Id);
                     }
                     changedIds.Add(old.Id);
                 }
@@ -91,11 +92,11 @@ public partial class Main
                 foreach (Massing each in modules || detailedFar ? [] : Buildings(slot))
                 {
                     Massing one = bodied ? FarMassing(each, shape!.Body) : each;
-                    _bodyEdits.Add(new(one.Body, bodied ? FarPaint(one, shape!.Wall, one.Paint) : one.Paint, one.Reads, bodied));
+                    _bodyEdits.Add(new(one.Body, bodied ? FarPaint(one, bodyPlacement.Wall, one.Paint) : one.Paint, one.Reads, bodied));
                     if (one.Outhoused && !bodied) _yardEdits.Add(new(one.Yard,
                         YardPaint(one)));
                     var roof = one.Cap switch { Cap.Gable => _roofEdits, Cap.Hip => _hipEdits, Cap.PairedGable => _pairedRoofEdits, Cap.Parapet => _parapetEdits, _ => null };
-                    roof?.Add(new(one.Roof, bodied ? FarPaint(one, shape!.Roof, RoofPaint(one)) : RoofPaint(one), RoofWall(one), bodied));
+                    roof?.Add(new(one.Roof, bodied ? FarRoofPaint(one, bodyPlacement.Roof, shape!.Body, RoofPaint(one)) : RoofPaint(one), RoofWall(one), bodied));
                 }
                 geometry |= ReplaceBuilding(id);
                 PlaceFrontYard(slot);
@@ -104,6 +105,10 @@ public partial class Main
                 if (drawn) _drawnBuildings++;
             }
             if (_familyBodies) RefreshNeighbourBodies(changedIds, placed);
+
+            // Gardens read every Lot, vacant ones included, and the Streets that bound each block.
+            // Their ground also clears wild trees.
+            geometry |= changes.Lots.Length > 0 || changes.Segments.Length > 0;
             if (geometry)
             {
                 PlanGardens();
@@ -116,8 +121,6 @@ public partial class Main
                 foreach ((_, var surface) in CarParkSurfaces()) FoliageFootprint(surface, at++);
                 foreach (var garden in _gardenGround) FoliageFootprint(garden, at++);
                 RefreshFoliage(at);
-                _vacantLots = Fill(_plots, Plots(), _plotIds);
-                Fill(_zones, ZonedBlocks());
                 FillCarParks();
                 FillGardens();
             }
@@ -127,9 +130,31 @@ public partial class Main
             }
             if (turnover) RepaveIfServiceChanged();
         }
-        if (changes.Full) RepaveIfServiceChanged();
+        if (changes.Full || changes.Lots.Length > 0) RepaveIfServiceChanged();
+        Replot(changes);
         changes.Clear();
-        if (_verifyRendering) VerifyBuildingDrawing();
+        if (_verifyRendering)
+        {
+            VerifyBuildingDrawing();
+            VerifyPlots();
+            VerifyBlockFill();
+        }
+    }
+
+    private void VerifyBlockFill()
+    {
+        var layers = FixedLayers();
+        var before = new Dictionary<(ulong Id, int Part), InstanceValue>[layers.Length];
+        for (int i = 0; i < layers.Length; i++) before[i] = layers[i].Layer.Multimesh.Snapshot();
+        PlanGardens();
+        FillCarParks();
+        FillGardens();
+        for (int i = 0; i < layers.Length; i++)
+        {
+            var after = layers[i].Layer.Multimesh.Snapshot();
+            if (after.Count != before[i].Count || before[i].Any(entry => !after.TryGetValue(entry.Key, out var value) || value != entry.Value))
+                throw new System.InvalidOperationException($"Incremental {layers[i].Name} layer differs from a full fill at Tick {_world.Tick.Raw}.");
+        }
     }
 
     private void VerifyBuildingDrawing()
@@ -188,6 +213,7 @@ public partial class Main
         text.Append(CultureInfo.InvariantCulture, $"render_work\t{_fullBuildingPasses}\t{_buildingEdits}\t{_movementIndexVisits}\t{_movementQueries}\n");
         text.Append(CultureInfo.InvariantCulture, $"render_frames\t{_frameCount}\t{_frameMilliseconds:F3}\t{_frameMaximum:F3}\n");
         text.Append(CultureInfo.InvariantCulture, $"render_regate\t{_regates}\t{_regateMilliseconds:F3}\t{_regateMaximum:F3}\n");
+        _scene.Statistics(text);
         Godot.Rid viewport = GetViewport().GetViewportRid();
         text.Append(CultureInfo.InvariantCulture, $"render_times\t{Godot.RenderingServer.ViewportGetMeasuredRenderTimeCpu(viewport):F3}\t{Godot.RenderingServer.ViewportGetMeasuredRenderTimeGpu(viewport):F3}\n");
         long Info(Godot.RenderingServer.ViewportRenderInfoType pass, Godot.RenderingServer.ViewportRenderInfo what) =>

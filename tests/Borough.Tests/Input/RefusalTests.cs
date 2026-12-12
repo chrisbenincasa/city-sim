@@ -6,6 +6,7 @@ using Borough.Core.Input;
 using Borough.Core.Quantities;
 using Borough.Core.Rules;
 using Borough.Core.Space;
+using Borough.Core.Tables;
 using Borough.Formats;
 
 namespace Borough.Tests.Input;
@@ -306,7 +307,8 @@ public sealed class RefusalTests
                     // 🔴 THE GENERATED CITY LEAVES NO VACANT LOT IN A CORNER, which is why this one
                     // is built rather than found. Both coordinates at zero is the only shape
                     // MapEdges.Touching answers with a count of two.
-                    world.Lots.Create(new Tiles(0), new Tiles(0), zone: 0);
+                    Handle<Lot> corner = world.Lots.Create(new Tiles(0), new Tiles(0), zone: 0);
+                    world.LotsInCells.Add(world.Lots, world.Lots.Rows.Resolve(corner));
 
                     return (simulation, Case(refusal, simulation, world));
                 }
@@ -318,7 +320,8 @@ public sealed class RefusalTests
                     // LotTable.Create does not write the frontage columns -- the subdivider is what
                     // knows the Segment -- so a Lot made here stands on an edge and is reachable
                     // from no Street. The generator never produces one, having carved them all.
-                    world.Lots.Create(new Tiles(0), new Tiles(2_048), zone: 0);
+                    Handle<Lot> edgeLot = world.Lots.Create(new Tiles(0), new Tiles(2_048), zone: 0);
+                    world.LotsInCells.Add(world.Lots, world.Lots.Rows.Resolve(edgeLot));
 
                     return (simulation, Case(refusal, simulation, world));
                 }
@@ -329,7 +332,8 @@ public sealed class RefusalTests
                     // three that declare a gate kind all declare four Hinterlands beside it.
                     (World world, Simulation simulation) = City(Schooled + Ported);
 
-                    world.Lots.Create(new Tiles(0), new Tiles(2_048), zone: 0);
+                    Handle<Lot> edgeLot = world.Lots.Create(new Tiles(0), new Tiles(2_048), zone: 0);
+                    world.LotsInCells.Add(world.Lots, world.Lots.Rows.Resolve(edgeLot));
 
                     return (simulation, Case(refusal, simulation, world));
                 }
@@ -762,9 +766,13 @@ public sealed class RefusalTests
 
         int block = world.Roads.Streets.BlockTiles;
 
-        world.CreateBuilding(world.Lots.Create(new Tiles(0), new Tiles(0), 1), Dwelling, Ticks.Zero, key);
-        world.CreateBuilding(
-            world.Lots.Create(new Tiles(2 * block), new Tiles(0), 1), Dwelling, Ticks.Zero, key);
+        Handle<Lot> originLot = world.Lots.Create(new Tiles(0), new Tiles(0), 1);
+        world.LotsInCells.Add(world.Lots, world.Lots.Rows.Resolve(originLot));
+        world.CreateBuilding(originLot, Dwelling, Ticks.Zero, key);
+
+        Handle<Lot> destLot = world.Lots.Create(new Tiles(2 * block), new Tiles(0), 1);
+        world.LotsInCells.Add(world.Lots, world.Lots.Rows.Resolve(destLot));
+        world.CreateBuilding(destLot, Dwelling, Ticks.Zero, key);
 
         return (world, simulation);
     }

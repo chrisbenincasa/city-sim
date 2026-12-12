@@ -324,22 +324,18 @@ public sealed class RulesetMigrationTests
     }
 
     /// <summary>
-    /// <b>The refusal cannot be read off <see cref="RulesetShape.Compare"/>, and this is the file that
-    /// proves it.</b>
+    /// Adding a Resource while changing another surviving Resource's family reports
+    /// <see cref="RulesetChange.ResourceFamily"/> rather than masking it behind
+    /// <see cref="RulesetChange.ResourceCount"/>, and <see cref="RulesetMigration.Between"/>
+    /// records the same family refusal.
     /// </summary>
-    /// <remarks>
-    /// <c>Compare</c> returns the <em>first</em> way two Rulesets differ, and the Resource count is
-    /// compared before any family is. So a file that adds a Resource and refamilies another reports
-    /// <see cref="RulesetChange.ResourceCount"/> and never looks at the families — harmless while
-    /// every structural difference was refused outright, and a silent hole the moment they stop being.
-    /// </remarks>
     [Fact]
     public void The_family_refusal_survives_a_file_that_also_adds_a_resource()
     {
         Ruleset current = Load(TwoGoods);
         Ruleset replacement = Load(WiderAndFlourIsMoney);
 
-        Assert.Equal(RulesetChange.ResourceCount, RulesetShape.Compare(current, replacement));
+        Assert.Equal(RulesetChange.ResourceFamily, RulesetShape.Compare(current, replacement));
         Assert.Equal(1, RulesetMigration.Between(current, replacement).FamilyChanged.Raw);
     }
 
@@ -562,7 +558,7 @@ public sealed class RulesetMigrationTests
         Assert.Equal(0, cost.BinsDropped);
         Assert.Equal(0, cost.BuildingsDerelicted);
         Assert.NotEqual(Core.Tables.Rows.NoSlot, world.FindBin(First, new ResourceId(2)));
-        Assert.Equal(4, world.Bins.Capacity[world.FindBin(First, new ResourceId(2))]);
+        Assert.Equal(4, world.Bins.CapacityAt(world.FindBin(First, new ResourceId(2))));
 
         world.Invariants.RunEndOfRun(world);
     }
@@ -648,7 +644,7 @@ public sealed class RulesetMigrationTests
 
         int sundries = world.FindBin(First, new ResourceId(1));
 
-        Assert.Equal(12, world.Bins.Capacity[sundries]);
+        Assert.Equal(12, world.Bins.CapacityAt(sundries));
         Assert.Equal(12, world.Bins.LevelAt(sundries));
 
         simulation.Step(new TickInput(default, HashB));
@@ -657,7 +653,7 @@ public sealed class RulesetMigrationTests
         Assert.Equal(0, simulation.LastReload.BinsDropped);
         Assert.Equal(0, simulation.LastReload.RuleInstancesRearmed);
 
-        Assert.Equal(2, world.Bins.Capacity[sundries]);
+        Assert.Equal(2, world.Bins.CapacityAt(sundries));
         Assert.True(world.Bins.LevelAt(sundries) > 2,
             "the swap clamped the level to the new ceiling instead of leaving it to drain.");
         Assert.True(world.Bins.SpaceAt(sundries) < 0, "space above a lowered ceiling is negative.");

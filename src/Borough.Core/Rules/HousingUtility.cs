@@ -35,7 +35,7 @@ public static class HousingUtility
         ArgumentNullException.ThrowIfNull(rules);
 
         return rules.CentralityVaries
-            ? (2L * rules.CentralityTaste(key, identity, stage)) - Fixed.One
+            ? (2L * PlacementEngine.CentralityTaste(rules, key, identity, stage)) - Fixed.One
             : 0L;
     }
 

@@ -174,8 +174,8 @@ public sealed class PlacementChoiceTests
                 continue;
             }
 
-            int taste = world.Rules.CentralityTaste(
-                Key, world.Households.Rows.IdAt(slot), world.Households.LifeStage[slot]);
+            int taste = PlacementEngine.CentralityTaste(
+                world.Rules, Key, world.Households.Rows.IdAt(slot), world.Households.LifeStage[slot]);
 
             if (taste <= Core.Arithmetic.Fixed.One / 2)
             {
