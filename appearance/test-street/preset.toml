@@ -45,6 +45,7 @@ kinds = ["dwelling", "shopfront", "school", "port", "hospital", "clinic", "unive
 id = "rowhouses"
 model = "test-street/rowhouses"
 kinds = ["dwelling"]
+weight = 3
 storeys = [2, 3]
 frontage_metres = [4, 12]
 depth_metres = [8, 16]
@@ -123,6 +124,7 @@ door = "5a3325"
 id = "rowhouses-parapet"
 model = "test-street/rowhouses"
 kinds = ["dwelling"]
+weight = 3
 storeys = [2, 3]
 frontage_metres = [4, 12]
 depth_metres = [8, 16]
@@ -196,6 +198,7 @@ door = "5a3325"
 id = "rowhouses-mansard"
 model = "test-street/rowhouses"
 kinds = ["dwelling"]
+weight = 3
 storeys = [2, 3]
 frontage_metres = [4, 12]
 depth_metres = [8, 16]
@@ -269,6 +272,7 @@ door = "5a3325"
 id = "rowhouses-front-gable"
 model = "test-street/rowhouses"
 kinds = ["dwelling"]
+weight = 3
 storeys = [2, 3]
 frontage_metres = [4, 12]
 depth_metres = [8, 16]
@@ -343,6 +347,7 @@ door = "5a3325"
 id = "rowhouses-paired-gable"
 model = "test-street/rowhouses"
 kinds = ["dwelling"]
+weight = 3
 storeys = [2, 3]
 frontage_metres = [4, 11]
 depth_metres = [8, 16]
@@ -417,6 +422,7 @@ door = "5a3325"
 id = "rowhouses-bay-front"
 model = "test-street/rowhouses"
 kinds = ["dwelling"]
+weight = 3
 storeys = [2, 3]
 frontage_metres = [4, 12]
 depth_metres = [8, 16]
@@ -485,6 +491,161 @@ wall = "7a7a5c"
 wall-end = "6c6c52"
 trim = "ebe6d8"
 door = "5a3325"
+
+# ---------------------------------------------------------------------------------------------
+# Contemporary and mid-century rowhouses. scripts/art/rowhouse-periods.py is the Blender reference.
+# Each terrace draws its walls, roof and paint from one shared look, so these families take no
+# materials or paints. A terrace takes the family that ranks first by weight: contemporary forms
+# weigh 7, mid-century 6 and the six traditional forms 3.
+
+# A steep front gable with no eaves and a glazed gable; every other house stands 1.2 m back.
+[[family]]
+id = "rowhouses-eaveless-gable"
+model = "test-street/rowhouses"
+kinds = ["dwelling"]
+weight = 7
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+bay_metres = 3.5
+terrace = "eaveless-gable"
+pitch_degrees = [38, 45]
+
+# A flat roof with the top storey set 2.2 m back behind a railed roof terrace.
+[[family]]
+id = "rowhouses-roof-terrace"
+model = "test-street/rowhouses"
+kinds = ["dwelling"]
+weight = 7
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+bay_metres = 3.5
+terrace = "roof-terrace"
+
+# A mono-pitch to each house, the whole terrace rising one way, glazed in each step.
+[[family]]
+id = "rowhouses-sawtooth"
+model = "test-street/rowhouses"
+kinds = ["dwelling"]
+weight = 7
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+bay_metres = 3.5
+terrace = "sawtooth"
+pitch_degrees = [14, 22]
+
+# A flat roof over upper storeys framed by a box standing out from the street wall.
+[[family]]
+id = "rowhouses-box-front"
+model = "test-street/rowhouses"
+kinds = ["dwelling"]
+weight = 7
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+bay_metres = 3.5
+terrace = "box-front"
+
+# A shallow side gable with deep eaves over brick cross walls and panels under ribbon windows.
+[[family]]
+id = "rowhouses-cross-wall"
+model = "test-street/rowhouses"
+kinds = ["dwelling"]
+weight = 6
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+bay_metres = 3.5
+terrace = "cross-wall"
+pitch_degrees = [12, 16]
+
+# An inverted metal roof falling from the party walls to a valley on the center line.
+[[family]]
+id = "rowhouses-butterfly"
+model = "test-street/rowhouses"
+kinds = ["dwelling"]
+weight = 6
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+bay_metres = 3.5
+terrace = "butterfly"
+pitch_degrees = [10, 15]
+
+# A low roof, hipped at a free end, over an upper storey hung with tiles or boards.
+[[family]]
+id = "rowhouses-tile-hung"
+model = "test-street/rowhouses"
+kinds = ["dwelling"]
+weight = 6
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+bay_metres = 3.5
+terrace = "tile-hung"
+pitch_degrees = [18, 24]
+
+# The parapet form's massing as contemporary infill: a plain parapet under a thin metal coping.
+[[family]]
+id = "rowhouses-parapet-infill"
+model = "test-street/rowhouses"
+kinds = ["dwelling"]
+weight = 7
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+bay_metres = 3.5
+terrace = "parapet-infill"
+
+# The mansard form's massing as contemporary: a top storey clad in standing-seam metal.
+[[family]]
+id = "rowhouses-mansard-zinc"
+model = "test-street/rowhouses"
+kinds = ["dwelling"]
+weight = 7
+storeys = [2, 3]
+frontage_metres = [4, 12]
+depth_metres = [8, 16]
+patterns = ["perimeter", "back-to-back"]
+
+[family.body]
+library = "test-street/rowhouses"
+bay_metres = 3.5
+terrace = "mansard-zinc"
 
 [[family]]
 id = "corridor-apartments"
@@ -2122,16 +2283,16 @@ wall-end = "e4ddcc"
 trim = "24324a"
 
 # The perimeter forms, from scripts/art/perimeter-forms.py: four contemporary and two mid-century
-# blocks for Perimeter Lots from 3 storeys up. Each weighs three to the prewar apartment families' one, so the
-# band draws mostly present-day forms (docs/07-the-drawing.md, Contemporary first). A frontage of at
-# least 16 m keeps them off the rowhouse Lots.
+# blocks for Perimeter and back-to-back Lots of 3 to 11 storeys. Each weighs three to the prewar
+# apartment families' one, so the band draws mostly present-day forms (docs/07-the-drawing.md,
+# Contemporary first). A frontage of at least 16 m keeps them off the rowhouse Lots.
 
 [[family]]
 id = "perimeter-brick-loggia"
 kinds = ["dwelling", "shopfront"]
-patterns = ["perimeter"]
+patterns = ["perimeter", "back-to-back"]
 weight = 3
-storeys = [3, 8]
+storeys = [3, 11]
 frontage_metres = [16, 400]
 
 # Contemporary. Dark brick with deep window reveals, recessed street loggias, a stone band over the
@@ -2166,9 +2327,9 @@ attic = "5b5f62"
 [[family]]
 id = "perimeter-timber-frame"
 kinds = ["dwelling", "shopfront"]
-patterns = ["perimeter"]
+patterns = ["perimeter", "back-to-back"]
 weight = 3
-storeys = [3, 8]
+storeys = [3, 11]
 frontage_metres = [16, 400]
 
 # Contemporary. Vertical timber over a concrete ground storey, tall French windows with rails, box
@@ -2203,9 +2364,9 @@ attic = "3c4043"
 [[family]]
 id = "perimeter-white-render"
 kinds = ["dwelling", "shopfront"]
-patterns = ["perimeter"]
+patterns = ["perimeter", "back-to-back"]
 weight = 3
-storeys = [3, 8]
+storeys = [3, 11]
 frontage_metres = [16, 400]
 
 # Contemporary. Pale render with a rhythm of mixed window widths, corner loggias, cantilevered slab
@@ -2240,7 +2401,7 @@ reveal = "c9c5bc"
 [[family]]
 id = "perimeter-gable-front"
 kinds = ["dwelling", "shopfront"]
-patterns = ["perimeter"]
+patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 6]
 frontage_metres = [16, 400]
@@ -2277,9 +2438,9 @@ reveal = "7d6e62"
 [[family]]
 id = "perimeter-ribbon"
 kinds = ["dwelling", "shopfront"]
-patterns = ["perimeter"]
+patterns = ["perimeter", "back-to-back"]
 weight = 3
-storeys = [3, 8]
+storeys = [3, 11]
 frontage_metres = [16, 400]
 
 # Mid-century. Continuous window bands between colored spandrels, a glazed ground storey set back
@@ -2317,9 +2478,9 @@ spandrel = "b4472f"
 [[family]]
 id = "perimeter-crosswall"
 kinds = ["dwelling", "shopfront"]
-patterns = ["perimeter"]
+patterns = ["perimeter", "back-to-back"]
 weight = 3
-storeys = [3, 8]
+storeys = [3, 11]
 frontage_metres = [16, 400]
 
 # Mid-century. Projecting brick crosswalls every two bays with painted panel infill and wide windows
@@ -2446,6 +2607,279 @@ spandrel = "7c8f4e"
 [[family.paint]]
 wall = "dad6cc"
 spandrel = "b8a23c"
+
+# ---------------------------------------------------------------------------------------------
+# The School and Gate forms, from scripts/art/civic-forms.py: a contemporary, a mid-century and a
+# traditional School, and a contemporary interchange, a contemporary hall and a traditional station
+# for the Gate (kind "port"). Each draws one mid-rise body over the whole Lot. A School or Gate under
+# 2 storeys or 20 m of frontage keeps the box.
+
+[[family]]
+id = "school-roof-play"
+kinds = ["school"]
+storeys = [2, 6]
+frontage_metres = [20, 400]
+
+# Contemporary. A double-height entrance cut into the frontage with a colored lining, classroom
+# windows in deep reveals and a fenced playground on the roof.
+[family.body]
+library = "midrise-families/civic"
+shape = "midrise"
+variant = "school-roof-play"
+materials = { membrane = "bitumen", wall = "bricks-085", wall-end = "bricks-085", paving = "concrete-panels" }
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+trim = "3a3d40"
+frame = "2b2e31"
+band = "eeeeea"
+paving = "b9b6ad"
+court = "3f7d4f"
+canopy = "eeeeea"
+accent = "e0a526"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+trim = "3a3d40"
+frame = "2b2e31"
+band = "eeeeea"
+paving = "b9b6ad"
+court = "b5553c"
+canopy = "eeeeea"
+accent = "2f8f8a"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+trim = "3a3d40"
+frame = "2b2e31"
+band = "eeeeea"
+paving = "b9b6ad"
+court = "3b6e8f"
+canopy = "eeeeea"
+accent = "d0603a"
+
+[[family]]
+id = "school-ribbon"
+kinds = ["school"]
+storeys = [2, 6]
+frontage_metres = [20, 400]
+
+# Mid-century. Ribbon windows over colored spandrel panels between slim white columns, a deep white
+# roof edge, a taller hall with a clerestory at one end and a brick boiler stack.
+[family.body]
+library = "midrise-families/civic"
+shape = "midrise"
+variant = "school-ribbon"
+materials = { membrane = "bitumen", wall = "preconcrete-wall-001", wall-end = "bricks-051" }
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+wall = "d6d2c8"
+trim = "eeeeea"
+spandrel = "a9c3cf"
+panel = "d8c27a"
+canopy = "eeeeea"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+wall = "d6d2c8"
+trim = "eeeeea"
+spandrel = "c45a3b"
+panel = "e3dccb"
+canopy = "eeeeea"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+wall = "d6d2c8"
+trim = "eeeeea"
+spandrel = "6f8f7a"
+panel = "d8c27a"
+canopy = "eeeeea"
+
+[[family]]
+id = "school-board"
+kinds = ["school"]
+storeys = [2, 6]
+frontage_metres = [20, 400]
+
+# Traditional. Tall brick storeys under a steep hipped roof, a gable over each group of tall
+# windows, stone bands, two entrances and a bell cupola on the ridge.
+[family.body]
+library = "midrise-families/civic"
+shape = "midrise"
+variant = "school-board"
+materials = { membrane = "bitumen", wall = "bricks-066", roof = "roofing-tiles-003" }
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+band = "e3dccb"
+trim = "ece8dc"
+frame = "ece8dc"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+band = "d8d2c4"
+trim = "ece8dc"
+frame = "ece8dc"
+
+[[family]]
+id = "gate-interchange"
+kinds = ["port"]
+storeys = [2, 6]
+frontage_metres = [20, 400]
+
+# Contemporary. A glazed concourse set back under the upper storeys, a thin canopy, fins over
+# ribbon windows and a clock pylon at one corner.
+[family.body]
+library = "midrise-families/civic"
+shape = "midrise"
+variant = "gate-interchange"
+materials = { membrane = "bitumen", wall = "concrete-tile-facade", wall-end = "concrete-tile-facade" }
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+wall = "c8c3b8"
+wall-end = "8a8d86"
+trim = "eeeeea"
+frame = "3a3d40"
+band = "eeeeea"
+canopy = "eeeeea"
+accent = "e0a526"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+wall = "d6d2c8"
+wall-end = "8a8d86"
+trim = "eeeeea"
+frame = "3a3d40"
+band = "eeeeea"
+canopy = "eeeeea"
+accent = "2f8f8a"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+wall = "8a8d86"
+wall-end = "8a8d86"
+trim = "eeeeea"
+frame = "3a3d40"
+band = "eeeeea"
+canopy = "eeeeea"
+accent = "d0603a"
+
+[[family]]
+id = "gate-hall"
+kinds = ["port"]
+storeys = [2, 6]
+frontage_metres = [20, 400]
+
+# Contemporary. One or two great gables to the street, glazed from the concourse floor to the
+# ridge, timber sides with ribbon windows and a deep portal around the doors.
+[family.body]
+library = "midrise-families/civic"
+shape = "midrise"
+variant = "gate-hall"
+materials = { membrane = "bitumen", wall = "wood-siding-011", roof = "standing-seam" }
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+frame = "eeeeea"
+trim = "3a3d40"
+roof = "4a4f53"
+accent = "c4693f"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+frame = "c9a477"
+trim = "3a3d40"
+roof = "4a4f53"
+accent = "3f6fb0"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+frame = "eeeeea"
+trim = "3a3d40"
+roof = "6e7377"
+accent = "7aa33c"
+
+[[family]]
+id = "gate-station"
+kinds = ["port"]
+storeys = [2, 6]
+frontage_metres = [20, 400]
+
+# Traditional. Brick wings under a hipped roof, a centre pavilion with a tall arched entrance, a
+# clock tower, stone quoins and glazed iron canopies on columns.
+[family.body]
+library = "midrise-families/civic"
+shape = "midrise"
+variant = "gate-station"
+materials = { membrane = "bitumen", wall = "bricks-066", roof = "roofing-tiles-003" }
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+band = "e3dccb"
+canopy = "2f4a3c"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+band = "e3dccb"
+canopy = "6a2f2a"
+
+[[family.paint]]
+glass = "2f3a42"
+door = "2b2e31"
+metal = "2f3437"
+lobby = "f2efe6"
+band = "d8d2c4"
+canopy = "24303a"
 
 # ---------------------------------------------------------------------------------------------
 # The detached families. A Detached Lot stands its Building clear of its neighbours. Up to three

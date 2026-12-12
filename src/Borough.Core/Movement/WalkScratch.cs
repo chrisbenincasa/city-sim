@@ -117,7 +117,24 @@ public sealed partial class WalkScratch
     /// never reached, so the stale value and the stale generation would agree.
     /// </para>
     /// </remarks>
-    public void Forget() => Arrived = NoNode;
+    public void Forget()
+    {
+        Arrived = NoNode;
+        Capped = false;
+    }
+
+    /// <summary>
+    /// Whether the last query answered <see cref="TravelTime.Impassable"/> because every route
+    /// costs more than its ceiling, rather than because no route exists.
+    /// </summary>
+    /// <remarks>
+    /// A capped answer is a lower bound, not a cost: the route may exist at a price above the
+    /// ceiling. <see cref="Router"/> caches it as one, so a later query with a higher ceiling searches
+    /// again instead of reading a refusal it never earned.
+    /// </remarks>
+    public bool Capped { get; private set; }
+
+    internal void Cap() => Capped = true;
 
     /// <summary>
     /// Clears the state for a graph of <paramref name="nodeCount"/> nodes.
@@ -200,8 +217,15 @@ public sealed partial class WalkScratch
     /// <param name="targetB">The other.</param>
     /// <param name="inA">What it costs to walk in from <paramref name="targetA"/>.</param>
     /// <param name="inB">What it costs to walk in from <paramref name="targetB"/>.</param>
+    /// <param name="maxCost">
+    /// The most the caller will accept, or <c>null</c> for no ceiling. Any answer above it is
+    /// <see cref="TravelTime.Impassable"/> with <see cref="Capped"/> set. Below it the search, its
+    /// answer, <see cref="Arrived"/> and the recorded path are identical to the unbounded search,
+    /// because the ceiling only stops pops the unbounded stopping rule would also have refused to use.
+    /// </param>
     public TravelTime Search(
-        RoadGraph graph, TravelMode mode, int targetA, int targetB, TravelTime inA, TravelTime inB)
+        RoadGraph graph, TravelMode mode, int targetA, int targetB, TravelTime inA, TravelTime inB,
+        TravelTime? maxCost = null)
     {
         ArgumentNullException.ThrowIfNull(graph);
 
@@ -211,8 +235,11 @@ public sealed partial class WalkScratch
         Direct(graph, mode, targetA, targetB, inA, inB);
         TravelTime best = TravelTime.Impassable;
         TravelTime cheapestEntry = inA < inB ? inA : inB;
+        TravelTime ceiling = maxCost ?? TravelTime.Impassable;
+        bool cut = false;
 
         Arrived = NoNode;
+        Capped = false;
 
         while (_heapCount > 0)
         {
@@ -229,6 +256,10 @@ public sealed partial class WalkScratch
             }
 
             if (_directed && priority > best.Raw) { break; }
+
+            // A consistent heuristic pops in priority order and never overestimates, so every
+            // answer still reachable costs at least this priority.
+            if (_directed && priority > ceiling.Raw) { cut = true; break; }
             _settled[node] = true;
             Relaxed++;
             if (Work is { } settled) { settled.Settled++; }
@@ -251,6 +282,12 @@ public sealed partial class WalkScratch
                 break;
             }
 
+            if (!_directed && cost + cheapestEntry > ceiling)
+            {
+                cut = true;
+                break;
+            }
+
             int start = nodes.ArcStart[node];
             int count = nodes.ArcCount[node];
 
@@ -270,6 +307,13 @@ public sealed partial class WalkScratch
 
                 Relax(arcs.Target[i], cost + step, i, node);
             }
+        }
+
+        if (best > ceiling)
+        {
+            Capped = cut || !best.IsImpassable;
+            Arrived = NoNode;
+            return TravelTime.Impassable;
         }
 
         return best;

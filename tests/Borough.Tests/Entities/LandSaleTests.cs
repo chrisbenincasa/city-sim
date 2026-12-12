@@ -740,8 +740,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
             if (!world.Households.Rows.IsLive(row)) { continue; }
             var balance = world.Households.Balance[row];
             long amount = world.Bins.LevelAt(world.Bins.Rows.Resolve(balance));
-            world.Withdraw(balance, amount, world.Tick);
-            world.PayOutside(new Money(amount));
+            world.Settlement.PayOutside(balance, amount, MoneyChannel.Departure, world.Tick);
         }
         var evidenceWatch = Stopwatch.StartNew();
         var lots = Core.Evidence.Evidence.OfLots(world);

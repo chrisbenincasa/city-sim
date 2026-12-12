@@ -175,7 +175,7 @@ public static class Evidence
 
                 if (!held)
                 {
-                    into.Add(ReadUtility(world, instance, term.Bin.Resource));
+                    into.Add(ReadUtility(world, instance, term.Bin.Resource, includeReserve: true));
                 }
             }
         }
@@ -192,9 +192,11 @@ public static class Evidence
     /// Premises in no District have no network row and are served nothing, which is
     /// <c>RuleEngine.Draw</c>'s own answer rather than a missing reading.
     /// </remarks>
-    private static UtilityEvidence ReadUtility(World world, int instance, ResourceId utility)
+    private static UtilityEvidence ReadUtility(
+        World world, int instance, ResourceId utility, bool includeReserve = false)
     {
         int flow = world.UtilityFlowOf(instance, utility);
+        bool reserve = world.Rules.StorageOf(utility) == UtilityStorage.Reserve;
 
         int building = world.Buildings.Rows.Resolve(world.RuleInstances.Building[instance]);
         bool billed = world.Rules.TariffOf(utility) >= 0;
@@ -202,16 +204,34 @@ public static class Evidence
             ? world.UtilityBills.PriorOn(world.Buildings, building, world.Rules.ResourceKey(utility), BusinessAccounts.DayOf(world.Tick))
             : default;
 
-        return flow == Rows.NoSlot
-            ? new UtilityEvidence(utility, Ratio.Zero, 0, 0, 0, Money.Zero, billed, paid, unpaid)
-            : new UtilityEvidence(
-                utility,
-                world.UtilityFlows.Delivered[flow],
-                world.UtilityFlows.Received[flow],
-                world.UtilityFlows.Asked[flow],
-                world.UtilityFlows.Imported[flow],
-                world.UtilityFlows.ImportPaid[flow],
-                billed, paid, unpaid);
+        if (flow == Rows.NoSlot)
+        {
+            return new UtilityEvidence(
+                utility, Ratio.Zero, 0, 0, 0, Money.Zero, billed, paid, unpaid,
+                reserve, 0, 0, 0, 0);
+        }
+
+        long level = 0;
+        long capacity = 0;
+
+        if (reserve && includeReserve)
+        {
+            int pool = world.DistrictPools.Rows.Resolve(world.UtilityFlows.Pool[flow]);
+            int district = world.Districts.Rows.Resolve(world.DistrictPools.District[pool]);
+            (level, capacity) = world.ReadUtilityReserve(district, utility);
+        }
+
+        return new UtilityEvidence(
+            utility,
+            world.UtilityFlows.Delivered[flow],
+            world.UtilityFlows.Received[flow],
+            world.UtilityFlows.Asked[flow],
+            world.UtilityFlows.Imported[flow],
+            world.UtilityFlows.ImportPaid[flow],
+            billed, paid, unpaid,
+            reserve, level, capacity,
+            world.UtilityFlows.FromReserve[flow],
+            world.UtilityFlows.ToReserve[flow]);
     }
 
     /// <summary>
@@ -434,7 +454,7 @@ public static class Evidence
             bins.Add(new BinEvidence(
                 world.Bins.Resource[bin],
                 world.Bins.LevelAt(bin),
-                world.Bins.Capacity[bin],
+                world.Bins.CapacityAt(bin),
                 default));
             AddWaste(world, waste, bin, default, default, today);
         }
@@ -456,7 +476,7 @@ public static class Evidence
                     bins.Add(new BinEvidence(
                         world.Bins.Resource[bin],
                         world.Bins.LevelAt(bin),
-                        world.Bins.Capacity[bin],
+                        world.Bins.CapacityAt(bin),
                         tenant));
                 }
 
@@ -876,7 +896,7 @@ public static class Evidence
             WaitingBin = hasBin
                 ? world.Bins.Rows.At(blocking) : default,
             WaitingLevel = hasBin ? world.Bins.LevelAt(blocking) : 0,
-            WaitingCapacity = hasBin ? world.Bins.Capacity[blocking] : 0,
+            WaitingCapacity = hasBin ? world.Bins.CapacityAt(blocking) : 0,
         };
     }
 

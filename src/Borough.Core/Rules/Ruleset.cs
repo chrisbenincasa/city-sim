@@ -728,9 +728,15 @@ public sealed record Ruleset
     public bool IsDeliveredUtility(ResourceId resource) =>
         resource.Raw >= 1 && resource.Raw <= _resources.Length && _resources[resource.Raw - 1].IsDeliveredUtility;
 
-    /// <summary>Per-District storage capacity for a delivered Utility, or zero.</summary>
-    public int StorageOf(ResourceId resource) =>
-        resource.Raw >= 1 && resource.Raw <= _resources.Length ? _resources[resource.Raw - 1].Storage : 0;
+    /// <summary>Whether a delivered Utility keeps stock between Days.</summary>
+    public UtilityStorage StorageOf(ResourceId resource) =>
+        resource.Raw >= 1 && resource.Raw <= _resources.Length
+            ? _resources[resource.Raw - 1].Storage
+            : UtilityStorage.None;
+
+    /// <summary>Whether this delivered Utility keeps a reserve in Building Bins.</summary>
+    public bool HasReserve(ResourceId resource) =>
+        IsDeliveredUtility(resource) && StorageOf(resource) == UtilityStorage.Reserve;
 
     /// <summary>Delivered Utility link capacity per road crossing, or zero.</summary>
     public int LinkPerCrossing(ResourceId resource) =>

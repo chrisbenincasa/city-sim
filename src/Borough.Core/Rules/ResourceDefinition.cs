@@ -117,10 +117,17 @@ public readonly record struct ShelfLife(ulong CycleTicks, int Cycles)
 /// Everything a single <c>[[resource]]</c> declaration states, held together in one record indexed
 /// by <c>ResourceId.Raw - 1</c>.
 /// </summary>
+/// <summary>Whether a Utility keeps stock between Days.</summary>
+public enum UtilityStorage : byte
+{
+    None = 0,
+    Reserve = 1,
+}
+
 /// <param name="Family">Whether this Resource is a Good, Money, a Service, a Utility, or Labour.</param>
 /// <param name="Need">Which Need this Resource feeds, or <see cref="Need.None"/>.</param>
 /// <param name="Reach">How far this service reaches, or <c>default</c> when not a service.</param>
-/// <param name="Storage">Per-District storage capacity for a delivered Utility, or zero.</param>
+/// <param name="Storage">Whether a delivered Utility keeps a reserve between Days.</param>
 /// <param name="LinkPerCrossing">Delivered Utility link capacity per road crossing, or zero.</param>
 /// <param name="LossPerRoadTile">Delivered Utility loss per road Tile, or zero.</param>
 /// <param name="ImportPerConnection">Maximum daily import per Outside Connection, or zero.</param>
@@ -130,7 +137,7 @@ public readonly record struct ResourceDefinition(
     ResourceFamily Family,
     Need Need = Need.None,
     ServiceReach Reach = default,
-    int Storage = 0,
+    UtilityStorage Storage = UtilityStorage.None,
     int LinkPerCrossing = 0,
     int LossPerRoadTile = 0,
     int ImportPerConnection = 0,

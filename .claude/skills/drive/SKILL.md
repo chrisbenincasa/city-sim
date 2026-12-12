@@ -287,8 +287,12 @@ failure a screenshot renders as success.***
   of zeros (**F17**). The counts are CPU-side and stay true; the rows are withheld with the reason
   written into the file. ***A draw list needs a real display.***
 
-**This machine has one at `:1`**, and tmux panes inherit it from the server's global environment, so
-a driven run needs no Xvfb and no exported variable. Check it before blaming the shell:
+**This machine has one at `:1`**, and tmux panes inherit it from the server's global environment.
+🔴 **Inside Claude Code the `godot` launcher (`~/.local/bin/godot`) runs the shell on a private
+3840×2160 Xvfb display instead**, so no window takes focus. Draw lists and screenshots are still
+valid there, but frame rates are not: Xvfb presentation adds about 33 ms to every frame and stops
+the CPU and GPU from overlapping. `GODOT_VISIBLE=1` puts the window on `:1`. Any frame-rate
+reading needs it. Check the display before blaming the shell:
 
 ```
 echo "$DISPLAY"                 # :1
@@ -309,6 +313,11 @@ Segment is 8 long and 128 wide fails a test.
 ---
 
 ## 6 — Recipes
+
+**Show a shell change draws exactly what it drew before.** `scripts/compare-draws.sh record DIR`
+on the baseline build and again on the changed build, then `scripts/compare-draws.sh diff BASE NEW`.
+Pass `--save` with a large save for the far and running cameras, and `--verify` to add a run with
+`BOROUGH_RENDER_VERIFY=1`. The script's header lists the cameras.
 
 **Photograph the city from two angles.** Give each `shoot` its own Tick:
 

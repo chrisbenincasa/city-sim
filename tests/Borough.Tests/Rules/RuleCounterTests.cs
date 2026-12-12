@@ -139,16 +139,11 @@ public sealed class RuleCounterTests
     // ---- what one evaluation is ---------------------------------------------------------------
 
     /// <summary>
-    /// A Rule that fires is evaluated twice: once against the Past and once against the Future.
+    /// An uncontested Rule that fires is evaluated once: Phase 2 builds its plan and Phase 3 commits
+    /// it directly without re-running <c>Check</c>.
     /// </summary>
-    /// <remarks>
-    /// Phase 3's re-check is a full evaluation and costs one, so it is counted as one. It is not
-    /// belt and braces — <c>adr/0049</c> makes it the mechanism by which a greedy Rule is served
-    /// short — and a counter that skipped it would under-report the engine's bill by the number of
-    /// Rules that succeed, which is most of them in a healthy city.
-    /// </remarks>
     [Fact]
-    public void A_rule_that_fires_costs_two_evaluations_and_walks_no_chain()
+    public void An_uncontested_rule_that_fires_costs_one_evaluation_and_walks_no_chain()
     {
         (World world, Simulation simulation) = Built(Unchained());
         Handle<Building> bakery = Bake(world, simulation);
@@ -159,7 +154,45 @@ public sealed class RuleCounterTests
         RuleActivity activity = simulation.Rules.Drain();
 
         Assert.Equal(1, activity.Due.Sum);
-        Assert.Equal(2, activity.Evaluations.Sum);
+        Assert.Equal(1, activity.Evaluations.Sum);
+        Assert.Equal(0, activity.ChainRungs.Sum);
+    }
+
+    /// <summary>
+    /// Contested Rules sharing a Bin re-check in Phase 3 and count the extra evaluation honestly.
+    /// </summary>
+    [Fact]
+    public void A_contested_rule_rechecks_in_settle_and_counts_the_extra_evaluation()
+    {
+        var contested = new Ruleset(
+            resources: [ResourceFamily.Good, ResourceFamily.Good],
+            rules:
+            [
+                new RuleDefinition(Bakery, BakeRate, ApplyCount.Band(1, 1), RuleId.None,
+                    false, default, ConditionId.None, 0, 1, 0, 1, 0, 0),
+                new RuleDefinition(Bakery, BakeRate, ApplyCount.Band(1, 1), RuleId.None,
+                    false, default, ConditionId.None, 0, 1, 0, 1, 0, 0),
+            ],
+            kinds: [new KindDefinition(0, 2, 0, 2)],
+            inputs: [new Term(new BinRef(Scope.Local, Flour), 6)],
+            outputs: [new Term(new BinRef(Scope.Local, Bread), 4)],
+            emissions: [],
+            bins: [new BinDeclaration(Flour, BinCapacity.Of(60)), new BinDeclaration(Bread, BinCapacity.Of(20))],
+            kindRules: [new RuleId(1), new RuleId(2)],
+            zoneRules: []);
+
+        (World world, Simulation simulation) = Built(contested);
+        Handle<Building> bakery = Bake(world, simulation);
+
+        // Enough flour for both, but both draw the same Bin in Phase 3: winner commits in 1 eval,
+        // second sees the Bin stamped and re-checks (+1 eval) => 3 total for 2 due Rules.
+        Fill(world, bakery, Flour, 12);
+        StepToTheFiring(simulation);
+
+        RuleActivity activity = simulation.Rules.Drain();
+
+        Assert.Equal(2, activity.Due.Sum);
+        Assert.Equal(3, activity.Evaluations.Sum);
         Assert.Equal(0, activity.ChainRungs.Sum);
     }
 
@@ -252,8 +285,8 @@ public sealed class RuleCounterTests
 
         Assert.Equal(1, activity.ChainRungs.Sum);
 
-        // Head, mill, and Phase 3's re-check of the mill that will actually run.
-        Assert.Equal(3, activity.Evaluations.Sum);
+        // Head, then mill; Phase 3 commits the uncontested mill directly without re-checking.
+        Assert.Equal(2, activity.Evaluations.Sum);
     }
 
     // ---- a flow is not a level ------------------------------------------------------------------
@@ -353,7 +386,7 @@ public sealed class RuleCounterTests
         Series series = census.Series(
             Metric.Of(RuleCounter.Evaluations, Aggregate.Sum), new Ticks(1_000));
 
-        Assert.Equal(2, series.Samples.Span[0].Value);
+        Assert.Equal(1, series.Samples.Span[0].Value);
         Assert.Equal(0, series.Samples.Span[1].Value);
     }
 

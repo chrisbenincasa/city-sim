@@ -35,7 +35,19 @@ using Borough.Core.Tables;
 /// </remarks>
 public sealed partial class World
 {
-    public WorldChanges? Changes { get; set; }
+    public WorldChanges? Changes
+    {
+        get => _changes;
+        set
+        {
+            _changes = value;
+            Lots.Rows.Observer = value is null ? null : value.Lot;
+            Roads.Segments.Rows.Observer = value is null ? null : value.Segment;
+            PermissionRectangles.Rows.Observer = value is null ? null : value.PermissionRectangle;
+        }
+    }
+
+    private WorldChanges? _changes;
 
     /// <summary>
     /// The State Hash's starting value: <c>"Borough"</c> in ASCII, with a version byte.
@@ -544,6 +556,7 @@ public sealed partial class World
         // World rather than beside the other engines in Simulation, because the engines that credit
         // a tenancy hold a World and not each other -- BusinessAccounts' position, one door along.
         Arrears = new RentAccounts(this);
+        Settlement = new MoneySettlement(this);
 
         WorldInvariants.RegisterAll(Invariants);
 
@@ -995,6 +1008,67 @@ public sealed partial class World
     /// lookup that consulted the thing it builds could not build it.
     /// </remarks>
     public Space.DistrictMarkets Markets { get; } = new();
+
+    /// <summary>
+    /// Derived index over <see cref="ServiceAllowances"/>: O(1) lookup by <c>(Business, ResourceId)</c>
+    /// and an ascending-slot-ordered intrusive list per service <see cref="ResourceId"/>.
+    /// </summary>
+    public Space.ServiceAllowanceIndex ServiceAllowanceIndex { get; } = new();
+
+    /// <summary>
+    /// True while <see cref="Simulation"/> is inside <see cref="TickPhase.Decide"/> so derived
+    /// indices refuse lazy rebuilds during the read-only phase (<c>adr/0037</c>). Not simulation state.
+    /// </summary>
+    internal bool InDecide { get; set; }
+
+    // Generation-stamped Phase 3 mutation trackers, non-zero only inside RuleEngine.Apply. Not table
+    // state and never written during Decide.
+    private int _settleStamp;
+    internal int[] BinMovedStamp = [];
+    internal int[] MarketMovedStamp = [];
+
+    internal void BeginSettle(int stamp)
+    {
+        int bins = Bins.Rows.SlotCount;
+
+        if (BinMovedStamp.Length < bins)
+        {
+            BinMovedStamp = new int[bins];
+        }
+
+        int pools = DistrictPools.Rows.SlotCount;
+
+        if (MarketMovedStamp.Length < pools)
+        {
+            MarketMovedStamp = new int[pools];
+        }
+
+        _settleStamp = stamp;
+    }
+
+    internal void EndSettle() => _settleStamp = 0;
+
+    internal void StampBinMoved(int binSlot)
+    {
+        int stamp = _settleStamp;
+
+        if (stamp == 0)
+        {
+            return;
+        }
+
+        if (binSlot >= 0 && binSlot < BinMovedStamp.Length)
+        {
+            BinMovedStamp[binSlot] = stamp;
+        }
+
+        int marketRow = Markets.MarketOfUnsafe(binSlot);
+
+        if (marketRow >= 0 && marketRow < MarketMovedStamp.Length)
+        {
+            MarketMovedStamp[marketRow] = stamp;
+        }
+    }
 
     /// <summary>
     /// The Water Bodies and which one each drains into. <b>Generated once and never written again.</b>
@@ -1534,6 +1608,7 @@ public sealed partial class World
         // Shift start band is per kind and the Shift length band is [jobs]', so retuning either
         // moves the standing city's departures -- adr/0064's disposition, on a third axis.
         Commutes.Rebuild(Citizens, Buildings, Businesses, rules, Key);
+        ServiceAllowanceIndex.Invalidate();
 
         RulesetTrail.Record(now, contentHash, cost);
 
@@ -1782,11 +1857,14 @@ public sealed partial class World
     /// a Household or a Business, each holds a <see cref="World"/> and none holds another engine, so
     /// this is the one place all of them can reach — <c>BusinessAccounts</c>' position for the same
     /// reason. ⚠ <b>Not simulation state.</b> It carries a walk marker, which is scratch within one
-    /// settlement, and the interval totals behind <c>LastRent</c> and the treasury's rent flow,
-    /// which run across Ticks until their next drain. None of it is saved or hashed, so a reload
+    /// settlement, and the interval totals behind <c>LastRent</c>, which run across Ticks until
+    /// their next drain. None of it is saved or hashed, so a reload
     /// mid-interval matches a continuous run in State Hash but not in the first readings after it.
     /// </remarks>
     internal RentAccounts Arrears { get; }
+
+    /// <summary>Every movement of Money, and the flow accounting the instruments read.</summary>
+    public MoneySettlement Settlement { get; }
 
     /// <summary>
     /// The State Hash: every saved column of every table, folded through slice 2's <c>mix</c>.
@@ -2035,8 +2113,8 @@ public sealed partial class World
             // Out before in, as Found orders its transfer.
             if (grant.Raw > 0)
             {
-                Withdraw(Bins.Rows.At(treasury), grant.Raw, Tick);
-                Deposit(balance, grant.Raw, Tick);
+                Settlement.Transfer(
+                    Bins.Rows.At(treasury), balance, grant.Raw, MoneyChannel.OpeningGrant, Tick);
             }
         }
 
@@ -2089,7 +2167,14 @@ public sealed partial class World
     /// <param name="amount">Money to add to its balance.</param>
     /// <exception cref="ArgumentOutOfRangeException">The amount is negative.</exception>
     /// <exception cref="InvalidOperationException">The Ruleset in force names no money.</exception>
-    public void Endow(Handle<Household> household, Money amount)
+    public void Endow(Handle<Household> household, Money amount) =>
+        Endow(household, amount, MoneyChannel.Issuance);
+
+    /// <inheritdoc cref="Endow(Handle{Household}, Money)"/>
+    /// <param name="household">Who is being endowed.</param>
+    /// <param name="amount">Money to add to its balance.</param>
+    /// <param name="channel">Why the money arrives.</param>
+    internal void Endow(Handle<Household> household, Money amount, MoneyChannel channel)
     {
         // Refused rather than treated as a withdrawal. A negative endowment would be money leaving the
         // world through the door money comes in by, which is the gate's job and the gate does not
@@ -2111,9 +2196,7 @@ public sealed partial class World
         // Through Deposit rather than into the level, for Deposit's own reason: a Bin written without
         // draining its wait list leaves whoever was short of money asleep for ever. Founding a balance
         // is exactly the arrival a waiter is waiting for.
-        Deposit(balance, amount.Raw, Tick);
-
-        MoneySupply.Issued[MoneySupplyTable.Slot] += amount;
+        Settlement.ReceiveOutside(balance, amount.Raw, channel, Tick);
     }
 
     /// <summary>
@@ -2161,9 +2244,7 @@ public sealed partial class World
 
         // Through Deposit rather than into the level, for Endow's reason: a Bin written without
         // draining its wait list leaves whoever was short of money asleep for ever.
-        Deposit(Bins.Rows.At(bin), amount.Raw, Tick);
-
-        MoneySupply.Issued[MoneySupplyTable.Slot] += amount;
+        Settlement.ReceiveOutside(Bins.Rows.At(bin), amount.Raw, MoneyChannel.Issuance, Tick);
     }
 
     /// <summary>
@@ -2233,14 +2314,9 @@ public sealed partial class World
                 + "a caller that did not ask.");
         }
 
-        // Through Withdraw rather than out of the level, for Deposit's mirror reason: a Bin written
-        // without draining its wait list strands whoever was waiting for the space.
-        Withdraw(Bins.Rows.At(bin), amount.Raw, Tick);
-
-        // Paired with the withdrawal and never left to the caller. The money buys imported
-        // Materials and leaves through a gate that is not built (adr/0035 section 2), so it leaves
-        // the supply here rather than arriving in somebody else's Bin.
-        MoneySupply.Issued[MoneySupplyTable.Slot] -= amount;
+        // The money buys imported Materials and leaves through a gate that is not built
+        // (adr/0035 section 2), so it leaves the supply rather than arriving in somebody else's Bin.
+        Settlement.PayOutside(Bins.Rows.At(bin), amount.Raw, MoneyChannel.PlacementSpend, Tick);
     }
 
     /// <summary>
@@ -2270,8 +2346,7 @@ public sealed partial class World
             return Money.Zero;
         }
 
-        Withdraw(Bins.Rows.At(bin), paid, Tick);
-        MoneySupply.Issued[MoneySupplyTable.Slot] -= new Money(paid);
+        Settlement.PayOutside(Bins.Rows.At(bin), paid, MoneyChannel.UpkeepSpend, Tick);
 
         return new Money(paid);
     }
@@ -2336,7 +2411,7 @@ public sealed partial class World
         {
             if (Bins.Rows.TryResolve(Households.Balance[household], out int to))
             {
-                Transfer(from, Bins.Rows.At(to), share + (remainder-- > 0 ? 1 : 0), tick);
+                Compensate(from, Bins.Rows.At(to), share + (remainder-- > 0 ? 1 : 0), tick);
             }
         }
 
@@ -2344,17 +2419,16 @@ public sealed partial class World
         {
             if (Bins.Rows.TryResolve(Businesses.Balance[business], out int to))
             {
-                Transfer(from, Bins.Rows.At(to), share + (remainder-- > 0 ? 1 : 0), tick);
+                Compensate(from, Bins.Rows.At(to), share + (remainder-- > 0 ? 1 : 0), tick);
             }
         }
     }
 
-    private void Transfer(Handle<Bin> from, Handle<Bin> to, long amount, Ticks tick)
+    private void Compensate(Handle<Bin> from, Handle<Bin> to, long amount, Ticks tick)
     {
         if (amount > 0)
         {
-            Withdraw(from, amount, tick);
-            Deposit(to, amount, tick);
+            Settlement.Transfer(from, to, amount, MoneyChannel.DemolitionCompensation, tick);
         }
     }
 
@@ -2487,25 +2561,8 @@ public sealed partial class World
     /// <summary>
     /// This office's allowance row for <paramref name="service"/>, or <see cref="Rows.NoSlot"/>.
     /// </summary>
-    /// <remarks>
-    /// A scan, because the table holds one row per office per service it makes and nothing else —
-    /// a reverse index would be a derived list over a collection that is already short.
-    /// </remarks>
-    public int FindAllowance(int providerSlot, ResourceId service)
-    {
-        for (int row = 0; row < ServiceAllowances.Rows.SlotCount; row++)
-        {
-            if (ServiceAllowances.Rows.IsLive(row)
-                && ServiceAllowances.Service[row] == service
-                && Businesses.Rows.TryResolve(ServiceAllowances.Provider[row], out int provider)
-                && provider == providerSlot)
-            {
-                return row;
-            }
-        }
-
-        return Rows.NoSlot;
-    }
+    public int FindAllowance(int providerSlot, ResourceId service) =>
+        ServiceAllowanceIndex.Find(this, providerSlot, service);
 
     /// <summary>
     /// How many units of its service an office may still sell today, or zero for no row at all.
@@ -2542,7 +2599,7 @@ public sealed partial class World
     /// makes its own batch affordable, which is not the first arrival of the Day.
     /// </para>
     /// </remarks>
-    internal void MakeService(int providerSlot, ResourceId service, long units, Ticks tick)
+    internal int MakeService(int providerSlot, ResourceId service, long units, Ticks tick)
     {
         int allowance = FindAllowance(providerSlot, service);
 
@@ -2551,6 +2608,7 @@ public sealed partial class World
             allowance = ServiceAllowances.Rows.Resolve(ServiceAllowances.Rows.Allocate());
             ServiceAllowances.Provider[allowance] = Businesses.Rows.At(providerSlot);
             ServiceAllowances.Service[allowance] = service;
+            ServiceAllowanceIndex.Add(this, allowance, providerSlot, service);
         }
 
         int day = DayOf(tick);
@@ -2568,6 +2626,8 @@ public sealed partial class World
         {
             WakeServiceMarkets(service, tick);
         }
+
+        return allowance;
     }
 
     /// <summary>Takes units a client bought out of an office's allowance for today.</summary>
@@ -2598,24 +2658,17 @@ public sealed partial class World
     /// <summary>Frees the allowance rows of an office that is closing.</summary>
     private void CloseAllowances(int providerSlot)
     {
-        for (int row = 0; row < ServiceAllowances.Rows.SlotCount; row++)
+        int row = ServiceAllowanceIndex.FirstForBusiness(this, providerSlot);
+
+        while (row != Rows.NoSlot)
         {
-            if (ServiceAllowances.Rows.IsLive(row)
-                && Businesses.Rows.TryResolve(ServiceAllowances.Provider[row], out int provider)
-                && provider == providerSlot)
-            {
-                ServiceAllowances.Rows.Free(ServiceAllowances.Rows.At(row));
-            }
+            int next = ServiceAllowanceIndex.NextForBusiness(row);
+            ResourceId service = ServiceAllowances.Service[row];
+            ServiceAllowanceIndex.Remove(row, providerSlot, service);
+            ServiceAllowances.Rows.Free(ServiceAllowances.Rows.At(row));
+            row = next;
         }
     }
-
-    /// <summary>
-    /// Sends Money for an import out of the city, after the buyer's Bin has paid it.
-    /// </summary>
-    /// <remarks>
-    /// The Hinterland holds no balance, so the Money leaves the supply of record here.
-    /// </remarks>
-    internal void PayOutside(Money amount) => MoneySupply.Issued[MoneySupplyTable.Slot] -= amount;
 
     /// <summary>
     /// The Hinterland that pays most for <paramref name="resource"/> through a gated edge and can
@@ -2664,8 +2717,8 @@ public sealed partial class World
     /// </remarks>
     internal void PayForExport(int businessSlot, int hinterland, Money amount, Ticks tick)
     {
-        Deposit(Businesses.Balance[businessSlot], amount.Raw, tick);
-        MoneySupply.Issued[MoneySupplyTable.Slot] += amount;
+        Settlement.ReceiveOutside(
+            Businesses.Balance[businessSlot], amount.Raw, MoneyChannel.ExportProceeds, tick);
         Hinterlands.ExportedToday[HinterlandTable.SlotOf(Rules.Hinterlands[hinterland].Edge)] += amount;
         BusinessAccounts.Serve(this, businessSlot, amount.Raw, tick);
     }
@@ -2821,10 +2874,6 @@ public sealed partial class World
         // default handle is what BusinessTable.Building's severable declaration already expects.
         Handle<Business> business = CreateBusiness(default, kind);
 
-        // Out before in, so no instant exists in which the band is in two Bins at once. A reader
-        // folding the State Hash between the two would see money that is not there.
-        Withdraw(from, band.Raw, now);
-
         int slot = Businesses.Rows.Resolve(business);
         Handle<Bin> into = Businesses.Balance[slot];
 
@@ -2836,7 +2885,9 @@ public sealed partial class World
                 + "and the loader refuses [founding] without one, so the two have drifted.");
         }
 
-        Deposit(into, band.Raw, now);
+        // Out before in, so no instant exists in which the band is in two Bins at once. A reader
+        // folding the State Hash between the two would see money that is not there.
+        Settlement.Transfer(from, into, band.Raw, MoneyChannel.BusinessFounding, now);
         Businesses.Owner[slot] = Households.Rows.At(founderSlot);
 
         // No gate: see UnpremisedTable.Gate. A founder came from inside the city.
@@ -3093,7 +3144,7 @@ public sealed partial class World
 
         if (carried.Raw > 0 && !Households.Balance[slot].IsNone)
         {
-            Endow(handle, carried);
+            Endow(handle, carried, MoneyChannel.Arrival);
         }
 
         // The people. A Household with no members is a Household nobody lives in, and it is also a
@@ -3194,7 +3245,7 @@ public sealed partial class World
         // That seam is what made the old path's affordability test a statement about somebody else.
         if (prospect.Purse.Raw > 0 && !Households.Balance[slot].IsNone)
         {
-            Endow(handle, prospect.Purse);
+            Endow(handle, prospect.Purse, MoneyChannel.Arrival);
         }
 
         HinterlandComposition who = prospect.Composition;
@@ -3783,8 +3834,8 @@ public sealed partial class World
             return;
         }
 
-        Withdraw(Bins.Rows.At(estate), moved, now);
-        Deposit(Bins.Rows.At(purse), moved, now);
+        Settlement.Transfer(
+            Bins.Rows.At(estate), Bins.Rows.At(purse), moved, MoneyChannel.Endowment, now);
     }
 
     /// <summary>
@@ -4004,8 +4055,8 @@ public sealed partial class World
             {
                 long estate = Bins.LevelAt(balance);
 
-                Withdraw(Households.Balance[slot], estate, now);
-                Deposit(Bins.Rows.At(into), estate, now);
+                Settlement.Transfer(
+                    Households.Balance[slot], Bins.Rows.At(into), estate, MoneyChannel.Estate, now);
             }
         }
 
@@ -4129,7 +4180,7 @@ public sealed partial class World
         // has not emigrated.
         if (Bins.Rows.TryResolve(Households.Balance[slot], out int balance))
         {
-            MoneySupply.Issued[MoneySupplyTable.Slot] -= new Money(Bins.LevelAt(balance));
+            Settlement.WriteOff(balance, MoneyChannel.Departure, Tick);
         }
 
         // The emigration, counted where the money leaves and for the same reason it is written there.
@@ -4414,7 +4465,7 @@ public sealed partial class World
         // read a freed row. Depart(Household)'s line and its reason.
         if (Bins.Rows.TryResolve(Businesses.Balance[slot], out int balance))
         {
-            MoneySupply.Issued[MoneySupplyTable.Slot] -= new Money(Bins.LevelAt(balance));
+            Settlement.WriteOff(balance, MoneyChannel.Departure, Tick);
         }
 
         // The membership goes first, because DestroyBusiness frees the row the membership holds a
@@ -4552,7 +4603,7 @@ public sealed partial class World
         // Before DestroyBusiness, which frees the Bin. Depart's line and its reason.
         if (Bins.Rows.TryResolve(Businesses.Balance[slot], out int balance))
         {
-            MoneySupply.Issued[MoneySupplyTable.Slot] -= new Money(Bins.LevelAt(balance));
+            Settlement.WriteOff(balance, MoneyChannel.RazeWriteOff, Tick);
         }
 
         DestroyBusiness(business);
@@ -4969,7 +5020,7 @@ public sealed partial class World
         Bins.BinNext.Span.Clear();
         RuleInstances.RuleNext.Span.Clear();
         Lots.BuildingSlot.Span.Clear();
-        Bins.Capacity.Span.Clear();
+        Bins.ClearCapacities();
 
         // Before anything below that reads a Lot's floor.
         Lots.RebuildPodiums(Rules.Lots, Key);
@@ -5257,6 +5308,7 @@ public sealed partial class World
         // the last of which is the line above -- and the Rule Instance threading below has not run
         // yet. A flag costs one O(n) pass at the first query and cannot be got wrong by ordering.
         Markets.Invalidate();
+        ServiceAllowanceIndex.Rebuild(this);
 
         IndexList buildingRules = BuildingRules;
         for (int slot = 0; slot < RuleInstances.Rows.SlotCount; slot++)
@@ -9211,6 +9263,7 @@ public sealed partial class World
 
         Bins.Move(slot, amount);
         Markets.Moved(this, slot, Bins.LevelAt(slot) - amount, Bins.LevelAt(slot));
+        StampBinMoved(slot);
         AgeDeposit(slot, amount);
         Drain(slot, Blocking.Supply, tick);
         RingMarket(slot, tick);
@@ -9292,6 +9345,7 @@ public sealed partial class World
 
         Bins.Move(slot, -amount);
         Markets.Moved(this, slot, Bins.LevelAt(slot) + amount, Bins.LevelAt(slot));
+        StampBinMoved(slot);
 
         int aged = Expiries.RowOf(Bins, slot);
 
