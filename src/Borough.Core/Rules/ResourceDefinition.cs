@@ -113,10 +113,6 @@ public readonly record struct ShelfLife(ulong CycleTicks, int Cycles)
     public ulong Phase(int row) => (ulong)IntegerMath.FloorDiv(row, StaggerRows) % CycleTicks;
 }
 
-/// <summary>
-/// Everything a single <c>[[resource]]</c> declaration states, held together in one record indexed
-/// by <c>ResourceId.Raw - 1</c>.
-/// </summary>
 /// <summary>Whether a Utility keeps stock between Days.</summary>
 public enum UtilityStorage : byte
 {
@@ -124,6 +120,10 @@ public enum UtilityStorage : byte
     Reserve = 1,
 }
 
+/// <summary>
+/// Everything a single <c>[[resource]]</c> declaration states, held together in one record indexed
+/// by <c>ResourceId.Raw - 1</c>.
+/// </summary>
 /// <param name="Family">Whether this Resource is a Good, Money, a Service, a Utility, or Labour.</param>
 /// <param name="Need">Which Need this Resource feeds, or <see cref="Need.None"/>.</param>
 /// <param name="Reach">How far this service reaches, or <c>default</c> when not a service.</param>
