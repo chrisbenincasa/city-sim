@@ -98,4 +98,26 @@ public sealed class BodySocketTests
         Assert.Contains(deepMesh.Sockets, s => s.Kind == BodySocketKind.EntryCanopyModern);
         Assert.Contains(deepMesh.Sockets, s => s.Kind is BodySocketKind.RoofSolarBank or BodySocketKind.RoofSkylight);
     }
+
+    [Fact]
+    public void Every_socket_kind_is_backed_by_a_manifest_module_and_glb()
+    {
+        DirectoryInfo? at = new(AppContext.BaseDirectory);
+        while (at is not null && !File.Exists(Path.Combine(at.FullName, "CLAUDE.md"))) at = at.Parent;
+        Assert.NotNull(at);
+
+        string[] phase3Modules =
+        [
+            "porch-gable", "porch-veranda", "porch-modern-box", "stoop-steps",
+            "dormer-gable", "dormer-shed", "chimney-brick-stack", "chimney-modern-flue",
+            "bay-window-canted", "bay-window-box", "balcony-juliet", "balcony-cantilever",
+        ];
+        string manifest = File.ReadAllText(Path.Combine(at!.FullName, "art", "building-details", "modules.json"));
+        foreach (string mod in phase3Modules)
+        {
+            Assert.Contains($"\"module\": \"{mod}\"", manifest, StringComparison.Ordinal);
+            Assert.True(File.Exists(Path.Combine(at.FullName, "src", "Borough.Godot", "assets", "building-details", $"{mod}.glb")), $"Missing {mod}.glb");
+            Assert.True(File.Exists(Path.Combine(at.FullName, "art", "building-details", $"{mod}.blend")), $"Missing {mod}.blend");
+        }
+    }
 }

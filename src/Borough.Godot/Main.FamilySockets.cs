@@ -35,6 +35,18 @@ public partial class Main
         "civic-cupola",
         "hospital-helipad",
         "tree-canopy",
+        "porch-gable",
+        "porch-veranda",
+        "porch-modern-box",
+        "stoop-steps",
+        "dormer-gable",
+        "dormer-shed",
+        "chimney-brick-stack",
+        "chimney-modern-flue",
+        "bay-window-canted",
+        "bay-window-box",
+        "balcony-juliet",
+        "balcony-cantilever",
     ];
 
     private static readonly string[] SocketPainted = ["canvas", "paint", "bloom"];
@@ -74,6 +86,11 @@ public partial class Main
 
     private void CreateFamilySocketLayers()
     {
+        if (SocketModules.Length != Enum.GetValues<BodySocketKind>().Length)
+        {
+            throw new InvalidOperationException($"SocketModules ({SocketModules.Length}) must match BodySocketKind count ({Enum.GetValues<BodySocketKind>().Length}).");
+        }
+
         for (int i = 0; i < SocketModules.Length; i++)
         {
             _socketLayers[i] = Layer(Colors.White, Commit(Load($"building-details/{SocketModules[i]}", SocketPainted).Corners), perInstance: true);
