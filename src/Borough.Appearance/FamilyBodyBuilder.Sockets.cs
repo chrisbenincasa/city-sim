@@ -236,6 +236,90 @@ public static partial class FamilyBodyBuilder
         }
     }
 
+    private static void EmitHouseSockets(FamilyBodyMesh mesh, HouseVariant variant, float frontage, float depth, int storeys, int seed)
+    {
+        EmitDoorCanopySockets(mesh, modern: false);
+
+        if (storeys >= 2 && frontage >= 5f && variant is not (HouseVariant.Villa or HouseVariant.LPlan)
+            && (SocketHash(211U, (uint)seed, (uint)variant) % 5U) < 3U)
+        {
+            float wallZ = mesh.Doors.Count > 0 ? mesh.Doors[0].Forward : depth / 2f;
+            EmitWindowBoxSockets(mesh, frontage, wallZ, storeys, salt: 213U + (uint)seed);
+        }
+    }
+
+    private static void EmitWideSockets(FamilyBodyMesh mesh, HouseVariant form, float frontage, float depth, int storeys, int seed)
+    {
+        bool contemporary = IsContemporary(form);
+        if (contemporary)
+        {
+            EmitDoorCanopySockets(mesh, modern: true);
+        }
+
+        bool isDeep = form is HouseVariant.DeepFlat or HouseVariant.DeepGables or HouseVariant.DeepSawtooth or HouseVariant.DeepSpan;
+        float y0 = -depth / 2f;
+        float pile = 2f * Math.Clamp(depth * .37f, 8f, 13f);
+        float frontY1 = isDeep ? y0 + pile : depth / 2f;
+
+        if (form is HouseVariant.FlatSetback or HouseVariant.DeepFlat)
+        {
+            if (storeys >= 3)
+            {
+                float topY0 = y0 + 2.8f;
+                float topY1 = frontY1 - 1.1f;
+                if (frontage >= 7f && topY1 - topY0 >= 4.5f)
+                {
+                    EmitFlatRoofSockets(mesh, (-frontage / 2f) + 1.2f, topY0, (frontage / 2f) - 1.2f, topY1,
+                        (storeys * Storey) + .25f, allowWaterTank: false, allowPergola: false, allowSolar: true,
+                        salt: 223U + (uint)seed);
+                }
+            }
+            else if (frontage >= 6.5f && frontY1 - y0 >= 6.5f)
+            {
+                EmitFlatRoofSockets(mesh, (-frontage / 2f) + 1.1f, y0 + 1.1f, (frontage / 2f) - 1.1f, frontY1 - 1.1f,
+                    (storeys * Storey) + .02f, allowWaterTank: false,
+                    allowPergola: frontage >= 16f && (frontY1 - y0) >= 10f,
+                    allowSolar: true, salt: 227U + (uint)seed);
+            }
+        }
+
+        if (isDeep)
+        {
+            float end = depth / 2f;
+            if (end - frontY1 > 5.0f)
+            {
+                int outStoreys = Math.Max(1, storeys - 1);
+                float outRoofY = (outStoreys * Storey) + .02f;
+                (int n, float width) = WideHouses(frontage, 6.5f);
+                for (int k = 1; k < n; k += 2)
+                {
+                    EmitOutriggerSocket((-frontage / 2f) + (k * width) - (width / 2f), (-frontage / 2f) + (k * width) + (width / 2f), k);
+                }
+
+                if (n % 2 == 1)
+                {
+                    EmitOutriggerSocket((-frontage / 2f) + (n * width) - (width / 2f), frontage / 2f, n);
+                }
+
+                void EmitOutriggerSocket(float ox0, float ox1, int idx)
+                {
+                    float ow = ox1 - ox0;
+                    if (ow < 4.5f) return;
+                    uint sh = SocketHash(233U + (uint)seed, (uint)idx, (uint)storeys);
+                    BodySocketKind kind = sh % 3U == 0U ? BodySocketKind.RoofSkylight : BodySocketKind.RoofSolarBank;
+                    mesh.AddSocket(new BodySocket(kind,
+                        new Vector3(.5f * (ox0 + ox1), outRoofY, -.5f * (frontY1 + end)),
+                        0f, MathF.Min(ow - 1.4f, 3.6f), sh));
+                }
+            }
+        }
+
+        if (!contemporary && storeys >= 2 && frontage >= 6f && (SocketHash(239U, (uint)seed, (uint)form) % 3U == 0U))
+        {
+            EmitWindowBoxSockets(mesh, frontage, depth / 2f, storeys, salt: 241U + (uint)seed);
+        }
+    }
+
     private static void EmitComposedSockets(FamilyBodyMesh mesh, MassPlan plan, ComposedBody spec, int storeys)
     {
         bool modern = spec.Roof is ComposedRoof.FlatParapet or ComposedRoof.MonoPitch or ComposedRoof.Butterfly or ComposedRoof.Sawtooth or ComposedRoof.SetbackAttic

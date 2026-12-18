@@ -66,4 +66,36 @@ public sealed class BodySocketTests
         Assert.Contains(mesh.Sockets, s => s.Kind == BodySocketKind.ShopAwning && s.UnitIndex >= 0);
         Assert.Contains(mesh.Sockets, s => s.Kind == BodySocketKind.BladeSign && s.UnitIndex >= 0);
     }
+
+    [Fact]
+    public void Traditional_narrow_and_wide_houses_emit_entry_porticos_and_window_boxes()
+    {
+        StylePreset preset = TestStreet();
+        FamilyBody halfHip = preset.Families.First(f => f.Id == "house-detached-half-hip").Body!;
+        FamilyBody terrace = preset.Families.First(f => f.Id == "house-terrace").Body!;
+
+        FamilyBodyMesh narrowMesh = FamilyBodyBuilder.BuildHouse(halfHip, 8f, 12f, 2, seed: 3);
+        FamilyBodyMesh wideMesh = FamilyBodyBuilder.BuildHouse(terrace, 32f, 14f, 2, seed: 4);
+
+        Assert.Contains(narrowMesh.Sockets, s => s.Kind == BodySocketKind.EntryPortico);
+        Assert.Contains(wideMesh.Sockets, s => s.Kind == BodySocketKind.EntryPortico);
+        Assert.Contains(Enumerable.Range(0, 12), seed =>
+            FamilyBodyBuilder.BuildHouse(halfHip, 8f, 12f, 2, seed).Sockets.Any(s => s.Kind == BodySocketKind.WindowBox));
+    }
+
+    [Fact]
+    public void Contemporary_wide_houses_emit_modern_canopies_and_flat_roof_sockets()
+    {
+        StylePreset preset = TestStreet();
+        FamilyBody flatSetback = preset.Families.First(f => f.Id == "house-flat-setback").Body!;
+        FamilyBody deepFlat = preset.Families.First(f => f.Id == "house-deep-flat").Body!;
+
+        FamilyBodyMesh flatMesh = FamilyBodyBuilder.BuildHouse(flatSetback, 32f, 14f, 2, seed: 5);
+        FamilyBodyMesh deepMesh = FamilyBodyBuilder.BuildHouse(deepFlat, 40f, 32f, 3, seed: 7);
+
+        Assert.Contains(flatMesh.Sockets, s => s.Kind == BodySocketKind.EntryCanopyModern);
+        Assert.Contains(flatMesh.Sockets, s => s.Kind is BodySocketKind.RoofSolarBank or BodySocketKind.RoofSkylight or BodySocketKind.RoofHvac or BodySocketKind.RoofPergola);
+        Assert.Contains(deepMesh.Sockets, s => s.Kind == BodySocketKind.EntryCanopyModern);
+        Assert.Contains(deepMesh.Sockets, s => s.Kind is BodySocketKind.RoofSolarBank or BodySocketKind.RoofSkylight);
+    }
 }
