@@ -324,7 +324,7 @@ public static partial class FamilyBodyBuilder
     {
         bool modern = spec.Roof is ComposedRoof.FlatParapet or ComposedRoof.MonoPitch or ComposedRoof.Butterfly or ComposedRoof.Sawtooth or ComposedRoof.SetbackAttic
             || spec.Facade is FacadeStyle.RibbonBand or FacadeStyle.GridFrame or FacadeStyle.TimberBatten;
-        bool lowRiseResidential = !spec.GroundShops && spec.Facade != FacadeStyle.ShopfrontBase && storeys <= 3;
+        bool lowRiseResidential = !spec.Industrial && !spec.GroundShops && spec.Facade != FacadeStyle.ShopfrontBase && storeys <= 3;
 
         if (lowRiseResidential)
         {
@@ -332,7 +332,7 @@ public static partial class FamilyBodyBuilder
         }
         else
         {
-            EmitDoorCanopySockets(mesh, modern);
+            EmitDoorCanopySockets(mesh, modern: modern || spec.Industrial);
         }
 
         for (int i = 0; i < plan.Roofs.Count; i++)
@@ -399,10 +399,20 @@ public static partial class FamilyBodyBuilder
                     0f, MathF.Min(deck.Footprint.Width - 2.4f, 4.2f),
                     SocketHash(173U, (uint)i, (uint)storeys)));
             }
-            else if ((lowRiseResidential || (!spec.GroundShops && spec.Facade != FacadeStyle.ShopfrontBase && storeys <= 5))
+            else if ((lowRiseResidential || (!spec.GroundShops && spec.Facade != FacadeStyle.ShopfrontBase && storeys <= 5)
+                    || (spec.GroundShops && storeys <= 4 && !modern))
                 && FamilyBodyBuilder.TryComposedRoofSlopeZ(deck, deck.Footprint.CenterY, out _, out float ridgeY, out _))
             {
-                EmitComposedRoofKitSockets(mesh, deck, spec, storeys, modern, i, ridgeY, allowDormers: lowRiseResidential);
+                EmitComposedRoofKitSockets(mesh, deck, spec, storeys, modern || spec.Industrial, i, ridgeY,
+                    allowDormers: lowRiseResidential || (spec.GroundShops && storeys <= 3 && !modern));
+            }
+            else if (spec.Industrial && deck.Roof == ComposedRoof.Sawtooth && deck.Footprint.Width >= 8f && deck.Footprint.Depth >= 8f)
+            {
+                uint ih = SocketHash(179U, (uint)spec.VariantSeed, (uint)i);
+                float fx = deck.Footprint.X1 - MathF.Min(2.4f, deck.Footprint.Width * .15f);
+                float fy = deck.Footprint.Y1 - MathF.Min(2.0f, deck.Footprint.Depth * .2f);
+                mesh.AddSocket(new BodySocket(BodySocketKind.ChimneyModernFlue,
+                    new Vector3(fx, deck.EavesZ + .45f, -fy), 0f, 1.0f, ih));
             }
         }
 
@@ -414,7 +424,7 @@ public static partial class FamilyBodyBuilder
         {
             EmitComposedFacadeKitSockets(mesh, plan, spec, storeys, modern, bayTarget);
         }
-        else if (storeys >= 2 && plan.Bounds.Width >= 5f && spec.Facade is FacadeStyle.PunchedBay or FacadeStyle.ArticulatedBrick or FacadeStyle.TimberBatten)
+        else if (!spec.Industrial && storeys >= 2 && plan.Bounds.Width >= 5f && spec.Facade is FacadeStyle.PunchedBay or FacadeStyle.ArticulatedBrick or FacadeStyle.TimberBatten)
         {
             float wallZ = mesh.Doors.Count > 0 ? mesh.Doors[0].Forward : -plan.Bounds.Y0;
             EmitWindowBoxSockets(mesh, plan.Bounds.Width, wallZ, storeys, salt: 191U);

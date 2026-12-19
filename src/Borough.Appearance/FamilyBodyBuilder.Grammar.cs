@@ -218,26 +218,26 @@ public static partial class FamilyBodyBuilder
         float bay = span / bays;
         bool hasGround = mf.BaseStorey == 0;
         bool shopsOnGround = hasGround && (isStreet || isSide) && (spec.GroundShops || spec.Facade == FacadeStyle.ShopfrontBase);
-        bool emitInlineBalconies = !(!spec.GroundShops && spec.Facade != FacadeStyle.ShopfrontBase && totalStoreys <= 3);
+        bool emitInlineBalconies = !spec.Industrial && !(!spec.GroundShops && spec.Facade != FacadeStyle.ShopfrontBase && totalStoreys <= 3);
 
         switch (spec.Facade)
         {
             case FacadeStyle.RibbonBand:
-                EmitRibbonFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies && emitInlineBalconies, mf.BaseStorey, spec.HasCladdingSplit);
+                EmitRibbonFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies && emitInlineBalconies, mf.BaseStorey, spec.HasCladdingSplit, spec.Industrial);
                 break;
             case FacadeStyle.GridFrame:
-                EmitGridFrameFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies && emitInlineBalconies, mf.BaseStorey, spec.HasCladdingSplit);
+                EmitGridFrameFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies && emitInlineBalconies, mf.BaseStorey, spec.HasCladdingSplit, spec.Industrial);
                 break;
             case FacadeStyle.TimberBatten:
-                EmitTimberBattenFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies, emitInlineBalconies, spec.Rhythm, spec.HasCladdingSplit, mf.BaseStorey, allowDoor);
+                EmitTimberBattenFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies, emitInlineBalconies, spec.Rhythm, spec.HasCladdingSplit, mf.BaseStorey, allowDoor, spec.Industrial);
                 break;
             case FacadeStyle.ArticulatedBrick:
-                EmitArticulatedBrickFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies, emitInlineBalconies, spec.Rhythm, spec.HasCladdingSplit, mf.BaseStorey, allowDoor);
+                EmitArticulatedBrickFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies, emitInlineBalconies, spec.Rhythm, spec.HasCladdingSplit, mf.BaseStorey, allowDoor, spec.Industrial);
                 break;
             case FacadeStyle.ShopfrontBase:
             case FacadeStyle.PunchedBay:
             default:
-                EmitPunchedFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies, emitInlineBalconies, spec.Rhythm, spec.HasCladdingSplit, mf.BaseStorey, allowDoor);
+                EmitPunchedFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies, emitInlineBalconies, spec.Rhythm, spec.HasCladdingSplit, mf.BaseStorey, allowDoor, spec.Industrial);
                 break;
         }
     }
@@ -245,7 +245,7 @@ public static partial class FamilyBodyBuilder
     private static void EmitPunchedFacade(Writer w, Face face, float from, float to, float height,
         int storeys, int bays, float bay, bool isStreet, bool isSide, bool shopsOnGround, bool hasGround, bool mirrored,
         bool balconies, bool emitInlineBalconies, FacadeRhythm rhythm = FacadeRhythm.Symmetric,
-        bool claddingSplit = false, int baseStorey = 0, bool allowDoor = true)
+        bool claddingSplit = false, int baseStorey = 0, bool allowDoor = true, bool industrial = false)
     {
         var openings = new List<Opening>(bays * storeys);
         int doorBay = rhythm switch
@@ -274,16 +274,23 @@ public static partial class FamilyBodyBuilder
                     float dw = MathF.Min(1.25f, bay * .45f);
                     openings.Add(new Opening(mid - (dw * .5f), PlinthHeight, dw, 2.35f, OpeningKind.Door));
                 }
+                else if (ground && industrial && isStreet && b != doorBay && bays >= 2 && bay >= 2.8f && (b % 2 == 0 || bays <= 3))
+                {
+                    float rw = MathF.Min(bay - .65f, 3.8f);
+                    openings.Add(new Opening(mid - (rw * .5f), .08f, rw, 2.88f, OpeningKind.Roller));
+                }
                 else if (isStreet || isSide || bays >= 2 || b % 2 == 0)
                 {
                     bool wideGlass = rhythm == FacadeRhythm.WideGlazing && isStreet;
-                    float ww = wideGlass
-                        ? (ground ? MathF.Min(bay - .46f, 2.35f) : MathF.Min(bay - .68f, 1.95f))
-                        : MathF.Min(bay - .95f, 1.55f);
+                    float ww = industrial
+                        ? MathF.Min(bay - .65f, 2.6f)
+                        : wideGlass
+                            ? (ground ? MathF.Min(bay - .46f, 2.35f) : MathF.Min(bay - .68f, 1.95f))
+                            : MathF.Min(bay - .95f, 1.55f);
                     if (ww < .65f) continue;
-                    bool isBalcony = balconies && !ground && isStreet && ((bays >= 3 && (b == 1 || b == bays - 2)) || (bays == 2 && bay >= 2.8f && b != doorBay));
-                    float sill = isBalcony ? .12f : (wideGlass && ground ? .48f : .82f);
-                    float wh = isBalcony ? 2.38f : (wideGlass && ground ? 2.08f : 1.78f);
+                    bool isBalcony = !industrial && balconies && !ground && isStreet && ((bays >= 3 && (b == 1 || b == bays - 2)) || (bays == 2 && bay >= 2.8f && b != doorBay));
+                    float sill = isBalcony ? .12f : (industrial && !ground ? 1.05f : wideGlass && ground ? .48f : .82f);
+                    float wh = isBalcony ? 2.38f : (industrial && !ground ? 1.42f : wideGlass && ground ? 2.08f : 1.78f);
                     openings.Add(new Opening(mid - (ww * .5f), baseV + sill, ww, wh, OpeningKind.Window));
                     if (isBalcony && emitInlineBalconies)
                     {
@@ -305,7 +312,7 @@ public static partial class FamilyBodyBuilder
 
     private static void EmitRibbonFacade(Writer w, Face face, float from, float to, float height,
         int storeys, int bays, float bay, bool isStreet, bool shopsOnGround, bool hasGround, bool balconies,
-        int baseStorey = 0, bool claddingSplit = false)
+        int baseStorey = 0, bool claddingSplit = false, bool industrial = false)
     {
         var openings = new List<Opening>(storeys * 2);
         float margin = MathF.Min(.55f, (to - from) * .08f);
@@ -321,6 +328,25 @@ public static partial class FamilyBodyBuilder
                     float u0 = from + (b * bay) + .22f;
                     float sw = MathF.Max(1.0f, bay - .44f);
                     openings.Add(new Opening(u0, .35f, sw, 2.50f, OpeningKind.Shop));
+                }
+            }
+            else if (ground && industrial && isStreet && bays >= 2)
+            {
+                int doorBay = bays / 2;
+                for (int b = 0; b < bays; b++)
+                {
+                    float u0 = from + (b * bay);
+                    float mid = u0 + (bay * .5f);
+                    if (b == doorBay)
+                    {
+                        float dw = MathF.Min(1.4f, bay * .45f);
+                        openings.Add(new Opening(mid - (dw * .5f), PlinthHeight, dw, 2.40f, OpeningKind.Door));
+                    }
+                    else if (bay >= 2.8f && (b == 0 || b == bays - 1 || b % 2 == 0))
+                    {
+                        float bw = MathF.Min(bay - .65f, 3.8f);
+                        openings.Add(new Opening(mid - (bw * .5f), .08f, bw, 2.88f, OpeningKind.Roller));
+                    }
                 }
             }
             else if (ground && isStreet)
@@ -362,7 +388,7 @@ public static partial class FamilyBodyBuilder
 
     private static void EmitGridFrameFacade(Writer w, Face face, float from, float to, float height,
         int storeys, int bays, float bay, bool isStreet, bool shopsOnGround, bool hasGround, bool balconies,
-        int baseStorey = 0, bool claddingSplit = false)
+        int baseStorey = 0, bool claddingSplit = false, bool industrial = false)
     {
         var openings = new List<Opening>(bays * storeys);
         int doorBay = bays / 2;
@@ -385,11 +411,17 @@ public static partial class FamilyBodyBuilder
                     float dw = MathF.Min(1.6f, ow);
                     openings.Add(new Opening(u0 + ((bay - dw) * .5f), PlinthHeight, dw, 2.45f, OpeningKind.Door));
                 }
+                else if (ground && industrial && isStreet && bays >= 2 && ow >= 2.2f && (b % 2 == 0 || bays <= 3))
+                {
+                    openings.Add(new Opening(u0 + pad, .08f, MathF.Min(ow, 3.8f), 2.88f, OpeningKind.Roller));
+                }
                 else
                 {
                     // Floor-to-ceiling contemporary glazing inside the structural grid.
-                    openings.Add(new Opening(u0 + pad, baseV + .38f, ow, 2.28f, OpeningKind.Window));
-                    if (balconies && !ground && isStreet && (!tall || (s % 2 == 0 && s <= 12)) && (b + s) % 3 == 0 && ow >= 1.5f)
+                    float sill = industrial && !ground ? 1.05f : .38f;
+                    float wh = industrial && !ground ? 1.48f : 2.28f;
+                    openings.Add(new Opening(u0 + pad, baseV + sill, ow, wh, OpeningKind.Window));
+                    if (!industrial && balconies && !ground && isStreet && (!tall || (s % 2 == 0 && s <= 12)) && (b + s) % 3 == 0 && ow >= 1.5f)
                     {
                         EmitBalcony(w, face, u0 + pad, u0 + pad + ow, baseV, 1.05f);
                     }
@@ -551,6 +583,15 @@ public static partial class FamilyBodyBuilder
                     w.Slab(face, o.U - .06f, o.U + o.W + .06f, o.V - .07f, o.V, -.06f, .02f, "trim");
                 }
 
+                if (!compact && o.Kind == OpeningKind.Roller)
+                {
+                    for (int rib = 1; rib <= 3; rib++)
+                    {
+                        float rv = o.V + (o.H * rib / 4f);
+                        w.Slab(face, o.U + .04f, o.U + o.W - .04f, rv - .03f, rv + .03f, depth - .05f, depth, "metal");
+                    }
+                }
+
                 if (!compact && o.Kind is OpeningKind.Shop or OpeningKind.Window && o.W > 1.8f)
                 {
                     int mCount = Math.Min(4, (int)MathF.Round(o.W / 1.8f) - 1);
@@ -567,11 +608,11 @@ public static partial class FamilyBodyBuilder
     private static void EmitTimberBattenFacade(Writer w, Face face, float from, float to, float height,
         int storeys, int bays, float bay, bool isStreet, bool isSide, bool shopsOnGround, bool hasGround, bool mirrored,
         bool balconies, bool emitInlineBalconies, FacadeRhythm rhythm = FacadeRhythm.Symmetric,
-        bool claddingSplit = false, int baseStorey = 0, bool allowDoor = true)
+        bool claddingSplit = false, int baseStorey = 0, bool allowDoor = true, bool industrial = false)
     {
         // Warm residential punched openings dressed with crisp vertical batten fins between bays.
         EmitPunchedFacade(w, face, from, to, height, storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mirrored,
-            balconies, emitInlineBalconies, rhythm, claddingSplit, baseStorey, allowDoor);
+            balconies, emitInlineBalconies, rhythm, claddingSplit, baseStorey, allowDoor, industrial);
 
         float startZ = shopsOnGround ? Storey : PlinthHeight;
         for (int b = 0; b <= bays; b++)
@@ -595,10 +636,10 @@ public static partial class FamilyBodyBuilder
     private static void EmitArticulatedBrickFacade(Writer w, Face face, float from, float to, float height,
         int storeys, int bays, float bay, bool isStreet, bool isSide, bool shopsOnGround, bool hasGround, bool mirrored,
         bool balconies, bool emitInlineBalconies, FacadeRhythm rhythm = FacadeRhythm.Symmetric,
-        bool claddingSplit = false, int baseStorey = 0, bool allowDoor = true)
+        bool claddingSplit = false, int baseStorey = 0, bool allowDoor = true, bool industrial = false)
     {
         EmitPunchedFacade(w, face, from, to, height, storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mirrored,
-            balconies, emitInlineBalconies, rhythm, claddingSplit, baseStorey, allowDoor);
+            balconies, emitInlineBalconies, rhythm, claddingSplit, baseStorey, allowDoor, industrial);
 
         // Rhythmic projecting brick piers every 2 bays + corbelled belt courses.
         int step = bays >= 4 ? 2 : 1;

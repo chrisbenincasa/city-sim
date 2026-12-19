@@ -13,7 +13,7 @@ public sealed class DetachedShopBodyTests
 
     private static readonly Lazy<StylePreset> Preset = new(() =>
     {
-        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "test-street"));
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "warm-stone"));
         Assert.Empty(read.Errors);
         return read.Preset!;
     });

@@ -740,7 +740,7 @@ public static class StylePresetReader
         [
             "plan", "plans", "roof", "roofs", "facade", "facades", "corner", "corners",
             "rhythm", "rhythms", "cladding_split", "variant_pool",
-            "articulation_metres", "ground_shops", "balconies", "clerestory",
+            "articulation_metres", "ground_shops", "balconies", "clerestory", "industrial",
         ];
 
         private static readonly Dictionary<string, PlanForm> PlanNames = new()
@@ -1163,6 +1163,7 @@ public static class StylePresetReader
             bool groundShops = Boolean("ground_shops") ?? false;
             bool balconies = Boolean("balconies") ?? true;
             bool clerestory = Boolean("clerestory") ?? false;
+            bool industrial = Boolean("industrial") ?? false;
             if (!planOk || !roofOk || !facadeOk || !cornerOk || !rhythmOk) return null;
 
             float pitchMid = pitch is { } pr ? (pr.Low + pr.High) * .5f : 28f;
@@ -1181,7 +1182,8 @@ public static class StylePresetReader
                 PitchMaxDegrees: pitchMax,
                 CladdingSplit: claddingSplit,
                 HasCladdingSplit: hasSplit,
-                VariantPool: variantPool);
+                VariantPool: variantPool,
+                Industrial: industrial);
         }
 
         private (T Single, T[]? Pool) OneOrMany<T>(string singular, string plural, Dictionary<string, T> allowed,

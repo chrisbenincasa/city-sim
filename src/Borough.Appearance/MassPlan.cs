@@ -170,7 +170,8 @@ public sealed record ComposedBody(
     CladdingSplit CladdingSplit = CladdingSplit.None,
     bool HasCladdingSplit = false,
     int VariantPool = 8,
-    int VariantSeed = 0)
+    int VariantSeed = 0,
+    bool Industrial = false)
 {
     /// <summary>Whether this recipe declares any multi-choice pool, pitch range or optional cladding split.</summary>
     public bool HasVariation =>
@@ -750,7 +751,7 @@ public sealed record MassPlan(
                 corners.Add(new MassCorner(x, -y, v.BaseZ, v.TopZ, v.Storeys, spec.Corner, RightSide: true));
             }
 
-            if (leftFree && (spec.Corner != CornerForm.Square && (!corner || !rightFree)))
+            if (leftFree && ((corner && !rightFree) || (spec.Corner != CornerForm.Square && (!rightFree || (!corner && spec.Corner != CornerForm.Turret)))))
             {
                 MassVolume v = VolumeAtCorner(volumes, -x, -y);
                 corners.Add(new MassCorner(-x, -y, v.BaseZ, v.TopZ, v.Storeys, spec.Corner, RightSide: false));

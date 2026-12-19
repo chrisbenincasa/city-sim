@@ -329,7 +329,7 @@ public partial class Main
         int variantIndex = body.Composed is not null ? FamilyPicker.ComposedVariant(family, preset, _world.Key, facts) : 0;
         BodyKindTag kindTag = BodyInstanceData.KindTagOf(facts.Kind, body);
         return new BodyRequest(one, family, body, frontage, depth, storeys, attached, paint, house, pitch, turn, neighbours, site, origin, ring,
-            terrace, body.Shop is not null && facts.Corner, grounds, kindTag, variantIndex);
+            terrace, (body.Shop is not null || body.Shopfront) && facts.Corner, grounds, kindTag, variantIndex);
     }
 
     private void PlaceBody(BodyRequest request)

@@ -60,8 +60,8 @@ public sealed class BodySocketTests
     public void Shop_houses_emit_commercial_awnings_and_blade_signs_with_unit_indices()
     {
         StylePreset preset = TestStreet();
-        FamilyBody shop = preset.Families.First(f => f.Body?.Shop is not null).Body!;
-        FamilyBodyMesh mesh = FamilyBodyBuilder.BuildShop(shop, 12f, 12f, 3, AttachedSides.None, false, 1, 28, new TerracePlace(28, 0, 3));
+        FamilyBody shop = preset.Families.First(f => f.Body?.Composed is { GroundShops: true }).Body!;
+        FamilyBodyMesh mesh = FamilyBodyBuilder.BuildComposed(shop, 12f, 12f, 3, AttachedSides.None, false, false, new TerracePlace(28, 0, 3));
 
         Assert.Contains(mesh.Sockets, s => s.Kind == BodySocketKind.ShopAwning && s.UnitIndex >= 0);
         Assert.Contains(mesh.Sockets, s => s.Kind == BodySocketKind.BladeSign && s.UnitIndex >= 0);

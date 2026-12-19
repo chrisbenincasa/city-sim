@@ -3173,6 +3173,8 @@ materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "roof
 # A Victorian brick parade under a slate gable, sashes over timber shopfronts. A corner splays its ground storey under a corbel.
 [[family]]
 id = "shop-house-victorian-gable"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -3181,13 +3183,22 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "victorian-gable"
+shape = "composed"
+plans = ["block", "bay-projection", "rear-outshot"]
+roofs = ["front-gable", "side-gable", "half-hip"]
+facades = ["punched-bay", "articulated-brick"]
+corners = ["splay", "square"]
 pitch_degrees = [34, 42]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-085", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # A gable over each shop with a canted oriel on the first floor, under clay tiles.
 [[family]]
 id = "shop-house-gabled-oriel"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -3196,13 +3207,22 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "gabled-oriel"
+shape = "composed"
+plans = ["bay-projection", "block", "rear-outshot"]
+roofs = ["front-gable", "gambrel", "side-gable"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay"]
 pitch_degrees = [36, 44]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-085", roof = "clay-roof-tiles-02", membrane = "bitumen" }
 
 # A hipped slate roof; a corner splays all the way up and carries an octagonal turret under a spire.
 [[family]]
 id = "shop-house-turret-corner"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -3211,13 +3231,22 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "turret-corner"
+shape = "composed"
+plans = ["block", "bay-projection", "l-shape"]
+roofs = ["hipped", "half-hip", "mansard"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["turret", "splay"]
 pitch_degrees = [30, 38]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "brick-wall-001", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # A flat roof behind a corbelled cornice and a name pediment, arched windows above. A corner splays its ground storey round an iron column.
 [[family]]
 id = "shop-house-main-street"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -3226,12 +3255,21 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "main-street"
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt"]
+roofs = ["flat-parapet", "mansard"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["splay", "square"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-051", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # Rendered walls under a slate mansard with a dormer over each window.
 [[family]]
 id = "shop-house-mansard"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -3240,12 +3278,21 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "mansard"
+shape = "composed"
+plans = ["block", "bay-projection", "l-shape"]
+roofs = ["mansard", "hipped"]
+facades = ["punched-bay", "articulated-brick"]
+corners = ["square", "splay"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # Interwar brick with steel windows and string courses; a corner rounds and rises into a flagpole tower.
 [[family]]
 id = "shop-house-interwar-curve"
+palette = "shop-modern"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -3254,12 +3301,21 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "interwar-curve"
+shape = "composed"
+plans = ["block", "stepped-terrace", "bay-projection"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["ribbon-band", "articulated-brick"]
+corners = ["rounded", "splay"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", roof = "roofing-tiles-003", membrane = "clean-asphalt" }
 
 # A 1960s flat roof with ribbon windows over colored panels and a deep canopy over the shops.
 [[family]]
 id = "shop-house-sixties-canopy"
+palette = "shop-modern"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -3268,12 +3324,21 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "sixties-canopy"
+shape = "composed"
+plans = ["block", "forecourt", "stepped-terrace"]
+roofs = ["flat-parapet", "mono-pitch"]
+facades = ["ribbon-band", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "concrete-tile-facade", wall-end = "painted-plaster-wall", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Contemporary infill; the top storey sets back behind a glazed terrace and is clad in zinc.
 [[family]]
 id = "shop-house-setback-modern"
+palette = "shop-modern"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -3282,12 +3347,21 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "setback-modern"
+shape = "composed"
+plans = ["setback-top", "stepped-terrace", "l-shape"]
+roofs = ["setback-attic", "flat-parapet", "mono-pitch"]
+facades = ["grid-frame", "timber-batten", "ribbon-band"]
+corners = ["cantilever-balcony", "square"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "standing-seam", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Rendered walls with shuttered windows and balconettes under a deep-eaved pantile hip.
 [[family]]
 id = "shop-house-pantile-hipped"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -3296,9 +3370,16 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "pantile-hipped"
+shape = "composed"
+plans = ["block", "l-shape", "rear-outshot"]
+roofs = ["hipped", "half-hip", "saltbox"]
+facades = ["punched-bay", "timber-batten"]
+corners = ["square", "splay"]
 pitch_degrees = [20, 28]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", roof = "clay-roof-tiles-02", membrane = "bitumen" }
 
 # ---------------------------------------------------------------------------------------------
 # The detached shop forms: one store across the ground storey of a shopfront standing alone on a
@@ -3307,6 +3388,8 @@ pitch_degrees = [20, 28]
 # A store glazed between slim piers under flats. At three storeys the top storey stands back behind a roof terrace.
 [[family]]
 id = "detached-shop-glass-base"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3316,12 +3399,21 @@ weight = 11
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "glass-base"
+shape = "composed"
+plans = ["setback-top", "stepped-terrace", "block"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "ribbon-band"]
+corners = ["cantilever-balcony", "square"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "concrete-panels", wall-end = "standing-seam", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Steep metal gables across the frontage without eaves, glass up each gable end.
 [[family]]
 id = "detached-shop-gabled-hall"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3331,13 +3423,22 @@ weight = 11
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "gabled-hall"
-pitch_degrees = [38, 45]
+shape = "composed"
+plans = ["staggered-row", "block", "l-shape"]
+roofs = ["front-gable", "side-gable", "sawtooth"]
+facades = ["grid-frame", "timber-batten"]
+corners = ["square", "cantilever-balcony"]
+pitch_degrees = [34, 44]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "standing-seam", wall-end = "bricks-088", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # The store set back behind square piers, the flats flush with the street above them.
 [[family]]
 id = "detached-shop-colonnade"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3347,12 +3448,21 @@ weight = 11
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "colonnade"
+shape = "composed"
+plans = ["forecourt", "bay-projection", "block"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "articulated-brick"]
+corners = ["square", "cantilever-balcony"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "concrete-tile-facade", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # One low metal mono-pitch rising toward the street over a clerestory of timber and glass.
 [[family]]
 id = "detached-shop-mono-pitch"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3362,13 +3472,23 @@ weight = 11
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "mono-pitch"
-pitch_degrees = [8, 12]
+shape = "composed"
+plans = ["block", "stepped-terrace", "side-wing"]
+roofs = ["mono-pitch", "butterfly"]
+facades = ["timber-batten", "grid-frame", "ribbon-band"]
+corners = ["square", "cantilever-balcony"]
+pitch_degrees = [8, 14]
+clerestory = true
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "wood-siding-011", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # A thin flat roof, ribbon windows over colored panels, and a deep canopy that turns both corners.
 [[family]]
 id = "detached-shop-canopy"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3378,12 +3498,21 @@ weight = 10
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "canopy"
+shape = "composed"
+plans = ["block", "forecourt", "stepped-terrace"]
+roofs = ["flat-parapet", "mono-pitch"]
+facades = ["ribbon-band", "grid-frame"]
+corners = ["rounded", "square"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-tile-facade", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Shallow tiled folds across the frontage, glass in each fold's front, a canopy over the store.
 [[family]]
 id = "detached-shop-folded-plate"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3393,13 +3522,23 @@ weight = 10
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "folded-plate"
+shape = "composed"
+plans = ["block", "staggered-row", "stepped-terrace"]
+roofs = ["sawtooth", "butterfly", "mono-pitch"]
+facades = ["grid-frame", "ribbon-band"]
+corners = ["square", "splay"]
 pitch_degrees = [14, 20]
+clerestory = true
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "concrete-wall-004", wall-end = "painted-plaster-wall", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 # Brick flats over one timber shopfront, sash windows, a corbelled cornice and a name panel.
 [[family]]
 id = "detached-shop-commercial-block"
+palette = "shop-traditional"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3409,8 +3548,15 @@ weight = 16
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "commercial-block"
+shape = "composed"
+plans = ["block", "bay-projection", "l-shape"]
+roofs = ["flat-parapet", "hipped", "mansard"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["splay", "square"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-085", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # ---------------------------------------------------------------------------------------------
 # The dressed workshop forms. They share one place in the draw with the panel-shed workshop above.
@@ -3418,6 +3564,8 @@ variant = "commercial-block"
 # A hipped brick yard house beside a boarded cart shed, open on posts with a loft and hoist above, under pantiles.
 [[family]]
 id = "workshop-builders-yard"
+palette = "workshop-industrial"
+group = "workshop-run"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
@@ -3425,13 +3573,23 @@ depth_metres = [12, 20]
 
 [family.body]
 library = "test-street/workshop"
-shape = "workshop"
-variant = "builders-yard"
+shape = "composed"
+plans = ["l-shape", "side-wing", "block"]
+roofs = ["hipped", "side-gable", "half-hip"]
+facades = ["punched-bay", "articulated-brick"]
 pitch_degrees = [22, 30]
+bay_metres = 4.2
+balconies = false
+industrial = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "wood-siding-005", roof = "clay-roof-tiles-02", membrane = "bitumen" }
 
 # A low side gable with a glazed clerestory monitor along its ridge, brick piers, steel windows and sometimes a works chimney.
 [[family]]
 id = "workshop-monitor"
+palette = "workshop-industrial"
+group = "workshop-run"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
@@ -3439,13 +3597,24 @@ depth_metres = [12, 20]
 
 [family.body]
 library = "test-street/workshop"
-shape = "workshop"
-variant = "monitor"
+shape = "composed"
+plans = ["block", "l-shape", "side-wing"]
+roofs = ["sawtooth", "side-gable", "mono-pitch"]
+facades = ["articulated-brick", "grid-frame"]
 pitch_degrees = [14, 22]
+clerestory = true
+bay_metres = 4.5
+balconies = false
+industrial = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-051", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # A bow roof behind a stepped rendered parapet with a name panel, speed lines and a canopied vehicle door.
 [[family]]
 id = "workshop-interwar-garage"
+palette = "workshop-industrial"
+group = "workshop-run"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
@@ -3453,12 +3622,23 @@ depth_metres = [12, 20]
 
 [family.body]
 library = "test-street/workshop"
-shape = "workshop"
-variant = "interwar-garage"
+shape = "composed"
+plans = ["block", "forecourt", "bay-projection"]
+roofs = ["flat-parapet", "mono-pitch"]
+facades = ["ribbon-band", "punched-bay"]
+corners = ["rounded", "square"]
+bay_metres = 4.8
+balconies = false
+industrial = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "rough-block-wall", roof = "corrugated-iron-02", membrane = "bitumen" }
 
 # Brown brick under a flat parapet, with roller doors, an office door under a canopy and a high strip window.
 [[family]]
 id = "workshop-parapet-roller"
+palette = "workshop-industrial"
+group = "workshop-run"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
@@ -3466,12 +3646,22 @@ depth_metres = [12, 20]
 
 [family.body]
 library = "test-street/workshop"
-shape = "workshop"
-variant = "parapet-roller"
+shape = "composed"
+plans = ["block", "l-shape", "stepped-terrace"]
+roofs = ["flat-parapet", "sawtooth"]
+facades = ["articulated-brick", "ribbon-band"]
+bay_metres = 4.6
+balconies = false
+industrial = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-066", roof = "corrugated-iron-02", membrane = "bitumen" }
 
 # A low-pitch gable front in profiled sheet over a block dado, with sectional doors and a trade counter.
 [[family]]
 id = "workshop-portal-shed"
+palette = "workshop-industrial"
+group = "workshop-run"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
@@ -3479,9 +3669,18 @@ depth_metres = [12, 20]
 
 [family.body]
 library = "test-street/workshop"
-shape = "workshop"
-variant = "portal-shed"
-pitch_degrees = [6, 10]
+shape = "composed"
+plans = ["block", "side-wing", "stepped-terrace"]
+roofs = ["side-gable", "mono-pitch", "sawtooth"]
+facades = ["grid-frame", "ribbon-band"]
+pitch_degrees = [6, 12]
+clerestory = true
+bay_metres = 5.0
+balconies = false
+industrial = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "sheet-metal-004", wall-end = "rough-block-wall", roof = "corrugated-iron-02", membrane = "bitumen" }
 
 # A row of houses on a wide detached Lot in a contemporary or mid-century form. These and the three
 # traditional wide forms above share one place in the draw and rank their forms on each run of

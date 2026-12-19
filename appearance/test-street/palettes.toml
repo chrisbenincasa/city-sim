@@ -432,3 +432,157 @@ by_era = false
 attached_only = false
 pool_by_form = true
 avoid_neighbor_repeat = true
+
+# --- Phase 5b Shop & Workshop Palettes and Run Groups ---
+
+[[palette]]
+id = "shop-traditional"
+
+[[palette.scheme]]
+wall = "a25b48"
+wall-end = "e4dcd0"
+trim = "f0ece0"
+door = "2f4a3c"
+roof = "484d52"
+
+[[palette.scheme]]
+wall = "c9a67c"
+wall-end = "ebe5d6"
+trim = "f2eee4"
+door = "6a2f2a"
+roof = "744a3b"
+
+[[palette.scheme]]
+wall = "8f5042"
+wall-end = "d8cfc0"
+trim = "ede6d6"
+door = "24303a"
+roof = "45494e"
+
+[[palette.scheme]]
+wall = "dcd3bf"
+wall-end = "b89272"
+trim = "f4f0e6"
+door = "2e5a5a"
+roof = "6e483c"
+
+[[palette.scheme]]
+wall = "9b9082"
+wall-end = "e2dcd0"
+trim = "f3efe6"
+door = "4f5253"
+roof = "4a4e54"
+
+[[palette.scheme]]
+wall = "b88c6c"
+wall-end = "e6dfd2"
+trim = "f0eae0"
+door = "7a3b32"
+roof = "5d473c"
+
+[[palette]]
+id = "shop-modern"
+
+[[palette.scheme]]
+wall = "dcd6c8"
+wall-end = "8f8a80"
+trim = "363c42"
+door = "6d4c35"
+roof = "40454b"
+
+[[palette.scheme]]
+wall = "c6cbc4"
+wall-end = "5e6568"
+trim = "eef0ec"
+door = "2d4452"
+roof = "3d4248"
+
+[[palette.scheme]]
+wall = "c89674"
+wall-end = "4b5054"
+trim = "f0eae0"
+door = "2f3a3f"
+roof = "42474d"
+
+[[palette.scheme]]
+wall = "a8b2b8"
+wall-end = "e4dfd4"
+trim = "353b40"
+door = "7a3b2e"
+roof = "3c4146"
+
+[[palette.scheme]]
+wall = "d4c49e"
+wall-end = "686c6e"
+trim = "2e3338"
+door = "344a42"
+roof = "484d52"
+
+[[palette.scheme]]
+wall = "b2a898"
+wall-end = "464b50"
+trim = "f2eee6"
+door = "5e3d2c"
+roof = "3f444a"
+
+[[palette]]
+id = "workshop-industrial"
+
+[[palette.scheme]]
+wall = "76868e"
+wall-end = "969894"
+trim = "2f363c"
+door = "2f4a5c"
+roof = "4a4f54"
+
+[[palette.scheme]]
+wall = "9e7c64"
+wall-end = "807d76"
+trim = "d8d2c4"
+door = "3a4a3c"
+roof = "555a5e"
+
+[[palette.scheme]]
+wall = "6e7c6c"
+wall-end = "a8a49c"
+trim = "e0dcd0"
+door = "6a2f2a"
+roof = "464b50"
+
+[[palette.scheme]]
+wall = "b8b5ac"
+wall-end = "6d7072"
+trim = "34383c"
+door = "8a6d32"
+roof = "4e5256"
+
+[[palette.scheme]]
+wall = "8a5244"
+wall-end = "928c82"
+trim = "dbd5c8"
+door = "24303a"
+roof = "44484c"
+
+[[group]]
+id = "shop-house-parade"
+lots = [2, 4]
+by_era = false
+attached_only = false
+pool_by_form = true
+avoid_neighbor_repeat = true
+
+[[group]]
+id = "detached-shop"
+lots = [2, 4]
+by_era = false
+attached_only = false
+pool_by_form = true
+avoid_neighbor_repeat = true
+
+[[group]]
+id = "workshop-run"
+lots = [2, 4]
+by_era = false
+attached_only = false
+pool_by_form = true
+avoid_neighbor_repeat = true
