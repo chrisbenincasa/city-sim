@@ -328,7 +328,7 @@ public static partial class FamilyBodyBuilder
 
         if (lowRiseResidential)
         {
-            EmitComposedEntrySockets(mesh, plan, spec, modern);
+            EmitComposedEntrySockets(mesh, plan, spec, storeys, modern);
         }
         else
         {
@@ -399,9 +399,10 @@ public static partial class FamilyBodyBuilder
                     0f, MathF.Min(deck.Footprint.Width - 2.4f, 4.2f),
                     SocketHash(173U, (uint)i, (uint)storeys)));
             }
-            else if (lowRiseResidential && FamilyBodyBuilder.TryComposedRoofSlopeZ(deck, deck.Footprint.CenterY, out _, out float ridgeY, out _))
+            else if ((lowRiseResidential || (!spec.GroundShops && spec.Facade != FacadeStyle.ShopfrontBase && storeys <= 5))
+                && FamilyBodyBuilder.TryComposedRoofSlopeZ(deck, deck.Footprint.CenterY, out _, out float ridgeY, out _))
             {
-                EmitComposedRoofKitSockets(mesh, deck, spec, storeys, modern, i, ridgeY);
+                EmitComposedRoofKitSockets(mesh, deck, spec, storeys, modern, i, ridgeY, allowDormers: lowRiseResidential);
             }
         }
 
@@ -420,7 +421,7 @@ public static partial class FamilyBodyBuilder
         }
     }
 
-    private static void EmitComposedEntrySockets(FamilyBodyMesh mesh, MassPlan plan, ComposedBody spec, bool modern)
+    private static void EmitComposedEntrySockets(FamilyBodyMesh mesh, MassPlan plan, ComposedBody spec, int storeys, bool modern)
     {
         if (spec.Plan == PlanForm.RecessedPorch && plan.Bounds.Width >= 6f && plan.Bounds.Depth >= 7f)
         {
@@ -437,6 +438,7 @@ public static partial class FamilyBodyBuilder
             float rightClear = plan.Bounds.X1 - door.Across;
             float minClear = MathF.Min(leftClear, rightClear);
 
+            bool apartmentScale = storeys >= 3 && plan.Bounds.Width >= 18f;
             BodySocketKind kind;
             if (modern)
             {
@@ -444,6 +446,13 @@ public static partial class FamilyBodyBuilder
                 kind = pick <= 1U && minClear >= 1.35f ? BodySocketKind.PorchModernBox
                     : pick == 2U ? BodySocketKind.EntryCanopyModern
                     : BodySocketKind.StoopSteps;
+            }
+            else if (apartmentScale)
+            {
+                uint pick = sh % 3U;
+                kind = pick == 0U ? BodySocketKind.EntryPortico
+                    : pick == 1U ? BodySocketKind.StoopSteps
+                    : BodySocketKind.EntryCanopyModern;
             }
             else
             {
@@ -463,7 +472,7 @@ public static partial class FamilyBodyBuilder
     }
 
     private static void EmitComposedRoofKitSockets(FamilyBodyMesh mesh, MassRoofDeck deck, ComposedBody spec,
-        int storeys, bool modern, int deckIndex, float ridgeY)
+        int storeys, bool modern, int deckIndex, float ridgeY, bool allowDormers = true)
     {
         MassRect r = deck.Footprint;
         if (r.Width < 3.6f || r.Depth < 4.5f) return;
@@ -486,7 +495,7 @@ public static partial class FamilyBodyBuilder
             }
         }
 
-        if (deck.Roof is ComposedRoof.SideGable or ComposedRoof.HalfHip or ComposedRoof.Saltbox
+        if (allowDormers && deck.Roof is ComposedRoof.SideGable or ComposedRoof.HalfHip or ComposedRoof.Saltbox
             && r.Width >= 5.5f && r.Depth >= 7.5f && deck.PitchDegrees >= 22f && storeys >= 2)
         {
             uint dh = SocketHash(317U, (uint)spec.VariantSeed, (uint)deckIndex);
