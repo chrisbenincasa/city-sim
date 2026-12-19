@@ -74,13 +74,15 @@ public sealed class BodySocketTests
         FamilyBody halfHip = preset.Families.First(f => f.Id == "house-detached-half-hip").Body!;
         FamilyBody terrace = preset.Families.First(f => f.Id == "house-terrace").Body!;
 
-        FamilyBodyMesh narrowMesh = FamilyBodyBuilder.BuildHouse(halfHip, 8f, 12f, 2, seed: 3);
-        FamilyBodyMesh wideMesh = FamilyBodyBuilder.BuildHouse(terrace, 32f, 14f, 2, seed: 4);
+        bool IsEntry(BodySocket s) => s.Kind is BodySocketKind.EntryPortico or BodySocketKind.EntryCanopyModern
+            or BodySocketKind.PorchGable or BodySocketKind.PorchVeranda or BodySocketKind.PorchModernBox or BodySocketKind.StoopSteps;
 
-        Assert.Contains(narrowMesh.Sockets, s => s.Kind == BodySocketKind.EntryPortico);
-        Assert.Contains(wideMesh.Sockets, s => s.Kind == BodySocketKind.EntryPortico);
-        Assert.Contains(Enumerable.Range(0, 12), seed =>
-            FamilyBodyBuilder.BuildHouse(halfHip, 8f, 12f, 2, seed).Sockets.Any(s => s.Kind == BodySocketKind.WindowBox));
+        Assert.Contains(Enumerable.Range(0, 8), v =>
+            FamilyBodyBuilder.BuildComposed(halfHip, 8f, 12f, 2, variantIndex: v).Sockets.Any(IsEntry));
+        Assert.Contains(Enumerable.Range(0, 8), v =>
+            FamilyBodyBuilder.BuildComposed(terrace, 32f, 14f, 2, variantIndex: v).Sockets.Any(IsEntry));
+        Assert.Contains(Enumerable.Range(0, 8), v =>
+            FamilyBodyBuilder.BuildComposed(halfHip, 8f, 12f, 2, variantIndex: v).Sockets.Any(s => s.Kind == BodySocketKind.WindowBox));
     }
 
     [Fact]
@@ -90,13 +92,18 @@ public sealed class BodySocketTests
         FamilyBody flatSetback = preset.Families.First(f => f.Id == "house-flat-setback").Body!;
         FamilyBody deepFlat = preset.Families.First(f => f.Id == "house-deep-flat").Body!;
 
-        FamilyBodyMesh flatMesh = FamilyBodyBuilder.BuildHouse(flatSetback, 32f, 14f, 2, seed: 5);
-        FamilyBodyMesh deepMesh = FamilyBodyBuilder.BuildHouse(deepFlat, 40f, 32f, 3, seed: 7);
+        bool IsEntry(BodySocket s) => s.Kind is BodySocketKind.EntryCanopyModern or BodySocketKind.PorchModernBox or BodySocketKind.StoopSteps;
+        bool IsFlatRoof(BodySocket s) => s.Kind is BodySocketKind.RoofSolarBank or BodySocketKind.RoofSkylight
+            or BodySocketKind.RoofHvac or BodySocketKind.RoofPergola or BodySocketKind.RoofPlantScreen;
 
-        Assert.Contains(flatMesh.Sockets, s => s.Kind == BodySocketKind.EntryCanopyModern);
-        Assert.Contains(flatMesh.Sockets, s => s.Kind is BodySocketKind.RoofSolarBank or BodySocketKind.RoofSkylight or BodySocketKind.RoofHvac or BodySocketKind.RoofPergola);
-        Assert.Contains(deepMesh.Sockets, s => s.Kind == BodySocketKind.EntryCanopyModern);
-        Assert.Contains(deepMesh.Sockets, s => s.Kind is BodySocketKind.RoofSolarBank or BodySocketKind.RoofSkylight);
+        Assert.Contains(Enumerable.Range(0, 8), v =>
+            FamilyBodyBuilder.BuildComposed(flatSetback, 32f, 14f, 2, variantIndex: v).Sockets.Any(IsEntry));
+        Assert.Contains(Enumerable.Range(0, 8), v =>
+            FamilyBodyBuilder.BuildComposed(flatSetback, 32f, 14f, 2, variantIndex: v).Sockets.Any(IsFlatRoof));
+        Assert.Contains(Enumerable.Range(0, 8), v =>
+            FamilyBodyBuilder.BuildComposed(deepFlat, 40f, 32f, 3, variantIndex: v).Sockets.Any(IsEntry));
+        Assert.Contains(Enumerable.Range(0, 8), v =>
+            FamilyBodyBuilder.BuildComposed(deepFlat, 40f, 32f, 3, variantIndex: v).Sockets.Any(IsFlatRoof));
     }
 
     [Fact]

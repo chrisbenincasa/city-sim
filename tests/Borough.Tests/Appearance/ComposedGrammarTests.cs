@@ -1,5 +1,7 @@
 using System.Numerics;
 using Borough.Appearance;
+using Borough.Core.Determinism;
+using Borough.Core.Space;
 
 namespace Borough.Tests.Appearance;
 
@@ -99,6 +101,9 @@ public sealed class ComposedGrammarTests
     [InlineData(ComposedRoof.Butterfly)]
     [InlineData(ComposedRoof.Sawtooth)]
     [InlineData(ComposedRoof.SetbackAttic)]
+    [InlineData(ComposedRoof.HalfHip)]
+    [InlineData(ComposedRoof.Gambrel)]
+    [InlineData(ComposedRoof.Saltbox)]
     public void Attached_party_walls_never_overhang_past_lot_line(ComposedRoof roof)
     {
         var spec = new ComposedBody(PlanForm.Block, roof, FacadeStyle.PunchedBay, CornerForm.Square, PitchDegrees: 28f);
@@ -107,6 +112,25 @@ public sealed class ComposedGrammarTests
         AttachedSides attached = AttachedSides.Left | AttachedSides.Right;
 
         FamilyBodyMesh mesh = FamilyBodyBuilder.BuildComposed(body, frontage, depth, 3, attached);
+
+        float halfX = frontage / 2f;
+        foreach ((_, ShellMesh part) in mesh.Parts)
+        {
+            foreach (Vector3 v in part.Positions)
+            {
+                Assert.InRange(v.X, -halfX - 1e-3f, halfX + 1e-3f);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(PlanForm.RecessedPorch, 8f, 12f)]
+    [InlineData(PlanForm.DeepOutrigger, 16f, 24f)]
+    public void Attached_residential_plans_never_overhang_past_lot_line(PlanForm plan, float frontage, float depth)
+    {
+        var spec = new ComposedBody(plan, ComposedRoof.SideGable, FacadeStyle.PunchedBay, PitchDegrees: 28f);
+        FamilyBody body = MakeBody(spec);
+        FamilyBodyMesh mesh = FamilyBodyBuilder.BuildComposed(body, frontage, depth, 2, AttachedSides.Left | AttachedSides.Right);
 
         float halfX = frontage / 2f;
         foreach ((_, ShellMesh part) in mesh.Parts)
@@ -215,6 +239,228 @@ public sealed class ComposedGrammarTests
         StylePresetResult read = StylePresetReader.Read([("bad.toml", bad)]);
         Assert.Null(read.Preset);
         Assert.Equal(4, read.Errors.Count);
+    }
+
+    [Fact]
+    public void ComposedBody_Resolve_wraps_deterministically_and_quantizes_pitch()
+    {
+        var recipe = new ComposedBody(
+            PlanForm.Block, ComposedRoof.SideGable, FacadeStyle.PunchedBay,
+            Plans: [PlanForm.Block, PlanForm.RecessedPorch, PlanForm.RearOutshot],
+            Roofs: [ComposedRoof.SideGable, ComposedRoof.HalfHip, ComposedRoof.Saltbox],
+            Facades: [FacadeStyle.PunchedBay, FacadeStyle.TimberBatten],
+            Rhythms: [FacadeRhythm.Symmetric, FacadeRhythm.AsymmetricLeft, FacadeRhythm.WideGlazing],
+            PitchMinDegrees: 22,
+            PitchMaxDegrees: 38,
+            CladdingSplit: CladdingSplit.Optional,
+            VariantPool: 8);
+
+        Assert.True(recipe.HasVariation);
+        Assert.Equal(8, recipe.EffectiveVariantPool);
+
+        for (int v = 0; v < 8; v++)
+        {
+            ComposedBody a = recipe.Resolve(v);
+            ComposedBody b = recipe.Resolve(v + 8);
+            ComposedBody c = recipe.Resolve(v - 8);
+            Assert.Equal(a, b);
+            Assert.Equal(a, c);
+            Assert.Equal(0, (int)a.PitchDegrees % BodyGeometryKey.PitchStepDegrees);
+            Assert.InRange(a.PitchDegrees, 21f, 39f);
+        }
+    }
+
+    [Fact]
+    public void ComposedVariant_avoids_neighbor_repeats_and_respects_district_coherence()
+    {
+        const string plainToml = """
+            [preset]
+            name = "variant-plain"
+            era_days = 30
+
+            [[family]]
+            id = "row-combo"
+            kinds = ["dwelling"]
+            [family.body]
+            library = "l"
+            shape = "composed"
+            plans = ["block", "recessed-porch", "bay-projection", "rear-outshot"]
+            roofs = ["side-gable", "front-gable", "hipped", "half-hip", "saltbox"]
+            facades = ["punched-bay", "timber-batten"]
+            variant_pool = 8
+            """;
+
+        const string coheredToml = """
+            [preset]
+            name = "variant-coherence"
+            era_days = 30
+            coherence = { cell_metres = 160, family_bias = 4.0, palette_bias = 2.0 }
+
+            [[family]]
+            id = "row-combo"
+            kinds = ["dwelling"]
+            [family.body]
+            library = "l"
+            shape = "composed"
+            plans = ["block", "recessed-porch", "bay-projection", "rear-outshot"]
+            roofs = ["side-gable", "front-gable", "hipped", "half-hip", "saltbox"]
+            facades = ["punched-bay", "timber-batten"]
+            variant_pool = 8
+            """;
+
+        StylePreset plainPreset = StylePresetReader.Read([("p.toml", plainToml)]).Preset!;
+        StylePreset coheredPreset = StylePresetReader.Read([("c.toml", coheredToml)]).Preset!;
+        AppearanceFamily plainFam = plainPreset.Families[0];
+        AppearanceFamily coheredFam = coheredPreset.Families[0];
+        ComposedBody comp = coheredFam.Body!.Composed!;
+        WorldKey world = WorldKey.FromSeed(7);
+
+        int plainRepeats = 0;
+        for (ulong face = 1; face <= 40; face++)
+        {
+            int prev = -1;
+            for (int i = 0; i < 10; i++)
+            {
+                var facts = new BuildingFacts((face * 100) + (ulong)i, "dwelling", 10, 14, 2,
+                    BlockPattern.Detached, 1, 0, Face: face, Side: StreetSide.Left,
+                    Offset: i * 3, ParcelFrontage: 3, EastMetres: (int)face * 20, NorthMetres: i * 16);
+                int v = FamilyPicker.ComposedVariant(plainFam, plainPreset, world, facts);
+                Assert.InRange(v, 0, comp.EffectiveVariantPool - 1);
+                if (prev >= 0)
+                {
+                    ComposedBody rPrev = comp.Resolve(prev);
+                    ComposedBody rCur = comp.Resolve(v);
+                    if (rPrev.Plan == rCur.Plan && rPrev.Roof == rCur.Roof) plainRepeats++;
+                }
+
+                prev = v;
+            }
+        }
+
+        Assert.Equal(0, plainRepeats);
+
+        double DistrictAgreement(StylePreset p, AppearanceFamily f)
+        {
+            int same = 0, total = 0;
+            for (int d = 0; d < 40; d++)
+            {
+                int east = d * 320;
+                int north = (d % 7) * 320;
+                int[] picks = new int[12];
+                for (int i = 0; i < picks.Length; i++)
+                {
+                    var facts = new BuildingFacts((ulong)((d * 100) + i + 1), "dwelling", 10, 14, 2,
+                        BlockPattern.Detached, 1, 0, Face: 0, Side: StreetSide.Left,
+                        EastMetres: east + ((i % 4) * 3), NorthMetres: north + ((i / 4) * 3));
+                    picks[i] = FamilyPicker.ComposedVariant(f, p, world, facts);
+                }
+
+                for (int a = 0; a < picks.Length; a++)
+                {
+                    for (int b = a + 1; b < picks.Length; b++)
+                    {
+                        total++;
+                        if (picks[a] == picks[b]) same++;
+                    }
+                }
+            }
+
+            return (double)same / total;
+        }
+
+        Assert.True(DistrictAgreement(coheredPreset, coheredFam) > DistrictAgreement(plainPreset, plainFam) + 0.05);
+    }
+
+    [Fact]
+    public void Reader_parses_combinatorial_pools_and_rejects_conflicting_or_out_of_range_keys()
+    {
+        const string good = """
+            [preset]
+            name = "combo-good"
+            era_days = 10
+
+            [[family]]
+            id = "good"
+            kinds = ["dwelling"]
+
+            [family.body]
+            library = "test-street/rowhouses"
+            shape = "composed"
+            plans = ["block", "recessed-porch", "rear-outshot", "side-wing", "staggered-row", "deep-outrigger"]
+            roofs = ["side-gable", "half-hip", "gambrel", "saltbox"]
+            facades = ["punched-bay", "timber-batten"]
+            corners = ["square", "splay"]
+            rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+            pitch_degrees = [20, 40]
+            cladding_split = "optional"
+            variant_pool = 12
+            """;
+
+        StylePresetResult ok = StylePresetReader.Read([("good.toml", good)]);
+        Assert.Empty(ok.Errors);
+        ComposedBody c = ok.Preset!.Families[0].Body!.Composed!;
+        Assert.Equal(6, c.Plans!.Count);
+        Assert.Equal(4, c.Roofs!.Count);
+        Assert.Equal(4, c.Rhythms!.Count);
+        Assert.Equal(20, c.PitchMinDegrees);
+        Assert.Equal(40, c.PitchMaxDegrees);
+        Assert.Equal(CladdingSplit.Optional, c.CladdingSplit);
+        Assert.Equal(12, c.EffectiveVariantPool);
+
+        const string bad = """
+            [preset]
+            name = "combo-bad"
+            era_days = 10
+
+            [[family]]
+            id = "bad"
+            kinds = ["dwelling"]
+
+            [family.body]
+            library = "test-street/rowhouses"
+            shape = "composed"
+            plan = "block"
+            plans = ["block"]
+            roof = "side-gable"
+            facade = "punched-bay"
+            pitch_degrees = [20, 50]
+            gable_degrees = 25
+            variant_pool = 100
+            """;
+
+        StylePresetResult err = StylePresetReader.Read([("bad.toml", bad)]);
+        Assert.Null(err.Preset);
+        Assert.True(err.Errors.Count >= 4);
+    }
+
+    [Fact]
+    public void Residential_grammar_emits_porch_posts_rhythm_doors_cladding_split_and_kit_sockets()
+    {
+        var porchSpec = new ComposedBody(PlanForm.RecessedPorch, ComposedRoof.HalfHip, FacadeStyle.PunchedBay,
+            Rhythm: FacadeRhythm.AsymmetricLeft, HasCladdingSplit: true, PitchDegrees: 30f);
+        FamilyBodyMesh porchMesh = FamilyBodyBuilder.BuildComposed(MakeBody(porchSpec), 10f, 12f, 2);
+
+        // RecessedPorch adds support posts ("trim"/"plinth" at front) and upper cladding split ("wall-end").
+        Assert.Contains(porchMesh.Parts, p => p.Part == "wall-end");
+        Assert.DoesNotContain(porchMesh.Sockets, s => s.Kind is BodySocketKind.PorchGable or BodySocketKind.PorchVeranda or BodySocketKind.PorchModernBox or BodySocketKind.StoopSteps);
+
+        // AsymmetricLeft vs AsymmetricRight shifts the street door X coordinate.
+        var leftSpec = new ComposedBody(PlanForm.Block, ComposedRoof.SideGable, FacadeStyle.PunchedBay, Rhythm: FacadeRhythm.AsymmetricLeft);
+        var rightSpec = new ComposedBody(PlanForm.Block, ComposedRoof.SideGable, FacadeStyle.PunchedBay, Rhythm: FacadeRhythm.AsymmetricRight);
+        FamilyBodyMesh leftMesh = FamilyBodyBuilder.BuildComposed(MakeBody(leftSpec), 10f, 12f, 2);
+        FamilyBodyMesh rightMesh = FamilyBodyBuilder.BuildComposed(MakeBody(rightSpec), 10f, 12f, 2);
+        Assert.True(leftMesh.Doors[0].Across < rightMesh.Doors[0].Across);
+
+        // BayProjection suppresses extra Blender BayWindow* sockets, while Block residential emits Kit E/F/G sockets.
+        var baySpec = new ComposedBody(PlanForm.BayProjection, ComposedRoof.Saltbox, FacadeStyle.PunchedBay, PitchDegrees: 30f, VariantSeed: 0);
+        FamilyBodyMesh bayMesh = FamilyBodyBuilder.BuildComposed(MakeBody(baySpec), 12f, 14f, 2);
+        Assert.DoesNotContain(bayMesh.Sockets, s => s.Kind is BodySocketKind.BayWindowCanted or BodySocketKind.BayWindowBox);
+
+        var blockSpec = new ComposedBody(PlanForm.Block, ComposedRoof.SideGable, FacadeStyle.PunchedBay, PitchDegrees: 32f, VariantSeed: 2);
+        FamilyBodyMesh blockMesh = FamilyBodyBuilder.BuildComposed(MakeBody(blockSpec), 12f, 14f, 2);
+        Assert.Contains(blockMesh.Sockets, s => s.Kind is BodySocketKind.PorchGable or BodySocketKind.PorchVeranda or BodySocketKind.StoopSteps or BodySocketKind.EntryPortico);
+        Assert.Contains(blockMesh.Sockets, s => s.Kind is BodySocketKind.DormerGable or BodySocketKind.DormerShed);
+        Assert.Contains(blockMesh.Sockets, s => s.Kind is BodySocketKind.ChimneyBrickStack);
     }
 
     private static string RepoRoot()

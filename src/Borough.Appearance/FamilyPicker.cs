@@ -666,6 +666,88 @@ public static class FamilyPicker
         (int)(Randomness.Draw(world, entity, era, PurposeTag.AppearanceHouse) % FamilyBodyBuilder.HouseSeeds);
 
     /// <summary>
+    /// Chooses a bounded structural variant index in <c>[0, EffectiveVariantPool)</c> for a
+    /// combinatorial <see cref="ComposedBody"/>, applying soft Voronoi district coherence and
+    /// even/odd parcel anti-clumping so immediate neighbors along a block face avoid repeating
+    /// the same <c>(Plan, Roof)</c> pair.
+    /// </summary>
+    public static int ComposedVariant(AppearanceFamily family, StylePreset preset, WorldKey world, in BuildingFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(family);
+        ArgumentNullException.ThrowIfNull(preset);
+        if (family.Body?.Composed is not { } composed || !composed.HasVariation) return 0;
+
+        int pool = composed.EffectiveVariantPool;
+        if (pool <= 1) return 0;
+
+        Span<(PlanForm Plan, ComposedRoof Roof)> forms = stackalloc (PlanForm, ComposedRoof)[pool];
+        Span<int> weights = stackalloc int[pool];
+        ulong familyHash = StableStringHash(family.Id);
+        bool hasCoherence = preset.Coherence is { FamilyBias: > 0f }
+            && facts.EastMetres != int.MinValue && facts.NorthMetres != int.MinValue;
+        ulong district = hasCoherence
+            ? DistrictOf(world, facts.EastMetres, facts.NorthMetres, preset.Coherence!.CellMetres)
+            : 0UL;
+        int boosted = hasCoherence
+            ? Math.Min(64, 4 + Math.Max(1, (int)MathF.Round(preset.Coherence!.FamilyBias * 6f)))
+            : 4;
+
+        for (int v = 0; v < pool; v++)
+        {
+            ComposedBody resolved = composed.Resolve(v);
+            forms[v] = (resolved.Plan, resolved.Roof);
+            weights[v] = hasCoherence && (Mix(district ^ familyHash ^ ((ulong)(uint)v * 0x9E3779B97F4A7C15UL)) & 0x3FFUL) >= 620UL
+                ? boosted
+                : 4;
+        }
+
+        if (facts.Face != 0 && facts.ParcelFrontage > 0)
+        {
+            int parcel = facts.Offset / facts.ParcelFrontage;
+            ulong faceSeed = Mix(Randomness.Draw(world, FaceSpace | facts.Face, new Ticks((ulong)facts.Side), PurposeTag.AppearanceHouse)
+                ^ familyHash ^ 0x517CC1B727220A95UL);
+            ulong SlotSeed(int p) => Mix(faceSeed ^ ((ulong)(uint)p * 0x9E3779B97F4A7C15UL));
+
+            if ((parcel & 1) == 0)
+            {
+                return RankedVariant(SlotSeed(parcel), forms, weights, skipA: -1, skipB: -1);
+            }
+
+            int left = RankedVariant(SlotSeed(parcel - 1), forms, weights, skipA: -1, skipB: -1);
+            int right = RankedVariant(SlotSeed(parcel + 1), forms, weights, skipA: -1, skipB: -1);
+            return RankedVariant(SlotSeed(parcel), forms, weights, left, right);
+        }
+
+        ulong ownSeed = Mix(Randomness.Draw(world, facts.Id, Ticks.Zero, PurposeTag.AppearanceHouse) ^ familyHash ^ 0x517CC1B727220A95UL);
+        return RankedVariant(ownSeed, forms, weights, skipA: -1, skipB: -1);
+    }
+
+    private static int RankedVariant(ulong seed, ReadOnlySpan<(PlanForm Plan, ComposedRoof Roof)> forms,
+        ReadOnlySpan<int> weights, int skipA, int skipB)
+    {
+        int best = -1, fallbackNonLeft = -1, first = 0;
+        ulong bestScore = ulong.MaxValue, nonLeftScore = ulong.MaxValue, firstScore = ulong.MaxValue;
+        for (int v = 0; v < forms.Length; v++)
+        {
+            int tickets = weights[v];
+            ulong score = ulong.MaxValue;
+            for (int ticket = 0; ticket < tickets; ticket++)
+            {
+                score = Math.Min(score, Mix(seed ^ ((ulong)v << 32) ^ (ulong)ticket));
+            }
+
+            if (score < firstScore) (first, firstScore) = (v, score);
+            bool matchesA = skipA >= 0 && forms[v] == forms[skipA];
+            bool matchesB = skipB >= 0 && forms[v] == forms[skipB];
+            if (!matchesA && score < nonLeftScore) (fallbackNonLeft, nonLeftScore) = (v, score);
+            if (matchesA || matchesB) continue;
+            if (score < bestScore) (best, bestScore) = (v, score);
+        }
+
+        return best >= 0 ? best : fallbackNonLeft >= 0 ? fallbackNonLeft : first;
+    }
+
+    /// <summary>
     /// Chooses a body's paint scheme by a weighted draw on the Building's own id, so each house in an
     /// attached run is painted on its own.
     /// </summary>

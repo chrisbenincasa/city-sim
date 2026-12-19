@@ -264,3 +264,78 @@ wall = "b5785e"
 wall-end = "955f48"
 trim = "eee7d8"
 door = "384840"
+
+[[palette]]
+id = "house-traditional"
+
+[[palette.scheme]]
+wall = "b99e84"
+wall-end = "ebe4d4"
+trim = "f2eee4"
+door = "3a4b40"
+roof = "6e483c"
+
+[[palette.scheme]]
+wall = "8f9b86"
+wall-end = "e4dfd2"
+trim = "f0ece0"
+door = "4f382a"
+roof = "484d52"
+
+[[palette.scheme]]
+wall = "dcd2bc"
+wall-end = "a87c62"
+trim = "f4f0e6"
+door = "2f4452"
+roof = "7a4e3e"
+
+[[palette.scheme]]
+wall = "728492"
+wall-end = "ece8dc"
+trim = "f2efe8"
+door = "6d332c"
+roof = "3f444a"
+
+[[palette.scheme]]
+wall = "c6a77c"
+wall-end = "e8e1d1"
+trim = "f3efe4"
+door = "32463a"
+roof = "5d473c"
+
+[[palette.scheme]]
+wall = "9e5c4e"
+wall-end = "d8ccb6"
+trim = "efeae0"
+door = "2b383e"
+roof = "45484c"
+
+[[palette.scheme]]
+wall = "b5b8b4"
+wall-end = "8b908e"
+trim = "f4f2ec"
+door = "6b3b2e"
+roof = "4e5256"
+
+[[palette.scheme]]
+wall = "e4decb"
+wall-end = "9a8e7a"
+trim = "f6f3ea"
+door = "3d5446"
+roof = "724b3d"
+
+[[group]]
+id = "narrow-modern-house"
+lots = [2, 4]
+by_era = true
+attached_only = false
+pool_by_form = true
+avoid_neighbor_repeat = true
+
+[[group]]
+id = "wide-house"
+lots = [2, 4]
+by_era = true
+attached_only = false
+pool_by_form = true
+avoid_neighbor_repeat = true

@@ -317,19 +317,73 @@
               },
               "plan": {
                 "description": "Stage-1 massing topology for a composed body.",
-                "enum": ["block", "forecourt", "bay-projection", "setback-top", "l-shape", "stepped-terrace", "perimeter-ring", "podium-tower"]
+                "enum": ["block", "forecourt", "bay-projection", "setback-top", "l-shape", "stepped-terrace", "perimeter-ring", "podium-tower", "recessed-porch", "rear-outshot", "side-wing", "staggered-row", "deep-outrigger"]
+              },
+              "plans": {
+                "description": "Pool of Stage-1 massing topologies sampled per variant for a composed body.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": ["block", "forecourt", "bay-projection", "setback-top", "l-shape", "stepped-terrace", "perimeter-ring", "podium-tower", "recessed-porch", "rear-outshot", "side-wing", "staggered-row", "deep-outrigger"]
+                }
               },
               "roof": {
                 "description": "Stage-2 roof grammar for a composed body.",
-                "enum": ["flat-parapet", "side-gable", "front-gable", "hipped", "mansard", "mono-pitch", "butterfly", "sawtooth", "setback-attic"]
+                "enum": ["flat-parapet", "side-gable", "front-gable", "hipped", "mansard", "mono-pitch", "butterfly", "sawtooth", "setback-attic", "half-hip", "gambrel", "saltbox"]
+              },
+              "roofs": {
+                "description": "Pool of Stage-2 roof grammars sampled per variant for a composed body.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": ["flat-parapet", "side-gable", "front-gable", "hipped", "mansard", "mono-pitch", "butterfly", "sawtooth", "setback-attic", "half-hip", "gambrel", "saltbox"]
+                }
               },
               "facade": {
                 "description": "Stage-2 facade grammar for a composed body.",
                 "enum": ["punched-bay", "ribbon-band", "grid-frame", "shopfront-base", "timber-batten", "articulated-brick"]
               },
+              "facades": {
+                "description": "Pool of Stage-2 facade grammars sampled per variant for a composed body.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": ["punched-bay", "ribbon-band", "grid-frame", "shopfront-base", "timber-batten", "articulated-brick"]
+                }
+              },
               "corner": {
                 "description": "Stage-2 street-corner grammar for a composed body. Defaults to square.",
                 "enum": ["square", "splay", "rounded", "cantilever-balcony", "turret"]
+              },
+              "corners": {
+                "description": "Pool of Stage-2 street-corner grammars sampled per variant for a composed body.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": ["square", "splay", "rounded", "cantilever-balcony", "turret"]
+                }
+              },
+              "rhythm": {
+                "description": "Fenestration and entry placement rhythm for a composed residential facade. Defaults to symmetric.",
+                "enum": ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+              },
+              "rhythms": {
+                "description": "Pool of fenestration rhythms sampled per variant for a composed body.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+                }
+              },
+              "cladding_split": {
+                "description": "Whether a multi-storey composed body splits ground vs. upper wall cladding.",
+                "enum": ["none", "optional", "always"]
+              },
+              "variant_pool": {
+                "description": "Bounded number of structural variants generated per (family, size, storeys) for a combinatorial composed body. Defaults to 8.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64
               },
               "articulation_metres": {
                 "description": "Maximum unbroken street facade length before automatic recessed shadow breaks are inserted on a composed body. Defaults to 24.",

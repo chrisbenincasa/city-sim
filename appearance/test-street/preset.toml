@@ -2522,6 +2522,8 @@ apartment = "setback"
 
 [[family]]
 id = "house-terrace"
+palette = "house-traditional"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2531,13 +2533,22 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "terrace"
-wide = true
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["staggered-row", "bay-projection", "recessed-porch", "block"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["punched-bay", "articulated-brick", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 38]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-front-gables"
+palette = "house-traditional"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2547,14 +2558,23 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "front-gables"
-wide = true
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["staggered-row", "bay-projection", "recessed-porch", "l-shape"]
+roofs = ["front-gable", "side-gable", "gambrel"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [28, 42]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "bricks-088", roof = "roofing-tiles-003", membrane = "clean-asphalt" }
 
 # The bays need 24 m of frontage.
 [[family]]
 id = "house-villa"
+palette = "house-traditional"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2564,18 +2584,24 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "villa"
-wide = true
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["forecourt", "l-shape", "bay-projection", "recessed-porch"]
+roofs = ["hipped", "half-hip", "side-gable"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay", "turret"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 34]
+cladding_split = "optional"
+bay_metres = 3.4
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
-# One house on a narrow detached Lot, drawn in one of ten forms. scripts/art/house-forms.py is the
-# Blender reference. The L-plan and rear outshot draw less floor than the Building holds and the side
-# wing draws more, reaching 3 m into the side garden (docs/07-the-drawing.md). The weights favor the
-# plain gables so the rarer forms read as exceptions on a street.
+# One house on a narrow detached Lot, drawn in combinatorial composed residential forms.
+# The weights favor the plain gables so the rarer forms read as exceptions on a street.
 
 [[family]]
 id = "house-detached-side-gable"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2585,12 +2611,20 @@ weight = 3
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "terrace"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "recessed-porch", "bay-projection", "rear-outshot"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 40]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-front-gable"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2600,12 +2634,20 @@ weight = 3
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "front-gables"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "recessed-porch", "bay-projection", "l-shape"]
+roofs = ["front-gable", "side-gable", "gambrel"]
+facades = ["punched-bay", "timber-batten"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [28, 42]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "bricks-088", roof = "roofing-tiles-003", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-hipped"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2615,12 +2657,20 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "hipped"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "bay-projection", "recessed-porch", "rear-outshot"]
+roofs = ["hipped", "half-hip", "side-gable"]
+facades = ["punched-bay", "articulated-brick"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 34]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-half-hip"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2630,12 +2680,20 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "half-hip"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "recessed-porch", "bay-projection"]
+roofs = ["half-hip", "hipped", "side-gable"]
+facades = ["punched-bay", "articulated-brick", "timber-batten"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 38]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-cross-gable"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2645,12 +2703,20 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "cross-gable"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["l-shape", "bay-projection", "recessed-porch"]
+roofs = ["front-gable", "side-gable", "half-hip"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [28, 40]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "plaster-001", wall-end = "bricks-088", roof = "roofing-tiles-003", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-saltbox"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2660,12 +2726,20 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "saltbox"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "recessed-porch", "side-wing"]
+roofs = ["saltbox", "side-gable"]
+facades = ["timber-batten", "punched-bay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [28, 40]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "painted-plaster-wall", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-gambrel"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2675,12 +2749,20 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "gambrel"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "bay-projection", "recessed-porch"]
+roofs = ["gambrel", "half-hip", "side-gable"]
+facades = ["punched-bay", "timber-batten"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 36]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "bricks-088", roof = "roofing-tiles-003", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-l-plan"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2690,12 +2772,20 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "l-plan"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["l-shape", "side-wing", "recessed-porch"]
+roofs = ["side-gable", "front-gable", "hipped"]
+facades = ["punched-bay", "articulated-brick"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 38]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-rear-outshot"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2705,12 +2795,20 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "rear-outshot"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["rear-outshot", "bay-projection", "recessed-porch"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["articulated-brick", "punched-bay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 38]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-side-wing"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2720,18 +2818,26 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "side-wing"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["side-wing", "l-shape", "recessed-porch"]
+roofs = ["side-gable", "hipped", "half-hip"]
+facades = ["punched-bay", "timber-batten"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 36]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "white-planks-clean", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
-# One house on a narrow detached Lot in a contemporary or mid-century form: the wide house forms below,
-# which draw a single house under 12 m. They share one place in the draw at their mean weight, so these
-# weights hold an 8-9 m Lot at 55% contemporary, 25% mid-century and 20% for the ten traditional forms
-# above (docs/07-the-drawing.md). Pavilions start at 10 m, where the link beside the pavilion has room,
-# and lift a 10-11 m Lot to 60% contemporary.
+# One house on a narrow detached Lot in a contemporary or mid-century form: grouped in
+# narrow-modern-house (pool_by_form = true) so these weights hold an 8-9 m Lot at 55% contemporary,
+# 25% mid-century and 20% for the ten traditional forms above (docs/07-the-drawing.md).
+# Pavilions start at 10 m, lifting a 10-11 m Lot to 60% contemporary.
 
 [[family]]
 id = "house-narrow-staggered-gables"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2741,11 +2847,21 @@ weight = 100
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "staggered-gables"
+shape = "composed"
+plans = ["block", "recessed-porch", "bay-projection"]
+roofs = ["front-gable", "side-gable"]
+facades = ["timber-batten", "grid-frame", "punched-bay"]
+rhythms = ["asymmetric-left", "asymmetric-right", "wide-glazing", "symmetric"]
+pitch_degrees = [28, 42]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-flat-setback"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2755,11 +2871,20 @@ weight = 100
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "flat-setback"
+shape = "composed"
+plans = ["setback-top", "recessed-porch", "bay-projection", "block"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "timber-batten", "ribbon-band"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "plaster-001", wall-end = "concrete-wall-001", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-sawtooth"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2769,11 +2894,22 @@ weight = 100
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "sawtooth"
+shape = "composed"
+plans = ["block", "recessed-porch", "rear-outshot"]
+roofs = ["sawtooth", "mono-pitch"]
+facades = ["timber-batten", "grid-frame", "ribbon-band"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "concrete-panels", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-pavilions"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2783,11 +2919,21 @@ weight = 100
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "pavilions"
+shape = "composed"
+plans = ["l-shape", "side-wing", "recessed-porch"]
+roofs = ["flat-parapet", "front-gable", "mono-pitch"]
+facades = ["grid-frame", "timber-batten", "punched-bay"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [14, 28]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-span"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2797,11 +2943,21 @@ weight = 35
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "span"
+shape = "composed"
+plans = ["block", "bay-projection", "recessed-porch"]
+roofs = ["side-gable", "half-hip"]
+facades = ["ribbon-band", "timber-batten", "punched-bay"]
+rhythms = ["wide-glazing", "symmetric", "asymmetric-left"]
+pitch_degrees = [14, 22]
+cladding_split = "always"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-butterfly"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2811,11 +2967,22 @@ weight = 35
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "butterfly"
+shape = "composed"
+plans = ["block", "recessed-porch", "bay-projection"]
+roofs = ["butterfly", "mono-pitch"]
+facades = ["ribbon-band", "grid-frame", "timber-batten"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-004", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-monopitch"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2825,11 +2992,22 @@ weight = 35
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "monopitch"
+shape = "composed"
+plans = ["block", "recessed-porch", "rear-outshot"]
+roofs = ["mono-pitch", "flat-parapet"]
+facades = ["timber-batten", "ribbon-band", "grid-frame"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "concrete-wall-001", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-low-hip"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2839,8 +3017,16 @@ weight = 35
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "low-hip"
+shape = "composed"
+plans = ["block", "l-shape", "recessed-porch"]
+roofs = ["hipped", "half-hip"]
+facades = ["punched-bay", "timber-batten", "ribbon-band"]
+rhythms = ["wide-glazing", "symmetric", "asymmetric-right"]
+pitch_degrees = [16, 24]
+cladding_split = "always"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 # A Victorian brick parade under a slate gable, sashes over timber shopfronts. A corner splays its ground storey under a corbel.
 [[family]]
@@ -3165,6 +3351,8 @@ pitch_degrees = [6, 10]
 # One steep front gable to each house without eaves, every other house set back from the street.
 [[family]]
 id = "house-staggered-gables"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3174,12 +3362,22 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "staggered-gables"
+shape = "composed"
+plans = ["staggered-row", "recessed-porch", "bay-projection"]
+roofs = ["front-gable", "side-gable"]
+facades = ["timber-batten", "grid-frame", "punched-bay"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [28, 42]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Flat roofed behind a parapet. At three storeys the top storey stands back behind a roof terrace.
 [[family]]
 id = "house-flat-setback"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3189,12 +3387,22 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "flat-setback"
+shape = "composed"
+plans = ["setback-top", "staggered-row", "forecourt", "bay-projection"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "ribbon-band", "timber-batten"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "plaster-001", wall-end = "concrete-wall-001", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # A mono-pitch to each house, all rising the same way, with a clerestory in each step.
 [[family]]
 id = "house-sawtooth"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3204,12 +3412,23 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "sawtooth"
+shape = "composed"
+plans = ["staggered-row", "recessed-porch", "block"]
+roofs = ["sawtooth", "mono-pitch"]
+facades = ["timber-batten", "grid-frame", "ribbon-band"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "concrete-panels", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Front-gabled pavilions joined by flat-roofed links set back from the street.
 [[family]]
 id = "house-pavilions"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3219,12 +3438,23 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "pavilions"
+shape = "composed"
+plans = ["forecourt", "l-shape", "staggered-row", "recessed-porch"]
+roofs = ["front-gable", "flat-parapet", "mono-pitch"]
+facades = ["grid-frame", "timber-batten", "punched-bay"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [14, 28]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # A shallow side gable over narrow houses, with brick cross walls and panels under ribbon windows.
 [[family]]
 id = "house-span"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 2]
@@ -3234,12 +3464,22 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "span"
+shape = "composed"
+plans = ["staggered-row", "bay-projection", "block"]
+roofs = ["side-gable", "half-hip"]
+facades = ["ribbon-band", "timber-batten", "punched-bay"]
+rhythms = ["wide-glazing", "symmetric", "asymmetric-left"]
+pitch_degrees = [14, 22]
+cladding_split = "always"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # An inverted roof to each house, falling to a valley on its center line.
 [[family]]
 id = "house-butterfly"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3249,12 +3489,23 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "butterfly"
+shape = "composed"
+plans = ["staggered-row", "recessed-porch", "block"]
+roofs = ["butterfly", "mono-pitch"]
+facades = ["ribbon-band", "grid-frame", "timber-batten"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-004", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # One low mono-pitch rising toward the street over a clerestory band.
 [[family]]
 id = "house-monopitch"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3264,12 +3515,23 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "monopitch"
+shape = "composed"
+plans = ["staggered-row", "recessed-porch", "block"]
+roofs = ["mono-pitch", "flat-parapet"]
+facades = ["timber-batten", "ribbon-band", "grid-frame"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "concrete-wall-001", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # A low hipped roof with deep eaves, the upper storey hung with tiles or boards.
 [[family]]
 id = "house-low-hip"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3279,12 +3541,22 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "low-hip"
+shape = "composed"
+plans = ["staggered-row", "l-shape", "recessed-porch"]
+roofs = ["hipped", "half-hip"]
+facades = ["punched-bay", "timber-batten", "ribbon-band"]
+rhythms = ["wide-glazing", "symmetric", "asymmetric-right"]
+pitch_degrees = [16, 24]
+cladding_split = "always"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 # The flat-setback row on a double-pile front, with flat-roofed outriggers to the back of the Lot.
 [[family]]
 id = "house-deep-flat"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3294,12 +3566,21 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "deep-flat"
+shape = "composed"
+plans = ["deep-outrigger", "staggered-row", "l-shape"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "ribbon-band", "timber-batten"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "plaster-001", wall-end = "concrete-wall-001", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # The staggered gables on a double-pile front, with flat-roofed outriggers.
 [[family]]
 id = "house-deep-gables"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3309,12 +3590,22 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "deep-gables"
+shape = "composed"
+plans = ["deep-outrigger", "staggered-row", "l-shape"]
+roofs = ["front-gable", "side-gable", "half-hip"]
+facades = ["timber-batten", "punched-bay", "grid-frame"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 40]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # The sawtooth row on a double-pile front, with flat-roofed outriggers.
 [[family]]
 id = "house-deep-sawtooth"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3324,12 +3615,23 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "deep-sawtooth"
+shape = "composed"
+plans = ["deep-outrigger", "staggered-row", "l-shape"]
+roofs = ["sawtooth", "mono-pitch"]
+facades = ["timber-batten", "grid-frame", "ribbon-band"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "concrete-panels", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # The span row on a double-pile front, with flat-roofed outriggers.
 [[family]]
 id = "house-deep-span"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 2]
@@ -3339,8 +3641,16 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "deep-span"
+shape = "composed"
+plans = ["deep-outrigger", "staggered-row", "l-shape"]
+roofs = ["side-gable", "half-hip"]
+facades = ["ribbon-band", "timber-batten", "punched-bay"]
+rhythms = ["wide-glazing", "symmetric", "asymmetric-left"]
+pitch_degrees = [14, 22]
+cladding_split = "always"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # A mansion on a wide detached Lot, drawn in one of eleven US styles. scripts/art/mansion-forms.py is the
 # Blender reference. Each draws a plan from its style's grammar (U, H, T, L, ell, angled wing or court)

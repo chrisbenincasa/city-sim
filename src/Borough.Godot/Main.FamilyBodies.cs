@@ -119,19 +119,19 @@ public partial class Main
     private readonly record struct BodyKey(
         string Family, int Frontage, int Depth, int Storeys, AttachedSides Attached, int House, int Pitch,
         int PodiumStoreys, int ShaftFrontage, int ShaftDepth, bool Ring, TerracePlace Terrace, bool Corner, MansionGrounds Grounds,
-        FamilyBodyDetail Detail);
+        FamilyBodyDetail Detail, int VariantIndex = 0);
 
     /// <summary>Everything a Building's body is placed from, read from the World.</summary>
     private readonly record struct BodyRequest(
         Massing One, AppearanceFamily Family, FamilyBody Body, float Frontage, float Depth, int Storeys,
         AttachedSides Attached, int Paint, int House, int Pitch, float Turn, BodyNeighbours Neighbours, TowerSite? Site, Vector3 Origin, bool Ring,
-        TerracePlace Terrace, bool Corner, MansionGrounds Grounds, BodyKindTag KindTag)
+        TerracePlace Terrace, bool Corner, MansionGrounds Grounds, BodyKindTag KindTag, int VariantIndex = 0)
     {
         public BodyKey Key(FamilyBodyDetail detail) => new(Family.Id, Mathf.RoundToInt(Frontage * 100f),
             Mathf.RoundToInt(Depth * 100f), Storeys, Attached, House, Pitch, Site?.PodiumStoreys ?? 0,
             Mathf.RoundToInt((Site?.ShaftFrontage ?? 0f) * 100f),
             Mathf.RoundToInt((Site?.ShaftDepth ?? 0f) * 100f), Ring,
-            BodyGeometryKey.NormalizeTerrace(Body, Terrace), Corner, Grounds, detail);
+            BodyGeometryKey.NormalizeTerrace(Body, Terrace), Corner, Grounds, detail, VariantIndex);
     }
 
     /// <summary><c>ui family-bodies on|off [NEAR]</c>; NEAR is the body band's reach in metres.</summary>
@@ -326,9 +326,10 @@ public partial class Main
             grounds = facts.Units > 1 ? MansionGrounds.Apartments : MansionGrounds.OneHousehold;
         }
 
+        int variantIndex = body.Composed is not null ? FamilyPicker.ComposedVariant(family, preset, _world.Key, facts) : 0;
         BodyKindTag kindTag = BodyInstanceData.KindTagOf(facts.Kind, body);
         return new BodyRequest(one, family, body, frontage, depth, storeys, attached, paint, house, pitch, turn, neighbours, site, origin, ring,
-            terrace, body.Shop is not null && facts.Corner, grounds, kindTag);
+            terrace, body.Shop is not null && facts.Corner, grounds, kindTag, variantIndex);
     }
 
     private void PlaceBody(BodyRequest request)
@@ -487,9 +488,12 @@ public partial class Main
 
         if (body.Composed is { } comp)
         {
-            if (comp.Roof is ComposedRoof.SideGable or ComposedRoof.FrontGable or ComposedRoof.Hipped or ComposedRoof.Mansard)
+            if (comp.Roof is ComposedRoof.SideGable or ComposedRoof.FrontGable or ComposedRoof.Hipped or ComposedRoof.Mansard
+                or ComposedRoof.HalfHip or ComposedRoof.Gambrel or ComposedRoof.Saltbox)
             {
-                return comp.PitchDegrees > 0f ? comp.PitchDegrees : 28f;
+                if (comp.PitchDegrees > 0f) return comp.PitchDegrees;
+                if (comp.PitchMinDegrees > 0) return (comp.PitchMinDegrees + Math.Max(comp.PitchMinDegrees, comp.PitchMaxDegrees)) * 0.5f;
+                return 28f;
             }
         }
 
@@ -524,7 +528,7 @@ public partial class Main
         Cap cap = body.Apartment is { Form: ApartmentForm.Hipped or ApartmentForm.CentreGable or ApartmentForm.Mansard }
             || body.Terrace is { Form: TerraceForm.Mansard }
             || body.Shop is { Form: ShopForm.PantileHipped or ShopForm.TurretCorner or ShopForm.Mansard }
-            || body.Composed is { Roof: ComposedRoof.Hipped or ComposedRoof.Mansard }
+            || body.Composed is { Roof: ComposedRoof.Hipped or ComposedRoof.HalfHip or ComposedRoof.Mansard }
             ? Cap.Hip : Cap.Gable;
         float span = Mathf.Min(plan.X, plan.Z), ridge = Mathf.Max(plan.X, plan.Z);
         float rise = RoofHeight(cap, Mathf.Tan(Mathf.DegToRad(pitch)) * span * 0.5f);
@@ -721,7 +725,7 @@ public partial class Main
         FamilyBodyMesh built = request switch
         {
             { Body.Composed: not null } => FamilyBodyBuilder.BuildComposed(request.Body, request.Frontage, request.Depth,
-                request.Storeys, request.Attached, request.Corner, request.Ring, normalizedTerrace, detail),
+                request.Storeys, request.Attached, request.Corner, request.Ring, normalizedTerrace, detail, request.VariantIndex),
             { Site: { } tower } => FamilyBodyBuilder.BuildTower(request.Body, request.Frontage, request.Depth,
                 request.Storeys, tower.PodiumStoreys, tower.ShaftFrontage, tower.ShaftDepth, detail),
             { Body.Midrise: not null } => FamilyBodyBuilder.BuildMidrise(request.Body, request.Frontage, request.Depth,

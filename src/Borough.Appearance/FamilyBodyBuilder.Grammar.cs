@@ -11,13 +11,15 @@ public static partial class FamilyBodyBuilder
     /// </summary>
     public static FamilyBodyMesh BuildComposed(FamilyBody body, float frontage, float depth, int storeys,
         AttachedSides attached = AttachedSides.None, bool corner = false, bool ring = false,
-        TerracePlace place = default, FamilyBodyDetail detail = FamilyBodyDetail.Near)
+        TerracePlace place = default, FamilyBodyDetail detail = FamilyBodyDetail.Near, int variantIndex = 0)
     {
         ArgumentNullException.ThrowIfNull(body);
         if (body.Composed is not { } spec)
         {
             throw new ArgumentException("A composed body must declare a Composed recipe.", nameof(body));
         }
+
+        spec = spec.Resolve(variantIndex);
 
         MassPlan plan = MassPlan.Compile(spec, frontage, depth, storeys, attached, corner, ring, place);
         var mesh = new FamilyBodyMesh();
@@ -33,11 +35,34 @@ public static partial class FamilyBodyBuilder
             w.Box(new Vector3(left, vol.Footprint.Y0 - .04f, 0f), new Vector3(right, vol.Footprint.Y1 + .04f, PlinthHeight), "plinth");
         }
 
+        if (!far && spec.Plan == PlanForm.RecessedPorch
+            && MassPlan.TryRecessedPorch(spec, frontage, depth, place.Index % 2 == 1, out float px0, out float px1, out float recess, out bool porchCenter))
+        {
+            float yFront = -depth * .5f;
+            w.Box(new Vector3(px0, yFront, Storey - .14f), new Vector3(px1, yFront + recess, Storey), "trim");
+            float postY = yFront + .18f;
+            float minX = plan.Bounds.X0 + .14f;
+            float maxX = plan.Bounds.X1 - .14f;
+            if (porchCenter)
+            {
+                EmitPorchPost(w, Math.Clamp(px0 + .18f, minX, maxX), postY);
+                EmitPorchPost(w, Math.Clamp(px1 - .18f, minX, maxX), postY);
+            }
+            else if (px0 > (-frontage * .5f) + .05f)
+            {
+                EmitPorchPost(w, Math.Clamp(px1 - .22f, minX, maxX), postY);
+            }
+            else
+            {
+                EmitPorchPost(w, Math.Clamp(px0 + .22f, minX, maxX), postY);
+            }
+        }
+
         // Pass 2 — FacadeGrammar across every exposed wall stretch.
         foreach (MassFace mf in plan.Faces)
         {
             if (far) EmitFacadeFar(w, body, spec, mf);
-            else EmitFacadeGrammar(w, body, spec, mf);
+            else EmitFacadeGrammar(w, body, spec, mf, plan, storeys);
         }
 
         // Pass 3 — RoofGrammar across every roofable deck.
@@ -85,7 +110,7 @@ public static partial class FamilyBodyBuilder
             }
 
             // Pass 5 — Unified MassPlan socket emission.
-            EmitComposedSockets(mesh, plan, spec, storeys);
+            EmitComposedSockets(mesh, plan, spec, storeys, body.BayMetres > 1.5f ? body.BayMetres : 3.2f);
         }
 
         return mesh;
@@ -117,7 +142,13 @@ public static partial class FamilyBodyBuilder
         }
     }
 
-    private static void EmitFacadeGrammar(Writer w, FamilyBody body, ComposedBody spec, MassFace mf)
+    private static void EmitPorchPost(Writer w, float x, float y)
+    {
+        w.Box(new Vector3(x - .13f, y - .13f, 0f), new Vector3(x + .13f, y + .13f, .42f), "plinth");
+        w.Box(new Vector3(x - .09f, y - .09f, .42f), new Vector3(x + .09f, y + .09f, Storey), "trim");
+    }
+
+    private static void EmitFacadeGrammar(Writer w, FamilyBody body, ComposedBody spec, MassFace mf, MassPlan plan, int totalStoreys)
     {
         float height = mf.TopZ - mf.BaseZ;
         var face = new Face(new Vector3(mf.Origin.X, mf.Origin.Y, mf.BaseZ), mf.Along, mf.Outward);
@@ -127,6 +158,11 @@ public static partial class FamilyBodyBuilder
             w.Facade(face, mf.To, height, [], from: mf.From, to: mf.To);
             return;
         }
+
+        bool allowDoor = !(spec.Plan == PlanForm.RecessedPorch
+            && mf.BaseStorey == 0
+            && MathF.Abs(mf.Origin.Y - plan.Bounds.Y0) < .05f
+            && plan.Bounds.Width >= 6f && plan.Bounds.Depth >= 7f);
 
         // Automatic >24 m articulation: divide long street / side-street facades into balanced architectural bays
         // separated by recessed vertical shadow slots and flanking piers so no facade reads as a monolithic slab.
@@ -141,7 +177,7 @@ public static partial class FamilyBodyBuilder
             for (int m = 0; m < modules; m++)
             {
                 float segEnd = m == modules - 1 ? mf.To : cursor + segW;
-                EmitFacadeSegment(w, body, spec, face, mf, cursor, segEnd, height);
+                EmitFacadeSegment(w, body, spec, face, mf, cursor, segEnd, height, totalStoreys, allowDoor);
                 if (m + 1 < modules)
                 {
                     float s0 = segEnd;
@@ -159,11 +195,11 @@ public static partial class FamilyBodyBuilder
             return;
         }
 
-        EmitFacadeSegment(w, body, spec, face, mf, mf.From, mf.To, height);
+        EmitFacadeSegment(w, body, spec, face, mf, mf.From, mf.To, height, totalStoreys, allowDoor);
     }
 
     private static void EmitFacadeSegment(Writer w, FamilyBody body, ComposedBody spec, Face face, MassFace mf,
-        float from, float to, float height)
+        float from, float to, float height, int totalStoreys, bool allowDoor)
     {
         float span = to - from;
         if (span < .2f) return;
@@ -182,35 +218,43 @@ public static partial class FamilyBodyBuilder
         float bay = span / bays;
         bool hasGround = mf.BaseStorey == 0;
         bool shopsOnGround = hasGround && (isStreet || isSide) && (spec.GroundShops || spec.Facade == FacadeStyle.ShopfrontBase);
+        bool emitInlineBalconies = !(!spec.GroundShops && spec.Facade != FacadeStyle.ShopfrontBase && totalStoreys <= 3);
 
         switch (spec.Facade)
         {
             case FacadeStyle.RibbonBand:
-                EmitRibbonFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies);
+                EmitRibbonFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies && emitInlineBalconies, mf.BaseStorey, spec.HasCladdingSplit);
                 break;
             case FacadeStyle.GridFrame:
-                EmitGridFrameFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies);
+                EmitGridFrameFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies && emitInlineBalconies, mf.BaseStorey, spec.HasCladdingSplit);
                 break;
             case FacadeStyle.TimberBatten:
-                EmitTimberBattenFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies);
+                EmitTimberBattenFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies, emitInlineBalconies, spec.Rhythm, spec.HasCladdingSplit, mf.BaseStorey, allowDoor);
                 break;
             case FacadeStyle.ArticulatedBrick:
-                EmitArticulatedBrickFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies);
+                EmitArticulatedBrickFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies, emitInlineBalconies, spec.Rhythm, spec.HasCladdingSplit, mf.BaseStorey, allowDoor);
                 break;
             case FacadeStyle.ShopfrontBase:
             case FacadeStyle.PunchedBay:
             default:
-                EmitPunchedFacade(w, body, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies);
+                EmitPunchedFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies, emitInlineBalconies, spec.Rhythm, spec.HasCladdingSplit, mf.BaseStorey, allowDoor);
                 break;
         }
     }
 
-    private static void EmitPunchedFacade(Writer w, FamilyBody body, Face face, float from, float to, float height,
-        int storeys, int bays, float bay, bool isStreet, bool isSide, bool shopsOnGround, bool hasGround, bool mirrored, bool balconies)
+    private static void EmitPunchedFacade(Writer w, Face face, float from, float to, float height,
+        int storeys, int bays, float bay, bool isStreet, bool isSide, bool shopsOnGround, bool hasGround, bool mirrored,
+        bool balconies, bool emitInlineBalconies, FacadeRhythm rhythm = FacadeRhythm.Symmetric,
+        bool claddingSplit = false, int baseStorey = 0, bool allowDoor = true)
     {
         var openings = new List<Opening>(bays * storeys);
-        int doorBay = bays == 1 ? 0 : mirrored ? bays - 1 : 0;
-        if (bays >= 4 && !shopsOnGround) doorBay = bays / 2;
+        int doorBay = rhythm switch
+        {
+            FacadeRhythm.AsymmetricLeft => 0,
+            FacadeRhythm.AsymmetricRight => bays - 1,
+            FacadeRhythm.WideGlazing => bays >= 3 ? 0 : (bays == 2 && mirrored ? 1 : 0),
+            _ => bays >= 3 ? bays / 2 : (bays == 2 && mirrored ? 1 : 0),
+        };
 
         for (int s = 0; s < storeys; s++)
         {
@@ -225,20 +269,23 @@ public static partial class FamilyBodyBuilder
                     float sw = MathF.Max(1.2f, bay - .48f);
                     openings.Add(new Opening(mid - (sw * .5f), .38f, sw, 2.45f, OpeningKind.Shop));
                 }
-                else if (ground && isStreet && b == doorBay)
+                else if (ground && isStreet && allowDoor && b == doorBay)
                 {
                     float dw = MathF.Min(1.25f, bay * .45f);
                     openings.Add(new Opening(mid - (dw * .5f), PlinthHeight, dw, 2.35f, OpeningKind.Door));
                 }
                 else if (isStreet || isSide || bays >= 2 || b % 2 == 0)
                 {
-                    float ww = MathF.Min(bay - .95f, 1.55f);
+                    bool wideGlass = rhythm == FacadeRhythm.WideGlazing && isStreet;
+                    float ww = wideGlass
+                        ? (ground ? MathF.Min(bay - .46f, 2.35f) : MathF.Min(bay - .68f, 1.95f))
+                        : MathF.Min(bay - .95f, 1.55f);
                     if (ww < .65f) continue;
-                    bool isBalcony = balconies && !ground && isStreet && bays >= 3 && (b == 1 || b == bays - 2);
-                    float sill = isBalcony ? .12f : .82f;
-                    float wh = isBalcony ? 2.38f : 1.78f;
+                    bool isBalcony = balconies && !ground && isStreet && ((bays >= 3 && (b == 1 || b == bays - 2)) || (bays == 2 && bay >= 2.8f && b != doorBay));
+                    float sill = isBalcony ? .12f : (wideGlass && ground ? .48f : .82f);
+                    float wh = isBalcony ? 2.38f : (wideGlass && ground ? 2.08f : 1.78f);
                     openings.Add(new Opening(mid - (ww * .5f), baseV + sill, ww, wh, OpeningKind.Window));
-                    if (isBalcony)
+                    if (isBalcony && emitInlineBalconies)
                     {
                         EmitBalcony(w, face, mid - (ww * .62f), mid + (ww * .62f), baseV, 1.05f);
                     }
@@ -246,7 +293,7 @@ public static partial class FamilyBodyBuilder
             }
         }
 
-        EmitStoreyFacade(w, face, from, to, height, storeys, openings, compact: storeys >= 6);
+        EmitStoreyFacade(w, face, from, to, height, storeys, openings, compact: storeys >= 6, baseStorey, claddingSplit);
         if (shopsOnGround) EmitShopFascia(w, face, from, to);
 
         // Subtle stone string course above ground floor on multi-storey buildings.
@@ -257,7 +304,8 @@ public static partial class FamilyBodyBuilder
     }
 
     private static void EmitRibbonFacade(Writer w, Face face, float from, float to, float height,
-        int storeys, int bays, float bay, bool isStreet, bool shopsOnGround, bool hasGround, bool balconies)
+        int storeys, int bays, float bay, bool isStreet, bool shopsOnGround, bool hasGround, bool balconies,
+        int baseStorey = 0, bool claddingSplit = false)
     {
         var openings = new List<Opening>(storeys * 2);
         float margin = MathF.Min(.55f, (to - from) * .08f);
@@ -295,7 +343,7 @@ public static partial class FamilyBodyBuilder
             }
         }
 
-        EmitStoreyFacade(w, face, from, to, height, storeys, openings, compact: storeys >= 6);
+        EmitStoreyFacade(w, face, from, to, height, storeys, openings, compact: storeys >= 6, baseStorey, claddingSplit);
         if (shopsOnGround) EmitShopFascia(w, face, from, to);
 
         // Crisp projecting horizontal spandrel/eyebrow bands at every floor line (iconic mid-century ribbon rhythm).
@@ -313,7 +361,8 @@ public static partial class FamilyBodyBuilder
     }
 
     private static void EmitGridFrameFacade(Writer w, Face face, float from, float to, float height,
-        int storeys, int bays, float bay, bool isStreet, bool shopsOnGround, bool hasGround, bool balconies)
+        int storeys, int bays, float bay, bool isStreet, bool shopsOnGround, bool hasGround, bool balconies,
+        int baseStorey = 0, bool claddingSplit = false)
     {
         var openings = new List<Opening>(bays * storeys);
         int doorBay = bays / 2;
@@ -348,7 +397,7 @@ public static partial class FamilyBodyBuilder
             }
         }
 
-        EmitStoreyFacade(w, face, from, to, height, storeys, openings, compact: tall);
+        EmitStoreyFacade(w, face, from, to, height, storeys, openings, compact: tall, baseStorey, claddingSplit);
         if (shopsOnGround) EmitShopFascia(w, face, from, to);
 
         // Projecting structural grid: crisp vertical piers + horizontal slab-edge fins.
@@ -373,11 +422,18 @@ public static partial class FamilyBodyBuilder
     /// keeping 10-storey perimeter rings and 30-storey towers under ~15k vertices.
     /// </summary>
     private static void EmitStoreyFacade(Writer w, Face face, float from, float to, float height, int storeys,
-        List<Opening> openings, bool compact)
+        List<Opening> openings, bool compact, int baseStorey = 0, bool claddingSplit = false)
     {
         if (openings.Count == 0)
         {
-            w.Quad("wall", face.Point(from, 0f), face.Point(to, 0f), face.Point(to, height), face.Point(from, height));
+            for (int s = 0; s < storeys; s++)
+            {
+                float vLow = s * Storey;
+                float vHigh = s == storeys - 1 ? height : (s + 1) * Storey;
+                string wallPart = claddingSplit && (s + baseStorey) >= 1 ? "wall-end" : "wall";
+                w.Quad(wallPart, face.Point(from, vLow), face.Point(to, vLow), face.Point(to, vHigh), face.Point(from, vHigh));
+            }
+
             return;
         }
 
@@ -386,6 +442,7 @@ public static partial class FamilyBodyBuilder
         {
             float vLow = s * Storey;
             float vHigh = s == storeys - 1 ? height : (s + 1) * Storey;
+            string wallPart = claddingSplit && (s + baseStorey) >= 1 ? "wall-end" : "wall";
             row.Clear();
             for (int i = 0; i < openings.Count; i++)
             {
@@ -395,7 +452,7 @@ public static partial class FamilyBodyBuilder
 
             if (row.Count == 0)
             {
-                w.Quad("wall", face.Point(from, vLow), face.Point(to, vLow), face.Point(to, vHigh), face.Point(from, vHigh));
+                w.Quad(wallPart, face.Point(from, vLow), face.Point(to, vLow), face.Point(to, vHigh), face.Point(from, vHigh));
                 continue;
             }
 
@@ -417,12 +474,12 @@ public static partial class FamilyBodyBuilder
             {
                 if (uV0 > vLow + 1e-3f)
                 {
-                    w.Quad("wall", face.Point(from, vLow), face.Point(to, vLow), face.Point(to, uV0), face.Point(from, uV0));
+                    w.Quad(wallPart, face.Point(from, vLow), face.Point(to, vLow), face.Point(to, uV0), face.Point(from, uV0));
                 }
 
                 if (uV1 < vHigh - 1e-3f)
                 {
-                    w.Quad("wall", face.Point(from, uV1), face.Point(to, uV1), face.Point(to, vHigh), face.Point(from, vHigh));
+                    w.Quad(wallPart, face.Point(from, uV1), face.Point(to, uV1), face.Point(to, vHigh), face.Point(from, vHigh));
                 }
 
                 float cursor = from;
@@ -430,7 +487,7 @@ public static partial class FamilyBodyBuilder
                 {
                     if (o.U > cursor + 1e-3f)
                     {
-                        w.Quad("wall", face.Point(cursor, uV0), face.Point(o.U, uV0), face.Point(o.U, uV1), face.Point(cursor, uV1));
+                        w.Quad(wallPart, face.Point(cursor, uV0), face.Point(o.U, uV0), face.Point(o.U, uV1), face.Point(cursor, uV1));
                     }
 
                     cursor = MathF.Max(cursor, o.U + o.W);
@@ -438,7 +495,7 @@ public static partial class FamilyBodyBuilder
 
                 if (to > cursor + 1e-3f)
                 {
-                    w.Quad("wall", face.Point(cursor, uV0), face.Point(to, uV0), face.Point(to, uV1), face.Point(cursor, uV1));
+                    w.Quad(wallPart, face.Point(cursor, uV0), face.Point(to, uV0), face.Point(to, uV1), face.Point(cursor, uV1));
                 }
             }
             else
@@ -448,18 +505,18 @@ public static partial class FamilyBodyBuilder
                 {
                     if (o.U > cursor + 1e-3f)
                     {
-                        w.Quad("wall", face.Point(cursor, vLow), face.Point(o.U, vLow), face.Point(o.U, vHigh), face.Point(cursor, vHigh));
+                        w.Quad(wallPart, face.Point(cursor, vLow), face.Point(o.U, vLow), face.Point(o.U, vHigh), face.Point(cursor, vHigh));
                     }
 
                     float o1 = o.U + o.W;
                     if (o.V > vLow + 1e-3f)
                     {
-                        w.Quad("wall", face.Point(o.U, vLow), face.Point(o1, vLow), face.Point(o1, o.V), face.Point(o.U, o.V));
+                        w.Quad(wallPart, face.Point(o.U, vLow), face.Point(o1, vLow), face.Point(o1, o.V), face.Point(o.U, o.V));
                     }
 
                     if (o.V + o.H < vHigh - 1e-3f)
                     {
-                        w.Quad("wall", face.Point(o.U, o.V + o.H), face.Point(o1, o.V + o.H), face.Point(o1, vHigh), face.Point(o.U, vHigh));
+                        w.Quad(wallPart, face.Point(o.U, o.V + o.H), face.Point(o1, o.V + o.H), face.Point(o1, vHigh), face.Point(o.U, vHigh));
                     }
 
                     cursor = MathF.Max(cursor, o1);
@@ -467,7 +524,7 @@ public static partial class FamilyBodyBuilder
 
                 if (to > cursor + 1e-3f)
                 {
-                    w.Quad("wall", face.Point(cursor, vLow), face.Point(to, vLow), face.Point(to, vHigh), face.Point(cursor, vHigh));
+                    w.Quad(wallPart, face.Point(cursor, vLow), face.Point(to, vLow), face.Point(to, vHigh), face.Point(cursor, vHigh));
                 }
             }
 
@@ -508,10 +565,13 @@ public static partial class FamilyBodyBuilder
     }
 
     private static void EmitTimberBattenFacade(Writer w, Face face, float from, float to, float height,
-        int storeys, int bays, float bay, bool isStreet, bool shopsOnGround, bool hasGround, bool balconies)
+        int storeys, int bays, float bay, bool isStreet, bool isSide, bool shopsOnGround, bool hasGround, bool mirrored,
+        bool balconies, bool emitInlineBalconies, FacadeRhythm rhythm = FacadeRhythm.Symmetric,
+        bool claddingSplit = false, int baseStorey = 0, bool allowDoor = true)
     {
         // Warm residential punched openings dressed with crisp vertical batten fins between bays.
-        EmitPunchedFacade(w, null!, face, from, to, height, storeys, bays, bay, isStreet, isSide: false, shopsOnGround, hasGround, mirrored: false, balconies);
+        EmitPunchedFacade(w, face, from, to, height, storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mirrored,
+            balconies, emitInlineBalconies, rhythm, claddingSplit, baseStorey, allowDoor);
 
         float startZ = shopsOnGround ? Storey : PlinthHeight;
         for (int b = 0; b <= bays; b++)
@@ -533,9 +593,12 @@ public static partial class FamilyBodyBuilder
     }
 
     private static void EmitArticulatedBrickFacade(Writer w, Face face, float from, float to, float height,
-        int storeys, int bays, float bay, bool isStreet, bool shopsOnGround, bool hasGround, bool balconies)
+        int storeys, int bays, float bay, bool isStreet, bool isSide, bool shopsOnGround, bool hasGround, bool mirrored,
+        bool balconies, bool emitInlineBalconies, FacadeRhythm rhythm = FacadeRhythm.Symmetric,
+        bool claddingSplit = false, int baseStorey = 0, bool allowDoor = true)
     {
-        EmitPunchedFacade(w, null!, face, from, to, height, storeys, bays, bay, isStreet, isSide: false, shopsOnGround, hasGround, mirrored: false, balconies);
+        EmitPunchedFacade(w, face, from, to, height, storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mirrored,
+            balconies, emitInlineBalconies, rhythm, claddingSplit, baseStorey, allowDoor);
 
         // Rhythmic projecting brick piers every 2 bays + corbelled belt courses.
         int step = bays >= 4 ? 2 : 1;
@@ -574,8 +637,81 @@ public static partial class FamilyBodyBuilder
     }
 
     // -------------------------------------------------------------------------
-    // Stage 2B — RoofGrammar (9 composable roof forms)
+    // Stage 2B — RoofGrammar (12 composable roof forms)
     // -------------------------------------------------------------------------
+
+    internal static bool TryComposedRoofSlopeZ(MassRoofDeck deck, float y, out float surfaceZ, out float ridgeY, out float rise)
+    {
+        MassRect r = deck.Footprint;
+        float y0 = r.Y0, y1 = r.Y1, cy = r.CenterY, width = r.Width, depth = r.Depth, z = deck.EavesZ;
+        float pitch = deck.PitchDegrees > 0f ? deck.PitchDegrees : 28f;
+        switch (deck.Roof)
+        {
+            case ComposedRoof.SideGable:
+            case ComposedRoof.HalfHip:
+                {
+                    ridgeY = cy;
+                    rise = MathF.Min((depth * .5f) * MathF.Tan(pitch * MathF.PI / 180f), 4.8f);
+                    float t = 1f - MathF.Min(1f, MathF.Abs(y - cy) / MathF.Max(depth * .5f, .5f));
+                    surfaceZ = z + (rise * t) + (deck.Roof == ComposedRoof.SideGable ? .22f : 0f);
+                    return true;
+                }
+
+            case ComposedRoof.Gambrel:
+                {
+                    ridgeY = cy;
+                    float hd = depth * .5f;
+                    rise = MathF.Min(hd * MathF.Tan(Math.Clamp(pitch + 8f, 28f, 44f) * MathF.PI / 180f), 4.8f);
+                    float ky0 = y0 + (hd * .44f);
+                    float ky1 = y1 - (hd * .44f);
+                    float zKnuckle = z + (rise * .68f);
+                    float zRidge = z + rise;
+                    if (y < ky0) surfaceZ = z + ((zKnuckle - z) * Math.Clamp((y - y0) / MathF.Max(ky0 - y0, .3f), 0f, 1f));
+                    else if (y <= cy) surfaceZ = zKnuckle + ((zRidge - zKnuckle) * Math.Clamp((y - ky0) / MathF.Max(cy - ky0, .3f), 0f, 1f));
+                    else if (y <= ky1) surfaceZ = zRidge + ((zKnuckle - zRidge) * Math.Clamp((y - cy) / MathF.Max(ky1 - cy, .3f), 0f, 1f));
+                    else surfaceZ = zKnuckle + ((z - zKnuckle) * Math.Clamp((y - ky1) / MathF.Max(y1 - ky1, .3f), 0f, 1f));
+                    surfaceZ += .20f;
+                    return true;
+                }
+
+            case ComposedRoof.Saltbox:
+                {
+                    ridgeY = y0 + (depth * .36f);
+                    float fRun = MathF.Max(.5f, ridgeY - y0);
+                    float bRun = MathF.Max(.5f, y1 - ridgeY);
+                    rise = MathF.Min(fRun * MathF.Tan(Math.Clamp(pitch + 4f, 22f, 42f) * MathF.PI / 180f), 4.6f);
+                    float t = y <= ridgeY
+                        ? 1f - MathF.Min(1f, (ridgeY - y) / fRun)
+                        : 1f - MathF.Min(1f, (y - ridgeY) / bRun);
+                    surfaceZ = z + (rise * t) + .22f;
+                    return true;
+                }
+
+            case ComposedRoof.Hipped:
+                {
+                    ridgeY = cy;
+                    float halfSpan = MathF.Min(width, depth) * .5f;
+                    rise = MathF.Min(halfSpan * MathF.Tan(pitch * MathF.PI / 180f), 4.6f);
+                    float t = 1f - MathF.Min(1f, MathF.Abs(y - cy) / MathF.Max(depth * .5f, .5f));
+                    surfaceZ = z + (rise * t);
+                    return true;
+                }
+
+            case ComposedRoof.FrontGable:
+                {
+                    ridgeY = cy;
+                    rise = MathF.Min((width * .5f) * MathF.Tan(pitch * MathF.PI / 180f), 4.8f);
+                    surfaceZ = z + rise + .22f;
+                    return true;
+                }
+
+            default:
+                surfaceZ = z;
+                ridgeY = cy;
+                rise = 0f;
+                return false;
+        }
+    }
 
     private static void EmitRoofGrammar(Writer w, FamilyBody body, MassRoofDeck deck, bool far)
     {
@@ -640,6 +776,14 @@ public static partial class FamilyBodyBuilder
                     // Party wall upstands if attached.
                     if (leftAtt) w.Prism([new(y0, z), new(cy, z + rise + .35f), new(y1, z)], x0, x0 + .16f, "wall-end");
                     if (rightAtt) w.Prism([new(y0, z), new(cy, z + rise + .35f), new(y1, z)], x1 - .16f, x1, "wall-end");
+
+                    if (!far)
+                    {
+                        w.Box(new Vector3(gLeft, cy - .10f, z + rise + thick - .02f), new Vector3(gRight, cy + .10f, z + rise + thick + .09f), "trim");
+                        w.Box(new Vector3(gLeft, y0 - eaves - .05f, z - drop - .04f), new Vector3(gRight, y0 - eaves + .04f, z - drop + thick), "trim");
+                        w.Box(new Vector3(gLeft, y1 + eaves - .04f, z - drop - .04f), new Vector3(gRight, y1 + eaves + .05f, z - drop + thick), "trim");
+                    }
+
                     break;
                 }
 
@@ -659,16 +803,36 @@ public static partial class FamilyBodyBuilder
                     w.Polygon("wall", [new(x1, y1, z), new(x0, y1, z), new(ridgeX, y1, z + rise)]);
 
                     // Left slope (x0 - eavesL up to ridgeX) & right slope (ridgeX down to x1 + eavesR).
+                    float dropL = eavesL * (rise / MathF.Max(ridgeX - x0, .5f));
+                    float dropR = eavesR * (rise / MathF.Max(x1 - ridgeX, .5f));
                     if (ridgeX > x0 + .1f)
                     {
-                        float dropL = eavesL * (rise / MathF.Max(ridgeX - x0, .5f));
                         EmitSlopeAlongY(w, x0 - eavesL, z - dropL, ridgeX, z + rise, yFront, yBack, thick, "roof");
                     }
 
                     if (x1 > ridgeX + .1f)
                     {
-                        float dropR = eavesR * (rise / MathF.Max(x1 - ridgeX, .5f));
                         EmitSlopeAlongY(w, ridgeX, z + rise, x1 + eavesR, z - dropR, yFront, yBack, thick, "roof");
+                    }
+
+                    if (!far)
+                    {
+                        float rcx0 = MathF.Max(leftAtt ? x0 : float.NegativeInfinity, ridgeX - .10f);
+                        float rcx1 = MathF.Min(rightAtt ? x1 : float.PositiveInfinity, ridgeX + .10f);
+                        if (rcx1 > rcx0 + .02f)
+                        {
+                            w.Box(new Vector3(rcx0, yFront, z + rise + thick - .02f), new Vector3(rcx1, yBack, z + rise + thick + .09f), "trim");
+                        }
+
+                        if (!leftAtt && ridgeX > x0 + .1f)
+                        {
+                            w.Box(new Vector3(x0 - eavesL - .05f, yFront, z - dropL - .04f), new Vector3(x0 - eavesL + .04f, yBack, z - dropL + thick), "trim");
+                        }
+
+                        if (!rightAtt && x1 > ridgeX + .1f)
+                        {
+                            w.Box(new Vector3(x1 + eavesR - .04f, yFront, z - dropR - .04f), new Vector3(x1 + eavesR + .05f, yBack, z - dropR + thick), "trim");
+                        }
                     }
 
                     break;
@@ -698,6 +862,178 @@ public static partial class FamilyBodyBuilder
                     if (ax1 > rx1 + .05f) w.Polygon("roof", [fr, br, rr]);
                     else w.Polygon("wall", [fr, br, rr]);
                     w.Polygon("trim", [fl, bl, br, fr]);
+
+                    if (!far)
+                    {
+                        if (rx1 > rx0 + .1f)
+                        {
+                            w.Box(new Vector3(rx0, cy - .10f, z + rise - .02f), new Vector3(rx1, cy + .10f, z + rise + .09f), "trim");
+                        }
+
+                        w.Box(new Vector3(ax0, ay0 - .05f, z - .04f), new Vector3(ax1, ay0 + .04f, z + .10f), "trim");
+                        w.Box(new Vector3(ax0, ay1 - .04f, z - .04f), new Vector3(ax1, ay1 + .05f, z + .10f), "trim");
+                    }
+
+                    break;
+                }
+
+            case ComposedRoof.HalfHip:
+                {
+                    float rise = MathF.Min((depth * .5f) * MathF.Tan(pitch * MathF.PI / 180f), 4.8f);
+                    float eaves = .35f;
+                    float gLeft = leftAtt ? x0 : x0 - .28f;
+                    float gRight = rightAtt ? x1 : x1 + .28f;
+                    float ay0 = y0 - eaves, ay1 = y1 + eaves;
+                    float drop = eaves * (rise / MathF.Max(depth * .5f, .5f));
+                    float zEaves = z - drop;
+                    float clipFrac = .36f;
+                    float zHip = z + (rise * (1f - clipFrac));
+                    float hay0 = cy - ((cy - y0) * clipFrac);
+                    float hay1 = cy + ((y1 - cy) * clipFrac);
+                    float hipInset = MathF.Min((gRight - gLeft) * .20f, (cy - y0) * .5f);
+                    float rx0 = leftAtt ? gLeft : gLeft + hipInset;
+                    float rx1 = rightAtt ? gRight : gRight - hipInset;
+                    if (rx1 < rx0) rx0 = rx1 = .5f * (rx0 + rx1);
+
+                    // Strictly convex coplanar front and back roof slopes.
+                    var frontPts = new List<Vector3>(6) { new(gLeft, ay0, zEaves), new(gRight, ay0, zEaves) };
+                    if (!rightAtt && rx1 < gRight - .02f) frontPts.Add(new(gRight, hay0, zHip));
+                    frontPts.Add(new(rx1, cy, z + rise));
+                    if (rx0 < rx1 - .01f) frontPts.Add(new(rx0, cy, z + rise));
+                    if (!leftAtt && rx0 > gLeft + .02f) frontPts.Add(new(gLeft, hay0, zHip));
+                    w.Polygon("roof", frontPts.ToArray());
+
+                    var backPts = new List<Vector3>(6) { new(gRight, ay1, zEaves), new(gLeft, ay1, zEaves) };
+                    if (!leftAtt && rx0 > gLeft + .02f) backPts.Add(new(gLeft, hay1, zHip));
+                    backPts.Add(new(rx0, cy, z + rise));
+                    if (rx1 > rx0 + .01f) backPts.Add(new(rx1, cy, z + rise));
+                    if (!rightAtt && rx1 < gRight - .02f) backPts.Add(new(gRight, hay1, zHip));
+                    w.Polygon("roof", backPts.ToArray());
+
+                    if (!leftAtt && rx0 > gLeft + .02f)
+                    {
+                        w.Polygon("roof", [new(gLeft, hay1, zHip), new(gLeft, hay0, zHip), new(rx0, cy, z + rise)]);
+                        float t = (x0 - gLeft) / MathF.Max(rx0 - gLeft, .05f);
+                        float zWallTop = zHip + ((z + rise - zHip) * t);
+                        float wy0 = hay0 + ((cy - hay0) * t);
+                        float wy1 = hay1 - ((hay1 - cy) * t);
+                        w.Polygon("wall", [new(x0, y1, z), new(x0, y0, z), new(x0, wy0, zWallTop), new(x0, wy1, zWallTop)]);
+                    }
+                    else
+                    {
+                        w.Polygon("wall", [new(x0, y1, z), new(x0, y0, z), new(x0, cy, z + rise)]);
+                    }
+
+                    if (!rightAtt && gRight > rx1 + .02f)
+                    {
+                        w.Polygon("roof", [new(gRight, hay0, zHip), new(gRight, hay1, zHip), new(rx1, cy, z + rise)]);
+                        float t = (gRight - x1) / MathF.Max(gRight - rx1, .05f);
+                        float zWallTop = zHip + ((z + rise - zHip) * t);
+                        float wy0 = hay0 + ((cy - hay0) * t);
+                        float wy1 = hay1 - ((hay1 - cy) * t);
+                        w.Polygon("wall", [new(x1, y0, z), new(x1, y1, z), new(x1, wy1, zWallTop), new(x1, wy0, zWallTop)]);
+                    }
+                    else
+                    {
+                        w.Polygon("wall", [new(x1, y0, z), new(x1, y1, z), new(x1, cy, z + rise)]);
+                    }
+
+                    w.Polygon("trim", [new(gLeft, ay0, zEaves), new(gLeft, ay1, zEaves), new(gRight, ay1, zEaves), new(gRight, ay0, zEaves)]);
+
+                    if (leftAtt) w.Prism([new(y0, z), new(cy, z + rise + .30f), new(y1, z)], x0, x0 + .16f, "wall-end");
+                    if (rightAtt) w.Prism([new(y0, z), new(cy, z + rise + .30f), new(y1, z)], x1 - .16f, x1, "wall-end");
+
+                    if (!far)
+                    {
+                        if (rx1 > rx0 + .1f)
+                        {
+                            w.Box(new Vector3(rx0, cy - .10f, z + rise - .02f), new Vector3(rx1, cy + .10f, z + rise + .09f), "trim");
+                        }
+
+                        w.Box(new Vector3(gLeft, ay0 - .05f, zEaves - .04f), new Vector3(gRight, ay0 + .04f, zEaves + .10f), "trim");
+                        w.Box(new Vector3(gLeft, ay1 - .04f, zEaves - .04f), new Vector3(gRight, ay1 + .05f, zEaves + .10f), "trim");
+                    }
+
+                    break;
+                }
+
+            case ComposedRoof.Gambrel:
+                {
+                    float hd = depth * .5f;
+                    float ky0 = y0 + (hd * .44f);
+                    float ky1 = y1 - (hd * .44f);
+                    float totalRise = MathF.Min(hd * MathF.Tan(Math.Clamp(pitch + 8f, 28f, 44f) * MathF.PI / 180f), 4.8f);
+                    float zKnuckle = z + (totalRise * .68f);
+                    float zRidge = z + totalRise;
+                    float eaves = .30f;
+                    float drop = eaves * ((zKnuckle - z) / MathF.Max(ky0 - y0, .3f));
+                    float zEaves = z - drop;
+                    float ay0 = y0 - eaves, ay1 = y1 + eaves;
+                    float gLeft = leftAtt ? x0 : x0 - .26f;
+                    float gRight = rightAtt ? x1 : x1 + .26f;
+                    float thick = .20f;
+
+                    w.Polygon("wall", [new(x0, y1, z), new(x0, y0, z), new(x0, ky0, zKnuckle), new(x0, ky1, zKnuckle)]);
+                    w.Polygon("wall", [new(x0, ky1, zKnuckle), new(x0, ky0, zKnuckle), new(x0, cy, zRidge)]);
+                    w.Polygon("wall", [new(x1, y0, z), new(x1, y1, z), new(x1, ky1, zKnuckle), new(x1, ky0, zKnuckle)]);
+                    w.Polygon("wall", [new(x1, ky0, zKnuckle), new(x1, ky1, zKnuckle), new(x1, cy, zRidge)]);
+
+                    w.Prism([new(ay0, zEaves), new(ky0, zKnuckle), new(ky0, zKnuckle + thick), new(ay0, zEaves + thick)], gLeft, gRight, "roof");
+                    w.Prism([new(ky0, zKnuckle), new(cy, zRidge), new(cy, zRidge + thick), new(ky0, zKnuckle + thick)], gLeft, gRight, "roof");
+                    w.Prism([new(cy, zRidge), new(ky1, zKnuckle), new(ky1, zKnuckle + thick), new(cy, zRidge + thick)], gLeft, gRight, "roof");
+                    w.Prism([new(ky1, zKnuckle), new(ay1, zEaves), new(ay1, zEaves + thick), new(ky1, zKnuckle + thick)], gLeft, gRight, "roof");
+
+                    if (leftAtt)
+                    {
+                        w.Prism([new(y0, z), new(ky0, zKnuckle + .28f), new(ky1, zKnuckle + .28f), new(y1, z)], x0, x0 + .16f, "wall-end");
+                        w.Prism([new(ky0, zKnuckle + .28f), new(cy, zRidge + .32f), new(ky1, zKnuckle + .28f)], x0, x0 + .16f, "wall-end");
+                    }
+
+                    if (rightAtt)
+                    {
+                        w.Prism([new(y0, z), new(ky0, zKnuckle + .28f), new(ky1, zKnuckle + .28f), new(y1, z)], x1 - .16f, x1, "wall-end");
+                        w.Prism([new(ky0, zKnuckle + .28f), new(cy, zRidge + .32f), new(ky1, zKnuckle + .28f)], x1 - .16f, x1, "wall-end");
+                    }
+
+                    if (!far)
+                    {
+                        w.Box(new Vector3(gLeft, cy - .10f, zRidge + thick - .02f), new Vector3(gRight, cy + .10f, zRidge + thick + .09f), "trim");
+                        w.Box(new Vector3(gLeft, ay0 - .05f, zEaves - .04f), new Vector3(gRight, ay0 + .04f, zEaves + thick), "trim");
+                        w.Box(new Vector3(gLeft, ay1 - .04f, zEaves - .04f), new Vector3(gRight, ay1 + .05f, zEaves + thick), "trim");
+                    }
+
+                    break;
+                }
+
+            case ComposedRoof.Saltbox:
+                {
+                    float ry = y0 + (depth * .36f);
+                    float fRun = MathF.Max(.5f, ry - y0);
+                    float bRun = MathF.Max(.5f, y1 - ry);
+                    float rise = MathF.Min(fRun * MathF.Tan(Math.Clamp(pitch + 4f, 22f, 42f) * MathF.PI / 180f), 4.6f);
+                    float eaves = .32f;
+                    float gLeft = leftAtt ? x0 : x0 - .28f;
+                    float gRight = rightAtt ? x1 : x1 + .28f;
+                    float thick = .22f;
+                    float zFrontEaves = z - (eaves * (rise / fRun));
+                    float zBackEaves = z - (eaves * (rise / bRun));
+
+                    w.Polygon("wall", [new(x0, y1, z), new(x0, y0, z), new(x0, ry, z + rise)]);
+                    w.Polygon("wall", [new(x1, y0, z), new(x1, y1, z), new(x1, ry, z + rise)]);
+
+                    w.Prism([new(y0 - eaves, zFrontEaves), new(ry, z + rise), new(ry, z + rise + thick), new(y0 - eaves, zFrontEaves + thick)], gLeft, gRight, "roof");
+                    w.Prism([new(ry, z + rise), new(y1 + eaves, zBackEaves), new(y1 + eaves, zBackEaves + thick), new(ry, z + rise + thick)], gLeft, gRight, "roof");
+
+                    if (leftAtt) w.Prism([new(y0, z), new(ry, z + rise + .35f), new(y1, z)], x0, x0 + .16f, "wall-end");
+                    if (rightAtt) w.Prism([new(y0, z), new(ry, z + rise + .35f), new(y1, z)], x1 - .16f, x1, "wall-end");
+
+                    if (!far)
+                    {
+                        w.Box(new Vector3(gLeft, ry - .10f, z + rise + thick - .02f), new Vector3(gRight, ry + .10f, z + rise + thick + .09f), "trim");
+                        w.Box(new Vector3(gLeft, y0 - eaves - .05f, zFrontEaves - .04f), new Vector3(gRight, y0 - eaves + .04f, zFrontEaves + thick), "trim");
+                        w.Box(new Vector3(gLeft, y1 + eaves - .04f, zBackEaves - .04f), new Vector3(gRight, y1 + eaves + .05f, zBackEaves + thick), "trim");
+                    }
+
                     break;
                 }
 
