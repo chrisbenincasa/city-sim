@@ -5,20 +5,22 @@ namespace Borough.Tests.Appearance;
 /// <summary>Verifies near-band <see cref="BodySocket"/> emission across building families and detail levels.</summary>
 public sealed class BodySocketTests
 {
-    private static StylePreset TestStreet()
+    private static StylePreset LoadPreset(string name)
     {
         DirectoryInfo? at = new(AppContext.BaseDirectory);
         while (at is not null && !File.Exists(Path.Combine(at.FullName, "CLAUDE.md"))) at = at.Parent;
         Assert.NotNull(at);
-        StylePresetResult read = StylePresetReader.Read(Path.Combine(at!.FullName, "appearance", "test-street"));
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(at!.FullName, "appearance", name));
         Assert.Empty(read.Errors);
         return read.Preset!;
     }
 
+    private static StylePreset TestStreet() => LoadPreset("test-street");
+
     [Fact]
     public void Midrise_near_bodies_emit_rooftop_sockets_and_far_bodies_emit_none()
     {
-        StylePreset preset = TestStreet();
+        StylePreset preset = LoadPreset("warm-stone");
         FamilyBody prewar = preset.Families.First(f => f.Id == "prewar-apartments-shops").Body!;
 
         FamilyBodyMesh near = FamilyBodyBuilder.BuildMidrise(prewar, 48f, 40f, 6, ring: true, detail: FamilyBodyDetail.Near);
@@ -29,6 +31,33 @@ public sealed class BodySocketTests
         Assert.Contains(near.Sockets, s => s.Kind == BodySocketKind.ShopAwning);
         Assert.Contains(near.Sockets, s => s.Kind == BodySocketKind.BladeSign);
         Assert.Empty(far.Sockets);
+    }
+
+    [Fact]
+    public void Civic_flat_roof_families_emit_near_sockets_and_leave_landmark_roofs_clear()
+    {
+        StylePreset preset = TestStreet();
+        FamilyBody ribbon = preset.Families.First(f => f.Id == "school-ribbon").Body!;
+        FamilyBody interchange = preset.Families.First(f => f.Id == "gate-interchange").Body!;
+        FamilyBody roofPlay = preset.Families.First(f => f.Id == "school-roof-play").Body!;
+        FamilyBody board = preset.Families.First(f => f.Id == "school-board").Body!;
+
+        FamilyBodyMesh ribbonNear = FamilyBodyBuilder.BuildMidrise(ribbon, 40f, 20f, 3, ring: false, detail: FamilyBodyDetail.Near);
+        FamilyBodyMesh ribbonFar = FamilyBodyBuilder.BuildMidrise(ribbon, 40f, 20f, 3, ring: false, detail: FamilyBodyDetail.Far);
+        Assert.NotEmpty(ribbonNear.Sockets);
+        Assert.Empty(ribbonFar.Sockets);
+        // Hall occupies the east 32% (x >= 7.2 m); all sockets must stay clear of it.
+        Assert.All(ribbonNear.Sockets, s => Assert.True(s.LocalPos.X < 6.0f, $"ribbon socket overlaps hall at x={s.LocalPos.X}"));
+
+        FamilyBodyMesh gateNear = FamilyBodyBuilder.BuildMidrise(interchange, 36f, 24f, 2, ring: false, detail: FamilyBodyDetail.Near);
+        FamilyBodyMesh gateFar = FamilyBodyBuilder.BuildMidrise(interchange, 36f, 24f, 2, ring: false, detail: FamilyBodyDetail.Far);
+        Assert.NotEmpty(gateNear.Sockets);
+        Assert.Empty(gateFar.Sockets);
+        // Clock pylon sits along the west street edge; all sockets must stay clear of it.
+        Assert.All(gateNear.Sockets, s => Assert.True(s.LocalPos.X > -15.5f, $"gate socket overlaps pylon at x={s.LocalPos.X}"));
+
+        Assert.Empty(FamilyBodyBuilder.BuildMidrise(roofPlay, 40f, 24f, 3, ring: false, detail: FamilyBodyDetail.Near).Sockets);
+        Assert.Empty(FamilyBodyBuilder.BuildMidrise(board, 40f, 24f, 3, ring: false, detail: FamilyBodyDetail.Near).Sockets);
     }
 
     [Fact]

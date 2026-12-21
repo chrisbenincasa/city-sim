@@ -131,6 +131,51 @@ public static partial class FamilyBodyBuilder
         }
     }
 
+    private static void EmitCivicSockets(FamilyBodyMesh mesh, MidriseBody shape, Rect[] rects, int storeys, bool ring)
+    {
+        float roofY = (storeys * Storey) + .05f;
+        switch (shape.Variant)
+        {
+            case MidriseVariant.SchoolRibbon:
+                {
+                    CivicLook look = CivicLookOf(shape);
+                    for (int i = 0; i < rects.Length; i++)
+                    {
+                        Rect r = rects[i];
+                        float hw = i == 0 && !ring && r.Width >= look.HallLeast
+                            ? MathF.Min(look.Hall, r.Width * look.HallShare)
+                            : 0f;
+                        // Keep clear of the taller east hall wing and the boiler stack on the north edge.
+                        float maxX = r.X1 - hw - 1.8f;
+                        float maxY = r.Y1 - (hw == 0f && i == 0 ? 3.2f : 1.6f);
+                        if (maxX - (r.X0 + 1.6f) < 6f || maxY - (r.Y0 + 1.6f) < 5f) continue;
+                        EmitFlatRoofSockets(mesh, r.X0 + 1.6f, r.Y0 + 1.6f, maxX, maxY, roofY,
+                            allowWaterTank: false, allowPergola: false, allowSolar: true, salt: 401U + (uint)i);
+                    }
+
+                    break;
+                }
+
+            case MidriseVariant.GateInterchange:
+                {
+                    for (int i = 0; i < rects.Length; i++)
+                    {
+                        Rect r = rects[i];
+                        // Clear the corner clock pylon at the west street edge of the primary wing.
+                        float minX = r.X0 + (i == 0 ? 3.2f : 1.8f);
+                        float maxX = r.X1 - 1.8f;
+                        float minY = r.Y0 + 1.8f;
+                        float maxY = r.Y1 - 1.8f;
+                        if (maxX - minX < 6f || maxY - minY < 5f) continue;
+                        EmitFlatRoofSockets(mesh, minX, minY, maxX, maxY, roofY,
+                            allowWaterTank: false, allowPergola: false, allowSolar: true, salt: 419U + (uint)i);
+                    }
+
+                    break;
+                }
+        }
+    }
+
     private static void EmitTowerSockets(FamilyBodyMesh mesh, TowerPlan plan, float frontage, float depth)
     {
         // Shaft crown mechanical screens and chillers on the tallest wings.
@@ -398,6 +443,25 @@ public static partial class FamilyBodyBuilder
                     new Vector3(deck.Footprint.CenterX, deck.EavesZ + .04f, -terraceZ),
                     0f, MathF.Min(deck.Footprint.Width - 2.4f, 4.2f),
                     SocketHash(173U, (uint)i, (uint)storeys)));
+
+                // Populate large penthouse bitumen decks with HVAC, solar banks, skylights and plant screens.
+                MassRect r = deck.Footprint;
+                bool leftAtt = deck.Attached.HasFlag(AttachedSides.Left);
+                bool rightAtt = deck.Attached.HasFlag(AttachedSides.Right);
+                float sbY = MathF.Min(2.2f, r.Depth * .22f);
+                float sbX = leftAtt && rightAtt ? 0f : MathF.Min(1.6f, r.Width * .16f);
+                float ax0 = (leftAtt ? r.X0 : r.X0 + sbX) + 1.4f;
+                float ax1 = (rightAtt ? r.X1 : r.X1 - sbX) - 1.4f;
+                float ay0 = r.Y0 + sbY + 1.4f;
+                float ay1 = r.Y1 - (sbY * .5f) - 1.4f;
+                if (ax1 - ax0 >= 6f && ay1 - ay0 >= 6f)
+                {
+                    EmitFlatRoofSockets(mesh, ax0, ay0, ax1, ay1, deck.EavesZ + Storey + .25f,
+                        allowWaterTank: !modern && i == 0 && storeys >= 4,
+                        allowPergola: false,
+                        allowSolar: true,
+                        salt: 175U + (uint)i);
+                }
             }
             else if ((lowRiseResidential || (!spec.GroundShops && spec.Facade != FacadeStyle.ShopfrontBase && storeys <= 5)
                     || (spec.GroundShops && storeys <= 4 && !modern))

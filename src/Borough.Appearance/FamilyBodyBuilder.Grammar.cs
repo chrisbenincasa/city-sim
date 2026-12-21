@@ -1264,7 +1264,16 @@ public static partial class FamilyBodyBuilder
                                 new(ax0 + .45f, ay1 + .03f, topZ - .34f), new(ax1 - .45f, ay1 + .03f, topZ - .34f));
                         }
 
-                        w.Box(new Vector3(leftAtt ? ax0 : ax0 - .18f, ay0 - .22f, topZ), new Vector3(rightAtt ? ax1 : ax1 + .18f, ay1 + .18f, topZ + .24f), "trim");
+                        float trimX0 = leftAtt ? ax0 : ax0 - .18f;
+                        float trimX1 = rightAtt ? ax1 : ax1 + .18f;
+                        float trimY0 = ay0 - .22f;
+                        float trimY1 = ay1 + .18f;
+                        w.Box(new Vector3(trimX0, trimY0, topZ), new Vector3(trimX1, trimY1, topZ + .22f), "trim");
+                        // Dark bitumen roof deck inset inside the thin perimeter coping fascia so penthouse tops never read as blank white slabs.
+                        if (ax1 - ax0 >= 3.6f && ay1 - ay0 >= 3.6f)
+                        {
+                            w.Box(new Vector3(ax0 + .16f, ay0 + .16f, topZ + .14f), new Vector3(ax1 - .16f, ay1 - .16f, topZ + .25f), "membrane");
+                        }
                     }
 
                     break;

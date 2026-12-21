@@ -586,3 +586,339 @@ by_era = false
 attached_only = false
 pool_by_form = true
 avoid_neighbor_repeat = true
+
+# --- Phase 5c Midrise, Slab & Commercial Palettes and Run Groups ---
+
+[[palette]]
+id = "midrise-prewar"
+
+[[palette.scheme]]
+wall = "9a5b45"
+wall-end = "e4dcd0"
+trim = "e9e4d8"
+
+[[palette.scheme]]
+wall = "b89a72"
+wall-end = "ebe5d6"
+trim = "f0ebe0"
+
+[[palette.scheme]]
+wall = "74493b"
+wall-end = "d8cfc0"
+trim = "ddd6c6"
+
+[[palette.scheme]]
+wall = "a8714f"
+wall-end = "e6dcc4"
+trim = "f2ede0"
+
+[[palette.scheme]]
+wall = "8d8a80"
+wall-end = "d9d4c8"
+trim = "e8e6df"
+
+[[palette.scheme]]
+wall = "c4a983"
+wall-end = "d8c8a8"
+trim = "ffffff"
+
+[[palette]]
+id = "midrise-brick-loggia"
+
+[[palette.scheme]]
+wall = "5e4a3c"
+wall-end = "5e4a3c"
+trim = "4a4744"
+frame = "3b3530"
+attic = "5b5f62"
+
+[[palette.scheme]]
+wall = "7b4a36"
+wall-end = "7b4a36"
+trim = "3b3530"
+frame = "3b3530"
+attic = "5b5f62"
+
+[[palette.scheme]]
+wall = "4f4d4a"
+wall-end = "4f4d4a"
+trim = "8a7f74"
+frame = "b08d57"
+attic = "5b5f62"
+
+[[palette.scheme]]
+wall = "8a5e48"
+wall-end = "5b524a"
+trim = "d8d2c6"
+frame = "3b3530"
+attic = "4f5458"
+
+[[palette]]
+id = "midrise-timber"
+
+[[palette.scheme]]
+wall = "b8926a"
+wall-end = "a9a8a3"
+frame = "26292b"
+trim = "2f3235"
+reveal = "6b5a48"
+attic = "3c4043"
+
+[[palette.scheme]]
+wall = "8f6d4c"
+wall-end = "5c5f60"
+frame = "c9c6be"
+trim = "c9c6be"
+reveal = "6b5a48"
+attic = "3c4043"
+
+[[palette.scheme]]
+wall = "c6ab88"
+wall-end = "8c8a84"
+frame = "3d4a3f"
+trim = "3d4a3f"
+reveal = "6b5a48"
+attic = "3c4043"
+
+[[palette.scheme]]
+wall = "745c47"
+wall-end = "b8b4ac"
+frame = "2a2d30"
+trim = "34383b"
+reveal = "5c4e3e"
+attic = "3c4043"
+
+[[palette]]
+id = "midrise-white-render"
+
+[[palette.scheme]]
+wall = "d9d6cf"
+wall-end = "4d4f51"
+trim = "cfccc4"
+accent = "c4693f"
+reveal = "c9c5bc"
+
+[[palette.scheme]]
+wall = "d6ccb6"
+wall-end = "5a5246"
+trim = "cbbfa6"
+accent = "3f6f8a"
+reveal = "c9c5bc"
+
+[[palette.scheme]]
+wall = "bcc7c2"
+wall-end = "3f4544"
+trim = "b1bcb7"
+accent = "d2a23c"
+reveal = "c9c5bc"
+
+[[palette.scheme]]
+wall = "e2dfd7"
+wall-end = "585c60"
+trim = "d4d0c7"
+accent = "7c4f3d"
+reveal = "c9c5bc"
+
+[[palette]]
+id = "midrise-gable-front"
+
+[[palette.scheme]]
+wall = "8a5c48"
+wall-end = "8a5c48"
+roof = "3a3d40"
+trim = "3a3d40"
+reveal = "7d6e62"
+
+[[palette.scheme]]
+wall = "b3ada3"
+wall-end = "b3ada3"
+roof = "56605a"
+trim = "56605a"
+reveal = "7d6e62"
+
+[[palette.scheme]]
+wall = "6e4434"
+wall-end = "6e4434"
+roof = "7c7f80"
+trim = "7c7f80"
+reveal = "7d6e62"
+
+[[palette.scheme]]
+wall = "9e7c64"
+wall-end = "d8d2c6"
+roof = "42464a"
+trim = "36393c"
+reveal = "7d6e62"
+
+[[palette]]
+id = "midrise-ribbon"
+
+[[palette.scheme]]
+wall = "d2cfc6"
+wall-end = "6b6d6e"
+frame = "cfd2d0"
+trim = "e2e0da"
+reveal = "5a5c5e"
+spandrel = "3f7f7a"
+
+[[palette.scheme]]
+wall = "d2cfc6"
+wall-end = "6b6d6e"
+frame = "cfd2d0"
+trim = "e2e0da"
+reveal = "5a5c5e"
+spandrel = "c9a227"
+
+[[palette.scheme]]
+wall = "d2cfc6"
+wall-end = "6b6d6e"
+frame = "cfd2d0"
+trim = "e2e0da"
+reveal = "5a5c5e"
+spandrel = "b4472f"
+
+[[palette.scheme]]
+wall = "c9cfc8"
+wall-end = "5e6466"
+frame = "d4d6d2"
+trim = "e4e2dc"
+reveal = "5a5c5e"
+spandrel = "456684"
+
+[[palette]]
+id = "midrise-crosswall"
+
+[[palette.scheme]]
+wall = "7a4a36"
+wall-end = "d2c9b4"
+frame = "d8d5cd"
+trim = "d8d5cd"
+reveal = "6d625a"
+panel = "d2c9b4"
+
+[[palette.scheme]]
+wall = "7a4a36"
+wall-end = "8fb3a8"
+frame = "d8d5cd"
+trim = "d8d5cd"
+reveal = "6d625a"
+panel = "8fb3a8"
+
+[[palette.scheme]]
+wall = "7a4a36"
+wall-end = "d9b56c"
+frame = "d8d5cd"
+trim = "d8d5cd"
+reveal = "6d625a"
+panel = "d9b56c"
+
+[[palette.scheme]]
+wall = "62473c"
+wall-end = "c8c2b6"
+frame = "dcd9d2"
+trim = "dcd9d2"
+reveal = "5e554e"
+panel = "c8c2b6"
+
+[[palette]]
+id = "midrise-slab"
+
+[[palette.scheme]]
+wall = "cfcbc0"
+wall-end = "a9a49a"
+spandrel = "a9a49a"
+trim = "d8d5cd"
+
+[[palette.scheme]]
+wall = "c4bba8"
+wall-end = "8a6f5a"
+spandrel = "8a6f5a"
+trim = "d4cec2"
+
+[[palette.scheme]]
+wall = "b3b8b6"
+wall-end = "6f8a8f"
+spandrel = "6f8a8f"
+trim = "d2d6d4"
+
+[[palette.scheme]]
+wall = "d6d0c2"
+wall-end = "b5813f"
+spandrel = "b5813f"
+trim = "dbd6ca"
+
+[[palette.scheme]]
+wall = "c9c6bd"
+wall-end = "a34a3a"
+spandrel = "a34a3a"
+trim = "d6d2c8"
+
+[[palette]]
+id = "commercial-mixed"
+
+[[palette.scheme]]
+wall = "a25c48"
+wall-end = "e4dcd0"
+trim = "f0efe9"
+door = "3a342e"
+
+[[palette.scheme]]
+wall = "8f6c54"
+wall-end = "dcd5c8"
+trim = "2f3a3f"
+door = "2f3a3f"
+
+[[palette.scheme]]
+wall = "c4a882"
+wall-end = "e8e1d2"
+trim = "e6e0d0"
+door = "5a2a26"
+
+[[palette.scheme]]
+wall = "7f5240"
+wall-end = "d8d2c6"
+trim = "3e4a3c"
+door = "3e4a3c"
+
+[[palette]]
+id = "warehouse-office"
+
+[[palette.scheme]]
+wall = "c3bcaa"
+wall-end = "ada691"
+trim = "4f5253"
+door = "4f5253"
+
+[[palette.scheme]]
+wall = "b5b5ad"
+wall-end = "a1a19a"
+trim = "3a3f44"
+door = "2e4f6b"
+
+[[palette.scheme]]
+wall = "a89f8f"
+wall-end = "958d7f"
+trim = "4f5253"
+door = "4f5253"
+
+[[palette.scheme]]
+wall = "8d969a"
+wall-end = "6d7578"
+trim = "2e3438"
+door = "2f4a5c"
+
+[[group]]
+id = "midrise-band"
+lots = [1, 1]
+by_era = false
+attached_only = false
+pool_by_form = false
+avoid_neighbor_repeat = true
+
+[[group]]
+id = "midrise-slab"
+lots = [1, 1]
+by_era = false
+attached_only = false
+pool_by_form = false
+avoid_neighbor_repeat = true

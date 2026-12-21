@@ -991,6 +991,7 @@ materials = { wall = "bricks-088", wall-end = "concrete-wall-004", membrane = "b
 
 [[family]]
 id = "corner-shops-with-flats"
+palette = "commercial-mixed"
 model = "test-street/corner-shops-with-flats"
 kinds = ["dwelling", "shopfront"]
 storeys = [3, 3]
@@ -998,131 +999,72 @@ frontage_metres = [20, 28]
 depth_metres = [12, 20]
 zones = ["trade"]
 
-# Shops on the street under a fascia and awnings, with two shop doors. A free end is the side
-# street: two shops and the flats' door under their stair. Receiving is at the back.
+# Combinatorial mixed-use corner block with active ground shopfronts and varied street corners.
 [family.body]
 library = "test-street/corner-shops-with-flats"
-tile_metres = { wall = [1.125, 1.125], membrane = [20.0, 20.0] }
+shape = "composed"
+plans = ["block", "bay-projection", "setback-top"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["shopfront-base", "articulated-brick", "punched-bay"]
+corners = ["splay", "rounded", "turret", "square"]
+cladding_split = "optional"
 bay_metres = 3.0
-parapet_metres = 0.9
-shopfront = true
-plant = 2
-openings = { window = [1.5, 1.8], door = [2.3, 2.6], stair = [2.0, 2.6, 1.2], shop = [2.3, 3.0, 0.6], roller = [3.2, 3.0] }
-street_ground = ["shop", "door", "shop*", "door", "shop", "shop"]
-street_upper = ["window*"]
-back_ground = ["roller", "door", "blank*"]
-back_upper = ["window*"]
-side_ground = ["shop", "shop", "blank*", "door"]
-side_upper = ["window*", "stair"]
-
-# The brick keeps its photograph; trim and doors vary.
-[[family.paint]]
-trim = "f0efe9"
-door = "3a342e"
-
-[[family.paint]]
-trim = "2f3a3f"
-door = "2f3a3f"
-
-[[family.paint]]
-trim = "e6e0d0"
-door = "5a2a26"
-
-[[family.paint]]
-trim = "3e4a3c"
-door = "3e4a3c"
+articulation_metres = 22
+ground_shops = true
+balconies = true
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", membrane = "bitumen" }
 
 [[family]]
 id = "office-warehouse"
+palette = "warehouse-office"
 model = "test-street/office-warehouse"
 kinds = ["dwelling", "shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [32, 40]
 depth_metres = [16, 24]
 
-# Six 6 m bays at 36 m. Receiving is at the back; stairs light the ends.
+# Combinatorial low-rise office & commercial block with active ground frontage and clean parapet/shed roofs.
 [family.body]
 library = "test-street/office-warehouse"
-tile_metres = { wall = [2.0, 1.6], wall-end = [2.0, 1.6], membrane = [20.0, 20.0] }
+shape = "composed"
+plans = ["block", "forecourt", "l-shape"]
+roofs = ["flat-parapet", "mono-pitch", "sawtooth"]
+facades = ["grid-frame", "ribbon-band", "articulated-brick"]
+corners = ["square", "splay"]
+cladding_split = "optional"
 bay_metres = 6.0
-parapet_metres = 0.8
-pilasters = true
-plant = 2
-receiving_canopy = true
-street_ground = ["shop", "shop", "entry", "shop*"]
-street_upper = ["shop*"]
-back_ground = ["roller", "roller", "door", "blank*"]
-back_upper = ["shop*"]
-side_ground = ["blank", "stair", "door"]
-side_upper = ["blank", "stair", "blank"]
-
-# Block up to "dadada".
-[[family.paint]]
-wall = "c3bcaa"
-wall-end = "ada691"
-door = "4f5253"
-
-[[family.paint]]
-wall = "b5b5ad"
-wall-end = "a1a19a"
-door = "2e4f6b"
-
-[[family.paint]]
-wall = "a89f8f"
-wall-end = "958d7f"
-door = "4f5253"
+articulation_metres = 24
+ground_shops = true
+balconies = false
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-004", membrane = "bitumen", roof = "standing-seam" }
 
 [[family]]
 id = "workshop"
+palette = "workshop-industrial"
+group = "workshop-run"
 model = "test-street/workshop"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
 depth_metres = [12, 20]
 
-# An 8 m grid of panels. A receiving door and a door on the street; long windows above and behind.
-# It is the panel shed among the workshop forms.
+# Combinatorial industrial panel shed with ground roller bays, sawtooth/shed/parapet roofs and zero balconies.
 [family.body]
 library = "test-street/workshop"
-workshop = "panel-shed"
-tile_metres = { wall = [2.0, 2.0], membrane = [20.0, 20.0] }
+shape = "composed"
+plans = ["block", "l-shape"]
+roofs = ["flat-parapet", "sawtooth", "mono-pitch"]
+facades = ["grid-frame", "punched-bay"]
+corners = ["square"]
+cladding_split = "optional"
 bay_metres = 8.0
-parapet_metres = 0.8
-panels = true
-rooflights = true
-openings = { window = [5.0, 1.2, 1.1], door = [1.0, 2.3], roller = [3.5, 3.0] }
-street_ground = ["roller", "door", "window*"]
-street_upper = ["window*"]
-back_ground = ["window*"]
-back_upper = ["window*"]
-side_ground = ["door", "blank*"]
-side_upper = ["blank*", "window"]
-
-# Sheet up to "dadada"; the unpainted end panels take their paint as it is.
-[[family.paint]]
-wall = "5d6a6e"
-wall-end = "4f5b5f"
-door = "8d9194"
-
-[[family.paint]]
-wall = "6f7a6c"
-wall-end = "5f695d"
-door = "8d9194"
-
-[[family.paint]]
-wall = "8a8f92"
-wall-end = "767b7e"
-door = "3f4a55"
-
-[[family.paint]]
-wall = "3f4a55"
-wall-end = "363f49"
-door = "b5b5ad"
-
-[[family.paint]]
-wall = "7b3f36"
-wall-end = "6a3630"
-door = "8d9194"
+articulation_metres = 24
+industrial = true
+balconies = false
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-004", membrane = "bitumen", roof = "standing-seam" }
 
 # A car-park centre: one flat-roofed row of Units with an anchor, behind a surface car park. No
 # model is authored yet, so the massing draws it.
@@ -1300,112 +1242,73 @@ materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane =
 
 [[family]]
 id = "prewar-apartments"
+palette = "midrise-prewar"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 storeys = [4, 11]
 
-# Brick over a rendered ground storey, street loggias, a cornice and a set-back attic.
+# Brick over a rendered ground storey with setback attic/mansard crowns and hollow courtyard rings.
 [family.body]
 library = "midrise-families/prewar-apartments"
-shape = "midrise"
-variant = "prewar-apartments"
+shape = "composed"
+plans = ["perimeter-ring", "forecourt", "bay-projection"]
+roofs = ["setback-attic", "mansard", "flat-parapet"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay"]
+cladding_split = "optional"
+bay_metres = 3.3
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", membrane = "bitumen", paving = "concrete-panels" }
-
-[[family.paint]]
-wall = "9a5b45"
-trim = "e9e4d8"
-
-[[family.paint]]
-wall = "b89a72"
-trim = "f0ebe0"
-
-[[family.paint]]
-wall = "74493b"
-trim = "ddd6c6"
-
-[[family.paint]]
-wall = "a8714f"
-wall-end = "e6dcc4"
-trim = "f2ede0"
-
-[[family.paint]]
-wall = "8d8a80"
-wall-end = "d9d4c8"
-trim = "e8e6df"
-
-[[family.paint]]
-wall = "c4a983"
-wall-end = "d8c8a8"
-trim = "ffffff"
 
 [[family]]
 id = "prewar-apartments-balconies"
+palette = "midrise-prewar"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 storeys = [4, 11]
 
-# A plainer interwar block: a tight window module, projecting street balconies, a parapet in
-# place of the attic.
+# Interwar block: tight window module, projecting street balconies, parapet or setback attic.
 [family.body]
 library = "midrise-families/prewar-apartments"
-shape = "midrise"
-variant = "prewar-apartments"
-module_metres = 3.0
-street_openings = "balconies"
-attic = false
+shape = "composed"
+plans = ["perimeter-ring", "bay-projection", "stepped-terrace"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["punched-bay", "articulated-brick"]
+corners = ["cantilever-balcony", "square"]
+cladding_split = "optional"
+bay_metres = 3.0
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", membrane = "bitumen", paving = "concrete-panels" }
-
-[[family.paint]]
-wall = "8c4f3c"
-trim = "e2ddd0"
-
-[[family.paint]]
-wall = "b58e66"
-metal = "1f3a33"
-trim = "ece6d6"
-
-[[family.paint]]
-wall = "6b4436"
-metal = "3b2f2a"
-trim = "d6cfbe"
-
-[[family.paint]]
-wall = "9e8b78"
-wall-end = "cfc3ae"
-trim = "eeeae0"
 
 [[family]]
 id = "prewar-apartments-shops"
+palette = "midrise-prewar"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter"]
 storeys = [4, 8]
 
-# A street block over a row of shopfronts with a fascia, wide plain windows above and the attic.
+# Street block over a row of active shopfronts with fascia and setback/mansard roof crown.
 [family.body]
 library = "midrise-families/prewar-apartments"
-shape = "midrise"
-variant = "prewar-apartments"
-module_metres = 3.9
-street_openings = "windows"
-shops = true
+shape = "composed"
+plans = ["perimeter-ring", "bay-projection"]
+roofs = ["setback-attic", "mansard", "flat-parapet"]
+facades = ["shopfront-base", "articulated-brick"]
+corners = ["splay", "square"]
+cladding_split = "optional"
+bay_metres = 3.9
+articulation_metres = 22
+ground_shops = true
+balconies = true
+variant_pool = 8
 materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", membrane = "bitumen", paving = "concrete-panels" }
-
-[[family.paint]]
-wall = "9a5b45"
-trim = "1f3a33"
-
-[[family.paint]]
-wall = "b89a72"
-trim = "5a1f22"
-
-[[family.paint]]
-wall = "7f5240"
-trim = "e9e4d8"
-
-[[family.paint]]
-wall = "a7a39a"
-wall-end = "e4ddcc"
-trim = "24324a"
 
 # The perimeter forms, from scripts/art/perimeter-forms.py: four contemporary and two mid-century
 # blocks for Perimeter and back-to-back Lots of 3 to 11 storeys. Each weighs three to the prewar
@@ -1460,324 +1363,224 @@ materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane =
 
 [[family]]
 id = "perimeter-brick-loggia"
+palette = "midrise-brick-loggia"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 11]
 frontage_metres = [16, 400]
 
-# Contemporary. Dark brick with deep window reveals, recessed street loggias, a stone band over the
-# ground storey and a standing-seam attic set back from 4 storeys.
+# Contemporary. Dark brick with deep grid/articulated reveals, recessed bays and setback attic.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "brick-loggia"
+shape = "composed"
+plans = ["perimeter-ring", "bay-projection", "forecourt"]
+roofs = ["setback-attic", "flat-parapet"]
+facades = ["articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+cladding_split = "optional"
+bay_metres = 3.6
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "bricks-088", wall-end = "bricks-088", attic = "standing-seam", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall = "5e4a3c"
-wall-end = "5e4a3c"
-trim = "4a4744"
-frame = "3b3530"
-attic = "5b5f62"
-
-[[family.paint]]
-wall = "7b4a36"
-wall-end = "7b4a36"
-trim = "3b3530"
-frame = "3b3530"
-attic = "5b5f62"
-
-[[family.paint]]
-wall = "4f4d4a"
-wall-end = "4f4d4a"
-trim = "8a7f74"
-frame = "b08d57"
-attic = "5b5f62"
 
 [[family]]
 id = "perimeter-timber-frame"
+palette = "midrise-timber"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 11]
 frontage_metres = [16, 400]
 
-# Contemporary. Vertical timber over a concrete ground storey, tall French windows with rails, box
-# frames on the street and a metal attic set back from 4 storeys.
+# Contemporary. Vertical timber batten cladding over a concrete ground base with setback attic.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "timber-frame"
+shape = "composed"
+plans = ["perimeter-ring", "bay-projection", "setback-top"]
+roofs = ["setback-attic", "flat-parapet"]
+facades = ["timber-batten", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+cladding_split = "optional"
+bay_metres = 3.0
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "wood-siding-011", wall-end = "concrete-wall-001", attic = "standing-seam", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall-end = "a9a8a3"
-frame = "26292b"
-trim = "2f3235"
-reveal = "6b5a48"
-attic = "3c4043"
-
-[[family.paint]]
-wall-end = "5c5f60"
-frame = "c9c6be"
-trim = "c9c6be"
-reveal = "6b5a48"
-attic = "3c4043"
-
-[[family.paint]]
-wall-end = "8c8a84"
-frame = "3d4a3f"
-trim = "3d4a3f"
-reveal = "6b5a48"
-attic = "3c4043"
 
 [[family]]
 id = "perimeter-white-render"
+palette = "midrise-white-render"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 11]
 frontage_metres = [16, 400]
 
-# Contemporary. Pale render with a rhythm of mixed window widths, corner loggias, cantilevered slab
-# balconies and a colored stair strip over each entrance.
+# Contemporary. Pale render with varied corner loggias/cantilevers and crisp setback massing.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "white-render"
+shape = "composed"
+plans = ["perimeter-ring", "stepped-terrace", "forecourt"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["punched-bay", "grid-frame"]
+corners = ["cantilever-balcony", "rounded", "splay"]
+cladding_split = "optional"
+bay_metres = 3.2
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "plaster-001", wall-end = "concrete-wall-001", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall = "d9d6cf"
-wall-end = "4d4f51"
-trim = "cfccc4"
-accent = "c4693f"
-reveal = "c9c5bc"
-
-[[family.paint]]
-wall = "d6ccb6"
-wall-end = "5a5246"
-trim = "cbbfa6"
-accent = "3f6f8a"
-reveal = "c9c5bc"
-
-[[family.paint]]
-wall = "bcc7c2"
-wall-end = "3f4544"
-trim = "b1bcb7"
-accent = "d2a23c"
-reveal = "c9c5bc"
 
 [[family]]
 id = "perimeter-gable-front"
+palette = "midrise-gable-front"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 6]
 frontage_metres = [16, 400]
 
-# Contemporary. Brick under steep standing-seam gables with no eaves, one to the street every 8 m.
-# A body deeper than 16 m turns its ridges along the street instead.
+# Contemporary. Brick under steep standing-seam gables and half-hips.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "gable-front"
+shape = "composed"
+plans = ["perimeter-ring", "staggered-row", "bay-projection"]
+roofs = ["front-gable", "half-hip", "flat-parapet", "setback-attic"]
+pitch_degrees = [32, 42]
+facades = ["articulated-brick", "timber-batten"]
+corners = ["square", "splay"]
+cladding_split = "optional"
+bay_metres = 4.0
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "bricks-088", wall-end = "bricks-088", roof = "standing-seam", membrane = "bitumen", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall = "8a5c48"
-wall-end = "8a5c48"
-roof = "3a3d40"
-trim = "3a3d40"
-reveal = "7d6e62"
-
-[[family.paint]]
-wall = "b3ada3"
-wall-end = "b3ada3"
-roof = "56605a"
-trim = "56605a"
-reveal = "7d6e62"
-
-[[family.paint]]
-wall = "6e4434"
-wall-end = "6e4434"
-roof = "7c7f80"
-trim = "7c7f80"
-reveal = "7d6e62"
 
 [[family]]
 id = "perimeter-ribbon"
+palette = "midrise-ribbon"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 11]
 frontage_metres = [16, 400]
 
-# Mid-century. Continuous window bands between colored spandrels, a glazed ground storey set back
-# under a canopy, a thin fascia and stair towers on the longer street fronts.
+# Mid-century. Continuous ribbon window bands over colored spandrels with rounded or square corners.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "ribbon"
+shape = "composed"
+plans = ["perimeter-ring", "setback-top", "forecourt"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["ribbon-band"]
+corners = ["rounded", "square"]
+cladding_split = "optional"
+bay_metres = 3.0
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "plaster-001", wall-end = "concrete-wall-001", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall = "d2cfc6"
-wall-end = "6b6d6e"
-frame = "cfd2d0"
-trim = "e2e0da"
-reveal = "5a5c5e"
-spandrel = "3f7f7a"
-
-[[family.paint]]
-wall = "d2cfc6"
-wall-end = "6b6d6e"
-frame = "cfd2d0"
-trim = "e2e0da"
-reveal = "5a5c5e"
-spandrel = "c9a227"
-
-[[family.paint]]
-wall = "d2cfc6"
-wall-end = "6b6d6e"
-frame = "cfd2d0"
-trim = "e2e0da"
-reveal = "5a5c5e"
-spandrel = "b4472f"
 
 [[family]]
 id = "perimeter-crosswall"
+palette = "midrise-crosswall"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 11]
 frontage_metres = [16, 400]
 
-# Mid-century. Projecting brick crosswalls every two bays with painted panel infill and wide windows
-# between them, a deep fascia, and railed balconies between the piers on the yard.
+# Mid-century. Structural brick crosswall grid with infill panels and recessed balcony rhythm.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "crosswall"
-materials = { wall = "bricks-088", wall-end = "bricks-088", panel = "white-planks-clean", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall = "7a4a36"
-wall-end = "7a4a36"
-frame = "d8d5cd"
-trim = "d8d5cd"
-reveal = "6d625a"
-panel = "d2c9b4"
-
-[[family.paint]]
-wall = "7a4a36"
-wall-end = "7a4a36"
-frame = "d8d5cd"
-trim = "d8d5cd"
-reveal = "6d625a"
-panel = "8fb3a8"
-
-[[family.paint]]
-wall = "7a4a36"
-wall-end = "7a4a36"
-frame = "d8d5cd"
-trim = "d8d5cd"
-reveal = "6d625a"
-panel = "d9b56c"
+shape = "composed"
+plans = ["perimeter-ring", "bay-projection", "stepped-terrace"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "articulated-brick"]
+corners = ["square", "cantilever-balcony"]
+cladding_split = "optional"
+bay_metres = 3.0
+articulation_metres = 22
+balconies = true
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", panel = "white-planks-clean", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
 
 [[family]]
 id = "panel-slab"
+palette = "midrise-slab"
+group = "midrise-slab"
 kinds = ["dwelling", "shopfront"]
 patterns = ["courtyard", "slab"]
 storeys = [12, 24]
 
-# A precast grid on pilotis, loggia columns on the street and access galleries on the yard.
+# Precast grid slab with stepped/ring massing and balcony/gallery facades.
 [family.body]
 library = "midrise-families/slab"
-shape = "midrise"
-variant = "panel-slab"
+shape = "composed"
+plans = ["perimeter-ring", "stepped-terrace", "setback-top"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "ribbon-band"]
+corners = ["square", "cantilever-balcony"]
+cladding_split = "optional"
+bay_metres = 3.6
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "preconcrete-wall-001", wall-end = "concrete-wall-004", membrane = "bitumen" }
-
-[[family.paint]]
-wall = "cfcbc0"
-spandrel = "a9a49a"
-
-[[family.paint]]
-wall = "c4bba8"
-spandrel = "8a6f5a"
-
-[[family.paint]]
-wall = "b3b8b6"
-spandrel = "6f8a8f"
-
-[[family.paint]]
-wall = "d6d0c2"
-spandrel = "b5813f"
-
-[[family.paint]]
-wall = "c9c6bd"
-spandrel = "a34a3a"
 
 [[family]]
 id = "panel-slab-plain"
+palette = "midrise-slab"
+group = "midrise-slab"
 kinds = ["dwelling", "shopfront"]
 patterns = ["courtyard", "slab"]
 storeys = [12, 24]
 
-# The cheapest series: a dense window grid on every face and no galleries.
+# Dense plain precast window grid without balconies.
 [family.body]
 library = "midrise-families/slab"
-shape = "midrise"
-variant = "panel-slab"
-module_metres = 3.0
-street_openings = "windows"
-galleries = false
+shape = "composed"
+plans = ["perimeter-ring", "block"]
+roofs = ["flat-parapet"]
+facades = ["punched-bay", "grid-frame"]
+corners = ["square"]
+cladding_split = "optional"
+bay_metres = 3.0
+articulation_metres = 24
+balconies = false
+variant_pool = 8
 materials = { wall = "preconcrete-wall-001", wall-end = "concrete-wall-004", membrane = "bitumen" }
-
-[[family.paint]]
-wall = "c2c0b8"
-trim = "a8a69e"
-
-[[family.paint]]
-wall = "bfb6a4"
-trim = "9d9483"
-
-[[family.paint]]
-wall = "aab2b4"
-trim = "8e979a"
 
 [[family]]
 id = "panel-slab-balconies"
+palette = "midrise-slab"
+group = "midrise-slab"
 kinds = ["dwelling", "shopfront"]
 patterns = ["courtyard", "slab"]
 storeys = [12, 24]
 
-# A later series: a wide module, colored balcony fronts on the street and shops below.
+# Wide-module precast slab with balconies, rounded corners and active ground shops.
 [family.body]
 library = "midrise-families/slab"
-shape = "midrise"
-variant = "panel-slab"
-module_metres = 4.2
-street_openings = "balconies"
-shops = true
+shape = "composed"
+plans = ["perimeter-ring", "stepped-terrace", "setback-top"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "ribbon-band"]
+corners = ["cantilever-balcony", "rounded"]
+cladding_split = "optional"
+bay_metres = 4.2
+articulation_metres = 22
+ground_shops = true
+balconies = true
+variant_pool = 8
 materials = { wall = "preconcrete-wall-001", wall-end = "concrete-wall-004", membrane = "bitumen" }
-
-[[family.paint]]
-wall = "d8d3c6"
-spandrel = "c27a3a"
-
-[[family.paint]]
-wall = "d2d0c8"
-spandrel = "4f7f8c"
-
-[[family.paint]]
-wall = "cbc4b4"
-spandrel = "7c8f4e"
-
-[[family.paint]]
-wall = "dad6cc"
-spandrel = "b8a23c"
 
 # ---------------------------------------------------------------------------------------------
 # The School and Gate forms, from scripts/art/civic-forms.py: a contemporary, a mid-century and a

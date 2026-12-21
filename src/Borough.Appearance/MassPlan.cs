@@ -423,7 +423,11 @@ public sealed record MassPlan(
         var roofs = new List<MassRoofDeck>(6);
         var corners = new List<MassCorner>(2);
 
-        switch (spec.Plan)
+        PlanForm effectivePlan = ring && frontage >= 36f && depth >= 36f && spec.Plan != PlanForm.PodiumTower
+            ? PlanForm.PerimeterRing
+            : spec.Plan;
+
+        switch (effectivePlan)
         {
             case PlanForm.Forecourt when frontage >= 12f && depth >= 10f:
                 {
@@ -741,7 +745,7 @@ public sealed record MassPlan(
         // Emit exposed street-front corners for CornerGrammar when free from party attachment.
         bool leftFree = !attached.HasFlag(AttachedSides.Left);
         bool rightFree = !attached.HasFlag(AttachedSides.Right);
-        if (spec.Plan is not (PlanForm.RecessedPorch or PlanForm.StaggeredRow or PlanForm.DeepOutrigger)
+        if (effectivePlan is not (PlanForm.RecessedPorch or PlanForm.StaggeredRow or PlanForm.DeepOutrigger)
             && (spec.Corner != CornerForm.Square || corner))
         {
             // Find the street-front volume height at each free corner.

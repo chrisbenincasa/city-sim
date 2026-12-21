@@ -78,6 +78,7 @@ public static partial class FamilyBodyBuilder
         if (IsCivic(shape.Variant))
         {
             BuildCivic(writer, bounds, rects, ring, attached, total, shape, detail);
+            if (detail == FamilyBodyDetail.Near) EmitCivicSockets(mesh, shape, rects, total, ring);
             return mesh;
         }
 

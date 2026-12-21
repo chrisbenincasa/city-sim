@@ -332,11 +332,16 @@ public partial class Main
             terrace, (body.Shop is not null || body.Shopfront) && facts.Corner, grounds, kindTag, variantIndex);
     }
 
+    private static bool ComposedFades(BodyRequest request) =>
+        request.Body.Composed is { } c
+        && (request.Ring
+            || c.Plan is PlanForm.PerimeterRing or PlanForm.PodiumTower
+            || (c.Plans is { } ps && ps.Contains(PlanForm.PerimeterRing)));
+
     private void PlaceBody(BodyRequest request)
     {
         Massing one = request.One;
-        bool fades = request.Body.Midrise is not null || request.Body.Tower is not null
-            || request.Body.Composed is { Plan: PlanForm.PerimeterRing or PlanForm.PodiumTower };
+        bool fades = request.Body.Midrise is not null || request.Body.Tower is not null || ComposedFades(request);
         BodyShape nearShape = BodyMesh(request, FamilyBodyDetail.Near);
         InstanceLayer nearLayer = BodyLayer(nearShape.Mesh, one.Abandoned, far: false, fades);
         var at = new Transform3D(new Basis(Vector3.Up, request.Turn), request.Origin with { Y = 0f });
@@ -693,8 +698,7 @@ public partial class Main
         Build(FamilyBodyDetail.Near, requests);
         long farStart = System.Diagnostics.Stopwatch.GetTimestamp();
         int farMeshes = Build(FamilyBodyDetail.Far,
-            requests.Where(request => request.Body.Midrise is not null || request.Body.Tower is not null
-                || request.Body.Composed is { Plan: PlanForm.PerimeterRing or PlanForm.PodiumTower }));
+            requests.Where(request => request.Body.Midrise is not null || request.Body.Tower is not null || ComposedFades(request)));
         GD.Print($"far_body_meshes\t{farMeshes}\t{System.Diagnostics.Stopwatch.GetElapsedTime(farStart).TotalMilliseconds:F1} ms");
 
         int Build(FamilyBodyDetail detail, IEnumerable<BodyRequest> source)
@@ -958,7 +962,7 @@ public partial class Main
             // Each side of the fade takes a copy of its material, because a far-window option and a
             // low-rise near body, which has no far form to cross-fade with, dress themselves from
             // the same library.
-            bool bodied = body.Midrise is not null || body.Tower is not null;
+            bool bodied = body.Midrise is not null || body.Tower is not null || ComposedFades(request);
             material = detail == FamilyBodyDetail.Far ? FadeMaterial(material)
                 : bodied ? FadingNear(material)
                 : material;
