@@ -102,7 +102,13 @@ All new modules are authored in Blender first, verified by `BodyKitGuard.gd`, an
   - 6 civic `midrise` (`school-*`, `gate-*` landmarks in `Civic.cs`)
   - 4 `tower` (`tower-point`, `tower-stepped-point`, `tower-l`, `tower-h` in `Tower.cs`)
   - 2 `none` (`box`, `centre-strip`)
-- **Legacy C# builders retained for now:** `House.cs`, `Detached.cs`, `Wide.cs`, `Apartment.cs`, `Shop.cs`, `DetachedShop.cs`, `Workshop.cs`, `Midrise.cs`, and `Perimeter.cs` remain intact because [`appearance/warm-stone/preset.toml`](../appearance/warm-stone/preset.toml) still references them (81 legacy families). Retiring those builders waits on migrating or retiring `warm-stone`.
+- **Legacy C# builders retained for now:** `House.cs`, `Detached.cs`, `Wide.cs`, `Apartment.cs`, `Shop.cs`, `DetachedShop.cs`, `Workshop.cs`, `Midrise.cs`, and `Perimeter.cs` remain intact because [`appearance/warm-stone/preset.toml`](../appearance/warm-stone/preset.toml) still references them (138 legacy families across `terrace`, `house`, `shop`, `midrise`, `workshop`, and `tower`). Retiring those builders (~5.4k LOC) waits on migrating or retiring `warm-stone`.
+- **Untouched visual pass on remaining bespoke `test-street` builders & commercial shell drawers (Phase 6 candidate):**
+  - `rowhouses*` (15 families, `Terrace.cs` / `TerracePeriod.cs`): decide whether to migrate into `ComposedBody` or run a visual + Blender-kit pass in place.
+  - `house-mansion-*` (11 families, `Mansion.cs` + `Main.Mansions.cs`): upgrade facade/roof detail and attach Phase 3 Blender entry/porch, chimney, dormer, bay, and balcony kits.
+  - `school-*` and `gate-*` (6 civic families, `Civic.cs`): Phase 5c only added rooftop sockets on `school-ribbon` and `gate-interchange`; all 6 still need a facade/entry/landmark detail pass.
+  - `tower-*` (4 families, `Tower.cs`): Lane 6 upgraded finishes and `PodiumTree` plazas; crown, podium-entry, and facade-variation detail remains open.
+  - Bespoke Godot commercial shell drawers (`Main.PadSites.cs`, `Main.Supermarkets.cs`, `Main.DepartmentStores.cs`, `Main.MarketHalls.cs`, `Main.Precincts.cs`, `Main.SalesYards.cs`): audit and upgrade materials, trim, and detail sockets at street scale.
 - **Observations from Phase 5c street previews (optional follow-ups):**
   - On `traded.toml`, one deep solid `perimeter-gable-front` block (`36 × 57 m`) still renders a single wide grey gable when it rolls `front-gable`.
   - Migrating `perimeter-*` (previously 1 mesh per `(family, size, storeys)`) to `variant_pool = 8` increased `apartments.toml` unique meshes/layers from `448 → 655` (and far meshes `46 → 161`); lowering `variant_pool` to `4` on `midrise-band` is a direct lever if mesh count needs tightening.

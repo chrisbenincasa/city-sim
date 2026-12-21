@@ -223,10 +223,10 @@ public static partial class FamilyBodyBuilder
         switch (spec.Facade)
         {
             case FacadeStyle.RibbonBand:
-                EmitRibbonFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies && emitInlineBalconies, mf.BaseStorey, spec.HasCladdingSplit, spec.Industrial);
+                EmitRibbonFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies && emitInlineBalconies, mf.BaseStorey, spec.HasCladdingSplit, allowDoor, spec.Industrial);
                 break;
             case FacadeStyle.GridFrame:
-                EmitGridFrameFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies && emitInlineBalconies, mf.BaseStorey, spec.HasCladdingSplit, spec.Industrial);
+                EmitGridFrameFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, shopsOnGround, hasGround, spec.Balconies && emitInlineBalconies, mf.BaseStorey, spec.HasCladdingSplit, allowDoor, spec.Industrial);
                 break;
             case FacadeStyle.TimberBatten:
                 EmitTimberBattenFacade(w, face, from, to, height, mf.Storeys, bays, bay, isStreet, isSide, shopsOnGround, hasGround, mf.Mirrored, spec.Balconies, emitInlineBalconies, spec.Rhythm, spec.HasCladdingSplit, mf.BaseStorey, allowDoor, spec.Industrial);
@@ -266,8 +266,22 @@ public static partial class FamilyBodyBuilder
                 float mid = u0 + (bay * .5f);
                 if (ground && shopsOnGround)
                 {
-                    float sw = MathF.Max(1.2f, bay - .48f);
-                    openings.Add(new Opening(mid - (sw * .5f), .38f, sw, 2.45f, OpeningKind.Shop));
+                    if (isStreet && allowDoor && bays >= 2 && b == doorBay)
+                    {
+                        float dw = MathF.Min(1.35f, bay * .50f);
+                        openings.Add(new Opening(mid - (dw * .5f), PlinthHeight, dw, 2.40f, OpeningKind.Door));
+                    }
+                    else if (isStreet && allowDoor && bays == 1 && bay >= 3.2f)
+                    {
+                        float dw = 1.10f;
+                        openings.Add(new Opening(u0 + .28f, PlinthHeight, dw, 2.40f, OpeningKind.Door));
+                        openings.Add(new Opening(u0 + .28f + dw + .22f, .38f, bay - dw - .78f, 2.45f, OpeningKind.Shop));
+                    }
+                    else
+                    {
+                        float sw = MathF.Max(1.2f, bay - .48f);
+                        openings.Add(new Opening(mid - (sw * .5f), .38f, sw, 2.45f, OpeningKind.Shop));
+                    }
                 }
                 else if (ground && isStreet && allowDoor && b == doorBay)
                 {
@@ -312,7 +326,7 @@ public static partial class FamilyBodyBuilder
 
     private static void EmitRibbonFacade(Writer w, Face face, float from, float to, float height,
         int storeys, int bays, float bay, bool isStreet, bool shopsOnGround, bool hasGround, bool balconies,
-        int baseStorey = 0, bool claddingSplit = false, bool industrial = false)
+        int baseStorey = 0, bool claddingSplit = false, bool allowDoor = true, bool industrial = false)
     {
         var openings = new List<Opening>(storeys * 2);
         float margin = MathF.Min(.55f, (to - from) * .08f);
@@ -323,11 +337,27 @@ public static partial class FamilyBodyBuilder
             bool ground = s == 0 && hasGround;
             if (ground && shopsOnGround)
             {
+                int doorBay = bays / 2;
                 for (int b = 0; b < bays; b++)
                 {
-                    float u0 = from + (b * bay) + .22f;
-                    float sw = MathF.Max(1.0f, bay - .44f);
-                    openings.Add(new Opening(u0, .35f, sw, 2.50f, OpeningKind.Shop));
+                    float bayStart = from + (b * bay);
+                    if (isStreet && allowDoor && bays >= 2 && b == doorBay)
+                    {
+                        float dw = MathF.Min(1.45f, bay * .50f);
+                        openings.Add(new Opening(bayStart + ((bay - dw) * .5f), PlinthHeight, dw, 2.45f, OpeningKind.Door));
+                    }
+                    else if (isStreet && allowDoor && bays == 1 && bay >= 3.2f)
+                    {
+                        float dw = 1.10f;
+                        openings.Add(new Opening(bayStart + .24f, PlinthHeight, dw, 2.45f, OpeningKind.Door));
+                        openings.Add(new Opening(bayStart + .24f + dw + .20f, .35f, bay - dw - .68f, 2.50f, OpeningKind.Shop));
+                    }
+                    else
+                    {
+                        float u0 = bayStart + .22f;
+                        float sw = MathF.Max(1.0f, bay - .44f);
+                        openings.Add(new Opening(u0, .35f, sw, 2.50f, OpeningKind.Shop));
+                    }
                 }
             }
             else if (ground && industrial && isStreet && bays >= 2)
@@ -388,7 +418,7 @@ public static partial class FamilyBodyBuilder
 
     private static void EmitGridFrameFacade(Writer w, Face face, float from, float to, float height,
         int storeys, int bays, float bay, bool isStreet, bool shopsOnGround, bool hasGround, bool balconies,
-        int baseStorey = 0, bool claddingSplit = false, bool industrial = false)
+        int baseStorey = 0, bool claddingSplit = false, bool allowDoor = true, bool industrial = false)
     {
         var openings = new List<Opening>(bays * storeys);
         int doorBay = bays / 2;
@@ -404,9 +434,23 @@ public static partial class FamilyBodyBuilder
                 float ow = MathF.Max(.8f, bay - (2f * pad));
                 if (ground && shopsOnGround)
                 {
-                    openings.Add(new Opening(u0 + pad, .32f, ow, 2.55f, OpeningKind.Shop));
+                    if (isStreet && allowDoor && bays >= 2 && b == doorBay)
+                    {
+                        float dw = MathF.Min(1.55f, ow);
+                        openings.Add(new Opening(u0 + ((bay - dw) * .5f), PlinthHeight, dw, 2.45f, OpeningKind.Door));
+                    }
+                    else if (isStreet && allowDoor && bays == 1 && bay >= 3.2f)
+                    {
+                        float dw = 1.10f;
+                        openings.Add(new Opening(u0 + pad, PlinthHeight, dw, 2.45f, OpeningKind.Door));
+                        openings.Add(new Opening(u0 + pad + dw + .20f, .32f, MathF.Max(.8f, ow - dw - .20f), 2.55f, OpeningKind.Shop));
+                    }
+                    else
+                    {
+                        openings.Add(new Opening(u0 + pad, .32f, ow, 2.55f, OpeningKind.Shop));
+                    }
                 }
-                else if (ground && isStreet && b == doorBay)
+                else if (ground && isStreet && allowDoor && b == doorBay)
                 {
                     float dw = MathF.Min(1.6f, ow);
                     openings.Add(new Opening(u0 + ((bay - dw) * .5f), PlinthHeight, dw, 2.45f, OpeningKind.Door));
@@ -681,20 +725,43 @@ public static partial class FamilyBodyBuilder
     // Stage 2B — RoofGrammar (12 composable roof forms)
     // -------------------------------------------------------------------------
 
-    internal static bool TryComposedRoofSlopeZ(MassRoofDeck deck, float y, out float surfaceZ, out float ridgeY, out float rise)
+    internal static bool TryComposedRoofSlopeZ(MassRoofDeck deck, float x, float y, out float surfaceZ, out float ridgeY, out float rise)
     {
         MassRect r = deck.Footprint;
-        float y0 = r.Y0, y1 = r.Y1, cy = r.CenterY, width = r.Width, depth = r.Depth, z = deck.EavesZ;
+        float x0 = r.X0, x1 = r.X1, y0 = r.Y0, y1 = r.Y1, cy = r.CenterY, width = r.Width, depth = r.Depth, z = deck.EavesZ;
+        bool leftAtt = deck.Attached.HasFlag(AttachedSides.Left);
+        bool rightAtt = deck.Attached.HasFlag(AttachedSides.Right);
         float pitch = deck.PitchDegrees > 0f ? deck.PitchDegrees : 28f;
         switch (deck.Roof)
         {
             case ComposedRoof.SideGable:
-            case ComposedRoof.HalfHip:
                 {
                     ridgeY = cy;
                     rise = MathF.Min((depth * .5f) * MathF.Tan(pitch * MathF.PI / 180f), 4.8f);
                     float t = 1f - MathF.Min(1f, MathF.Abs(y - cy) / MathF.Max(depth * .5f, .5f));
-                    surfaceZ = z + (rise * t) + (deck.Roof == ComposedRoof.SideGable ? .22f : 0f);
+                    surfaceZ = z + (rise * t) + .22f;
+                    return true;
+                }
+
+            case ComposedRoof.HalfHip:
+                {
+                    ridgeY = cy;
+                    rise = MathF.Min((depth * .5f) * MathF.Tan(pitch * MathF.PI / 180f), 4.8f);
+                    float gLeft = leftAtt ? x0 : x0 - .28f;
+                    float gRight = rightAtt ? x1 : x1 + .28f;
+                    float zHip = z + (rise * (1f - .36f));
+                    float hipInset = MathF.Min((gRight - gLeft) * .20f, (cy - y0) * .5f);
+                    float rx0 = leftAtt ? gLeft : gLeft + hipInset;
+                    float rx1 = rightAtt ? gRight : gRight - hipInset;
+                    if (rx1 < rx0) rx0 = rx1 = .5f * (rx0 + rx1);
+                    float zY = z + (rise * (1f - MathF.Min(1f, MathF.Abs(y - cy) / MathF.Max(depth * .5f, .5f))));
+                    float zL = !leftAtt && rx0 > gLeft + .02f && x < rx0
+                        ? zHip + ((z + rise - zHip) * Math.Clamp((x - gLeft) / MathF.Max(rx0 - gLeft, .05f), 0f, 1f))
+                        : float.PositiveInfinity;
+                    float zR = !rightAtt && gRight > rx1 + .02f && x > rx1
+                        ? zHip + ((z + rise - zHip) * Math.Clamp((gRight - x) / MathF.Max(gRight - rx1, .05f), 0f, 1f))
+                        : float.PositiveInfinity;
+                    surfaceZ = MathF.Min(zY, MathF.Min(zL, zR));
                     return true;
                 }
 
@@ -733,8 +800,22 @@ public static partial class FamilyBodyBuilder
                     ridgeY = cy;
                     float halfSpan = MathF.Min(width, depth) * .5f;
                     rise = MathF.Min(halfSpan * MathF.Tan(pitch * MathF.PI / 180f), 4.6f);
-                    float t = 1f - MathF.Min(1f, MathF.Abs(y - cy) / MathF.Max(depth * .5f, .5f));
-                    surfaceZ = z + (rise * t);
+                    float ax0 = x0 - (leftAtt ? 0f : .38f);
+                    float ax1 = x1 + (rightAtt ? 0f : .38f);
+                    float ay0 = y0 - .38f;
+                    float ay1 = y1 + .38f;
+                    float hipX = MathF.Min((ax1 - ax0) * .32f, (ay1 - ay0) * .5f);
+                    float rx0 = leftAtt ? ax0 : ax0 + hipX;
+                    float rx1 = rightAtt ? ax1 : ax1 - hipX;
+                    if (rx1 < rx0) rx0 = rx1 = .5f * (ax0 + ax1);
+                    float zY = z + (rise * (1f - MathF.Min(1f, MathF.Abs(y - cy) / MathF.Max((ay1 - ay0) * .5f, .5f))));
+                    float zL = rx0 > ax0 + .05f && x < rx0
+                        ? z + (rise * Math.Clamp((x - ax0) / MathF.Max(rx0 - ax0, .05f), 0f, 1f))
+                        : float.PositiveInfinity;
+                    float zR = ax1 > rx1 + .05f && x > rx1
+                        ? z + (rise * Math.Clamp((ax1 - x) / MathF.Max(ax1 - rx1, .05f), 0f, 1f))
+                        : float.PositiveInfinity;
+                    surfaceZ = MathF.Min(zY, MathF.Min(zL, zR));
                     return true;
                 }
 
@@ -742,7 +823,11 @@ public static partial class FamilyBodyBuilder
                 {
                     ridgeY = cy;
                     rise = MathF.Min((width * .5f) * MathF.Tan(pitch * MathF.PI / 180f), 4.8f);
-                    surfaceZ = z + rise + .22f;
+                    float ridgeX = deck.PairHalf > 0 ? x1 : deck.PairHalf < 0 ? x0 : r.CenterX;
+                    float t = x <= ridgeX
+                        ? 1f - MathF.Min(1f, (ridgeX - x) / MathF.Max(ridgeX - x0, .5f))
+                        : 1f - MathF.Min(1f, (x - ridgeX) / MathF.Max(x1 - ridgeX, .5f));
+                    surfaceZ = z + (rise * t) + .22f;
                     return true;
                 }
 

@@ -496,9 +496,7 @@ public partial class Main
             if (comp.Roof is ComposedRoof.SideGable or ComposedRoof.FrontGable or ComposedRoof.Hipped or ComposedRoof.Mansard
                 or ComposedRoof.HalfHip or ComposedRoof.Gambrel or ComposedRoof.Saltbox)
             {
-                if (comp.PitchDegrees > 0f) return comp.PitchDegrees;
-                if (comp.PitchMinDegrees > 0) return (comp.PitchMinDegrees + Math.Max(comp.PitchMinDegrees, comp.PitchMaxDegrees)) * 0.5f;
-                return 28f;
+                return comp.PitchDegrees > 0f ? comp.PitchDegrees : 28f;
             }
         }
 
@@ -975,6 +973,9 @@ public partial class Main
         string? roofPart = RoofParts.FirstOrDefault(reads.ContainsKey);
         Color wall = wallPart is not null ? reads[wallPart] : fallback;
         Color roof = roofPart is not null ? reads[roofPart] : fallback;
+        FamilyBody resolvedBody = body.Composed is not null
+            ? body with { Composed = body.Composed.Resolve(request.VariantIndex) }
+            : body;
         var shape = new BodyShape(
             mesh,
             wall,
@@ -983,7 +984,7 @@ public partial class Main
             wallPart is not null && !VertexPainted(body) && IsPartPaintable(body, wallPart),
             roofPart,
             roofPart is not null && !VertexPainted(body) && IsPartPaintable(body, roofPart),
-            body,
+            resolvedBody,
             doors,
             sockets);
         _familyBodyMeshes[key] = shape;

@@ -465,7 +465,7 @@ public static partial class FamilyBodyBuilder
             }
             else if ((lowRiseResidential || (!spec.GroundShops && spec.Facade != FacadeStyle.ShopfrontBase && storeys <= 5)
                     || (spec.GroundShops && storeys <= 4 && !modern))
-                && FamilyBodyBuilder.TryComposedRoofSlopeZ(deck, deck.Footprint.CenterY, out _, out float ridgeY, out _))
+                && FamilyBodyBuilder.TryComposedRoofSlopeZ(deck, deck.Footprint.CenterX, deck.Footprint.CenterY, out _, out float ridgeY, out _))
             {
                 EmitComposedRoofKitSockets(mesh, deck, spec, storeys, modern || spec.Industrial, i, ridgeY,
                     allowDormers: lowRiseResidential || (spec.GroundShops && storeys <= 3 && !modern));
@@ -554,15 +554,40 @@ public static partial class FamilyBodyBuilder
         uint ch = SocketHash(311U, (uint)spec.VariantSeed, (uint)deckIndex);
         if (ch % 3U != 0U)
         {
-            float inset = deck.Roof is ComposedRoof.Hipped or ComposedRoof.HalfHip ? MathF.Min(r.Width * .28f, 2.2f) : 1.35f;
-            float cx = deck.Roof == ComposedRoof.FrontGable
-                ? r.CenterX + (r.Width >= 6f ? ((ch & 1U) == 0U ? 1.0f : -1.0f) : 0f)
-                : ((ch & 1U) == 0U ? r.X1 - inset : r.X0 + inset);
+            bool leftAtt = deck.Attached.HasFlag(AttachedSides.Left);
+            bool rightAtt = deck.Attached.HasFlag(AttachedSides.Right);
+            float cx;
+            if (deck.Roof == ComposedRoof.FrontGable)
+            {
+                cx = deck.PairHalf > 0 ? r.X1 - .75f
+                    : deck.PairHalf < 0 ? r.X0 + .75f
+                    : r.CenterX + (r.Width >= 6f ? ((ch & 1U) == 0U ? .70f : -.70f) : 0f);
+            }
+            else if (deck.Roof is ComposedRoof.Hipped or ComposedRoof.HalfHip)
+            {
+                float eave = deck.Roof == ComposedRoof.Hipped ? .38f : .28f;
+                float gLeft = leftAtt ? r.X0 : r.X0 - eave;
+                float gRight = rightAtt ? r.X1 : r.X1 + eave;
+                float hipInset = deck.Roof == ComposedRoof.Hipped
+                    ? MathF.Min((gRight - gLeft) * .32f, (r.Depth + .76f) * .5f)
+                    : MathF.Min((gRight - gLeft) * .20f, r.Depth * .25f);
+                float rx0 = leftAtt ? gLeft : gLeft + hipInset;
+                float rx1 = rightAtt ? gRight : gRight - hipInset;
+                cx = rx1 - rx0 >= 1.5f
+                    ? ((ch & 1U) == 0U ? rx1 - .45f : rx0 + .45f)
+                    : r.CenterX;
+            }
+            else
+            {
+                float inset = 1.35f;
+                cx = (ch & 1U) == 0U ? r.X1 - inset : r.X0 + inset;
+            }
+
             cx = Math.Clamp(cx, r.X0 + .75f, r.X1 - .75f);
             float cy = deck.Roof == ComposedRoof.FrontGable
                 ? r.CenterY
                 : Math.Clamp(ridgeY + .35f, r.Y0 + .65f, r.Y1 - .65f);
-            if (TryComposedRoofSlopeZ(deck, cy, out float cz, out _, out _))
+            if (TryComposedRoofSlopeZ(deck, cx, cy, out float cz, out _, out _))
             {
                 BodySocketKind chimneyKind = modern ? BodySocketKind.ChimneyModernFlue : BodySocketKind.ChimneyBrickStack;
                 mesh.AddSocket(new BodySocket(chimneyKind, new Vector3(cx, cz - .05f, -cy), 0f, 1.0f, ch));
@@ -580,17 +605,26 @@ public static partial class FamilyBodyBuilder
                     : BodySocketKind.DormerGable;
                 float dormerH = dormerKind == BodySocketKind.DormerGable ? 1.82f : 1.59f;
                 float dy = r.Y0 + ((ridgeY - r.Y0) * .34f);
-                if (ridgeY - dy >= 2.85f && TryComposedRoofSlopeZ(deck, dy, out float surfaceZ, out _, out float rise)
-                    && surfaceZ + dormerH <= deck.EavesZ + rise + .06f)
+                if (ridgeY - dy >= 2.85f)
                 {
                     if (r.Width >= 8.5f)
                     {
                         float d0 = r.X0 + (r.Width * .30f);
                         float d1 = r.X0 + (r.Width * .70f);
-                        mesh.AddSocket(new BodySocket(dormerKind, new Vector3(d0, surfaceZ, -dy), 0f, 2.2f, dh));
-                        mesh.AddSocket(new BodySocket(dormerKind, new Vector3(d1, surfaceZ, -dy), 0f, 2.2f, dh ^ 0xA5U));
+                        if (TryComposedRoofSlopeZ(deck, d0, dy, out float z0, out _, out float rise0)
+                            && z0 + dormerH <= deck.EavesZ + rise0 + .06f)
+                        {
+                            mesh.AddSocket(new BodySocket(dormerKind, new Vector3(d0, z0, -dy), 0f, 2.2f, dh));
+                        }
+
+                        if (TryComposedRoofSlopeZ(deck, d1, dy, out float z1, out _, out float rise1)
+                            && z1 + dormerH <= deck.EavesZ + rise1 + .06f)
+                        {
+                            mesh.AddSocket(new BodySocket(dormerKind, new Vector3(d1, z1, -dy), 0f, 2.2f, dh ^ 0xA5U));
+                        }
                     }
-                    else
+                    else if (TryComposedRoofSlopeZ(deck, r.CenterX, dy, out float surfaceZ, out _, out float rise)
+                        && surfaceZ + dormerH <= deck.EavesZ + rise + .06f)
                     {
                         mesh.AddSocket(new BodySocket(dormerKind, new Vector3(r.CenterX, surfaceZ, -dy), 0f, 2.2f, dh));
                     }
@@ -604,7 +638,7 @@ public static partial class FamilyBodyBuilder
     {
         float threshold = spec.ArticulationMetres > 8f ? spec.ArticulationMetres : 24f;
         bool bayEligible = spec.Plan != PlanForm.BayProjection && spec.Facade is not FacadeStyle.RibbonBand;
-        bool balconyEligible = spec.Balconies && spec.Facade is FacadeStyle.PunchedBay or FacadeStyle.TimberBatten or FacadeStyle.ArticulatedBrick or FacadeStyle.GridFrame;
+        bool balconyEligible = spec.Balconies && spec.Facade is FacadeStyle.PunchedBay or FacadeStyle.TimberBatten or FacadeStyle.ArticulatedBrick or FacadeStyle.GridFrame or FacadeStyle.RibbonBand;
         bool windowBoxEligible = spec.Facade is FacadeStyle.PunchedBay or FacadeStyle.ArticulatedBrick or FacadeStyle.TimberBatten;
 
         for (int fIdx = 0; fIdx < plan.Faces.Count; fIdx++)
@@ -694,14 +728,15 @@ public static partial class FamilyBodyBuilder
 
                         if (hasFrenchDoor)
                         {
-                            bool useCantilever = modern && bay >= 2.7f && bx - plan.Bounds.X0 >= 1.35f && plan.Bounds.X1 - bx >= 1.35f;
+                            float minCantileverBay = spec.Facade == FacadeStyle.RibbonBand ? 2.2f : 2.7f;
+                            bool useCantilever = modern && bay >= minCantileverBay && bx - plan.Bounds.X0 >= 1.35f && plan.Bounds.X1 - bx >= 1.35f;
                             if (useCantilever)
                             {
                                 mesh.AddSocket(new BodySocket(BodySocketKind.BalconyCantilever, new Vector3(bx, absStorey * Storey, wallZ), faceYaw, 2.57f, bh));
                                 continue;
                             }
 
-                            if (bay >= 2.0f && bx - plan.Bounds.X0 >= .90f && plan.Bounds.X1 - bx >= .90f)
+                            if (spec.Facade != FacadeStyle.RibbonBand && bay >= 2.0f && bx - plan.Bounds.X0 >= .90f && plan.Bounds.X1 - bx >= .90f)
                             {
                                 mesh.AddSocket(new BodySocket(BodySocketKind.BalconyJuliet, new Vector3(bx, absStorey * Storey, wallZ), faceYaw, 1.64f, bh));
                                 continue;

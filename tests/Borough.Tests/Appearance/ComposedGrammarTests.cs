@@ -463,6 +463,111 @@ public sealed class ComposedGrammarTests
         Assert.Contains(blockMesh.Sockets, s => s.Kind is BodySocketKind.ChimneyBrickStack);
     }
 
+    [Fact]
+    public void Composed_roof_slope_tracks_X_on_hipped_half_hip_and_front_gable_and_seats_chimneys()
+    {
+        var rect = new MassRect(-12f, -8f, 12f, 8f);
+        var hipDeck = new MassRoofDeck(rect, 10.5f, AttachedSides.None, ComposedRoof.Hipped, 32f, Clerestory: false, AllowSockets: true);
+        Assert.True(FamilyBodyBuilder.TryComposedRoofSlopeZ(hipDeck, 0f, 0f, out float hipRidgeZ, out _, out _));
+        Assert.True(FamilyBodyBuilder.TryComposedRoofSlopeZ(hipDeck, 9.8f, 0f, out float hipSlopeZ, out _, out _));
+        Assert.True(hipRidgeZ - hipSlopeZ > 2.0f, $"Expected hip slope at x=9.8 to sit well below ridge ({hipRidgeZ} vs {hipSlopeZ}).");
+
+        var frontDeck = new MassRoofDeck(new MassRect(-6f, -6f, 6f, 6f), 7.0f, AttachedSides.None, ComposedRoof.FrontGable, 40f, Clerestory: false, AllowSockets: true);
+        Assert.True(FamilyBodyBuilder.TryComposedRoofSlopeZ(frontDeck, 0f, 0f, out float fgRidgeZ, out _, out _));
+        Assert.True(FamilyBodyBuilder.TryComposedRoofSlopeZ(frontDeck, 3f, 0f, out float fgMidZ, out _, out _));
+        Assert.True(fgRidgeZ - fgMidZ > 2.0f, $"Expected front-gable slope at x=3 to sit below ridge ({fgRidgeZ} vs {fgMidZ}).");
+
+        var pairDeck = new MassRoofDeck(new MassRect(-5f, -6f, 5f, 6f), 7.0f, AttachedSides.Right, ComposedRoof.FrontGable, 36f, Clerestory: false, AllowSockets: true, PairHalf: 1);
+        Assert.True(FamilyBodyBuilder.TryComposedRoofSlopeZ(pairDeck, 5f, 0f, out float pairRidgeZ, out _, out _));
+        Assert.True(FamilyBodyBuilder.TryComposedRoofSlopeZ(pairDeck, 0f, 0f, out float pairMidZ, out _, out _));
+        Assert.True(pairRidgeZ > pairMidZ + 1.5f);
+
+        // Every emitted chimney across hipped, half-hip, and front-gable (including paired) sits on the roof surface.
+        ComposedRoof[] roofs = [ComposedRoof.Hipped, ComposedRoof.HalfHip, ComposedRoof.FrontGable];
+        foreach (ComposedRoof roof in roofs)
+        {
+            var spec = new ComposedBody(PlanForm.Block, roof, FacadeStyle.PunchedBay, PitchDegrees: 38f, VariantSeed: 2);
+            FamilyBodyMesh mesh = FamilyBodyBuilder.BuildComposed(MakeBody(spec), 24f, 16f, 3, AttachedSides.None, corner: false, ring: false, new TerracePlace(38, 0, 2));
+            MassPlan plan = MassPlan.Compile(spec, 24f, 16f, 3, AttachedSides.None, corner: false, ring: false, new TerracePlace(38, 0, 2));
+            MassRoofDeck deck = plan.Roofs[0];
+            BodySocket[] chimneys = [.. mesh.Sockets.Where(s => s.Kind is BodySocketKind.ChimneyBrickStack or BodySocketKind.ChimneyModernFlue)];
+            Assert.NotEmpty(chimneys);
+            foreach (BodySocket chimney in chimneys)
+            {
+                Assert.True(FamilyBodyBuilder.TryComposedRoofSlopeZ(deck, chimney.LocalPos.X, -chimney.LocalPos.Z, out float expectedZ, out _, out _));
+                Assert.InRange(chimney.LocalPos.Y, expectedZ - .15f, expectedZ + .05f);
+            }
+        }
+    }
+
+    [Fact]
+    public void Composed_ground_shops_emit_street_doors_and_entry_canopies_across_all_facades()
+    {
+        FacadeStyle[] styles =
+        [
+            FacadeStyle.PunchedBay,
+            FacadeStyle.RibbonBand,
+            FacadeStyle.GridFrame,
+            FacadeStyle.TimberBatten,
+            FacadeStyle.ArticulatedBrick,
+            FacadeStyle.ShopfrontBase,
+        ];
+
+        foreach (FacadeStyle style in styles)
+        {
+            var spec = new ComposedBody(PlanForm.Block, ComposedRoof.FlatParapet, style, GroundShops: true);
+            FamilyBodyMesh wide = FamilyBodyBuilder.BuildComposed(MakeBody(spec), 12f, 12f, 3);
+            Assert.NotEmpty(wide.Doors);
+            Assert.Contains(wide.Sockets, s => s.Kind is BodySocketKind.EntryCanopyModern or BodySocketKind.EntryPortico);
+            Assert.Contains(wide.Sockets, s => s.Kind == BodySocketKind.ShopAwning);
+
+            // Narrow 1-bay shopfront (4 m) still preserves both a door and shop display glass.
+            FamilyBodyMesh narrow = FamilyBodyBuilder.BuildComposed(MakeBody(spec), 4f, 10f, 2);
+            Assert.NotEmpty(narrow.Doors);
+        }
+    }
+
+    [Fact]
+    public void Low_rise_ribbon_band_with_balconies_emits_cantilever_balcony_sockets()
+    {
+        var spec = new ComposedBody(PlanForm.Block, ComposedRoof.FlatParapet, FacadeStyle.RibbonBand, Balconies: true);
+        FamilyBodyMesh mesh = FamilyBodyBuilder.BuildComposed(MakeBody(spec), 24f, 14f, 3);
+        Assert.Contains(mesh.Sockets, s => s.Kind == BodySocketKind.BalconyCantilever);
+        Assert.DoesNotContain(mesh.Sockets, s => s.Kind == BodySocketKind.BalconyJuliet);
+
+        // Verify real shipped test-street families that mix RibbonBand at 3 storeys.
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "test-street"));
+        Assert.Empty(read.Errors);
+        FamilyBody setback = read.Preset!.Families.Single(f => f.Id == "corridor-apartments-setback").Body!;
+        FamilyBody ribbon = read.Preset!.Families.Single(f => f.Id == "perimeter-ribbon").Body!;
+        Assert.Contains(Enumerable.Range(0, 8), v =>
+            setback.Composed!.Resolve(v).Facade == FacadeStyle.RibbonBand
+            && FamilyBodyBuilder.BuildComposed(setback, 24f, 14f, 3, variantIndex: v).Sockets.Any(s => s.Kind == BodySocketKind.BalconyCantilever));
+        Assert.Contains(Enumerable.Range(0, 8), v =>
+            ribbon.Composed!.Resolve(v).Facade == FacadeStyle.RibbonBand
+            && FamilyBodyBuilder.BuildComposed(ribbon, 24f, 16f, 3, variantIndex: v).Sockets.Any(s => s.Kind == BodySocketKind.BalconyCantilever));
+    }
+
+    [Fact]
+    public void Mixed_roof_composed_families_resolve_distinct_roofs_per_variant_for_far_lod()
+    {
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "test-street"));
+        Assert.Empty(read.Errors);
+        ComposedBody gableFront = read.Preset!.Families.Single(f => f.Id == "perimeter-gable-front").Body!.Composed!;
+        ComposedBody prewar = read.Preset!.Families.Single(f => f.Id == "prewar-apartments").Body!.Composed!;
+
+        ComposedRoof[] gableRoofs = [.. Enumerable.Range(0, gableFront.EffectiveVariantPool).Select(v => gableFront.Resolve(v).Roof)];
+        Assert.Contains(ComposedRoof.FrontGable, gableRoofs);
+        Assert.Contains(ComposedRoof.HalfHip, gableRoofs);
+        Assert.Contains(ComposedRoof.FlatParapet, gableRoofs);
+        Assert.Contains(ComposedRoof.SetbackAttic, gableRoofs);
+
+        ComposedRoof[] prewarRoofs = [.. Enumerable.Range(0, prewar.EffectiveVariantPool).Select(v => prewar.Resolve(v).Roof)];
+        Assert.Contains(ComposedRoof.Mansard, prewarRoofs);
+        Assert.Contains(ComposedRoof.SetbackAttic, prewarRoofs);
+        Assert.Contains(ComposedRoof.FlatParapet, prewarRoofs);
+    }
+
     private static string RepoRoot()
     {
         DirectoryInfo? at = new(AppContext.BaseDirectory);

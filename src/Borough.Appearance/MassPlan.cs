@@ -257,8 +257,23 @@ public sealed record ComposedBody(
     private static T Pick<T>(T fallback, IReadOnlyList<T>? items, int idx, ulong salt)
     {
         if (items is not { Count: > 0 }) return fallback;
-        if (items.Count == 1) return items[0];
-        return items[(int)(Mix(((ulong)idx * 0x9E3779B97F4A7C15UL) ^ salt) % (ulong)items.Count)];
+        int n = items.Count;
+        if (n == 1) return items[0];
+        if (n > 64) return items[(int)(Mix(((ulong)idx * 0x9E3779B97F4A7C15UL) ^ salt) % (ulong)n)];
+
+        int block = idx / n;
+        int pos = idx % n;
+        Span<int> order = stackalloc int[n];
+        for (int i = 0; i < n; i++) order[i] = i;
+        ulong state = Mix(((ulong)block * 0x9E3779B97F4A7C15UL) ^ salt ^ (ulong)n);
+        for (int i = n - 1; i > 0; i--)
+        {
+            state = Mix(state);
+            int j = (int)(state % (ulong)(i + 1));
+            (order[i], order[j]) = (order[j], order[i]);
+        }
+
+        return items[order[pos]];
     }
 
     private static ulong Mix(ulong z)
