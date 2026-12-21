@@ -114,7 +114,7 @@ internal static class BodyExportDump
             bool ring = frontage >= 48f && depth >= 48f;
             int pitchC = DefaultPitch(body, seed);
             var placeC = new TerracePlace(pitchC, index, count);
-            return FamilyBodyBuilder.BuildComposed(body, frontage, depth, storeys, attached, corner: index == 0, ring, placeC);
+            return FamilyBodyBuilder.BuildComposed(body, frontage, depth, storeys, attached, corner: index == 0, ring, placeC, variantIndex: seed + index);
         }
 
         if (body.Tower is not null)

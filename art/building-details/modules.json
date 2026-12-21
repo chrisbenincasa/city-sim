@@ -374,6 +374,299 @@
         "steel-dark"
       ],
       "geometry_sha256": "6bbc468dbe7e89b29213894a815f41293e61062141b3e91c2e76645920783a50"
+    },
+    {
+      "module": "porch-gable",
+      "vertices": 346,
+      "faces": 259,
+      "triangles": 520,
+      "bounds_min": [
+        -1.39,
+        -1.66,
+        0.0
+      ],
+      "bounds_max": [
+        1.39,
+        0.08,
+        3.5
+      ],
+      "materials": [
+        "brick",
+        "concrete",
+        "plaster",
+        "slate",
+        "steel-dark",
+        "stone",
+        "trim",
+        "zinc"
+      ],
+      "geometry_sha256": "6c435749d92724c6de92654e1f961de31c25f798738fb0a0341aa5a29b095482"
+    },
+    {
+      "module": "porch-veranda",
+      "vertices": 592,
+      "faces": 444,
+      "triangles": 888,
+      "bounds_min": [
+        -2.44,
+        -2.2,
+        0.0
+      ],
+      "bounds_max": [
+        2.44,
+        0.08,
+        3.38
+      ],
+      "materials": [
+        "brick",
+        "concrete",
+        "slate",
+        "steel-dark",
+        "stone",
+        "timber",
+        "timber-dark",
+        "trim",
+        "zinc"
+      ],
+      "geometry_sha256": "dac77169b59ea98ae90c7a6807530af6413ae80b7b7ced082c93f9f18ede96da"
+    },
+    {
+      "module": "porch-modern-box",
+      "vertices": 152,
+      "faces": 114,
+      "triangles": 228,
+      "bounds_min": [
+        -1.24,
+        -1.7,
+        0.0
+      ],
+      "bounds_max": [
+        1.22,
+        0.06,
+        3.0
+      ],
+      "materials": [
+        "clock-face",
+        "concrete",
+        "steel-dark",
+        "timber",
+        "zinc"
+      ],
+      "geometry_sha256": "85926215b2a796c6aa055e62020825fbf6a246e8cee03bb7dff40a7c0d7c55fc"
+    },
+    {
+      "module": "stoop-steps",
+      "vertices": 392,
+      "faces": 292,
+      "triangles": 592,
+      "bounds_min": [
+        -1.0,
+        -1.62,
+        0.0
+      ],
+      "bounds_max": [
+        1.0,
+        0.06,
+        1.48
+      ],
+      "materials": [
+        "concrete",
+        "iron",
+        "stone"
+      ],
+      "geometry_sha256": "e4215dd32e15428c231963495d3ab3d910935f2937e1cc9ec86063659b0a25f6"
+    },
+    {
+      "module": "dormer-gable",
+      "vertices": 154,
+      "faces": 115,
+      "triangles": 232,
+      "bounds_min": [
+        -0.814,
+        -0.25,
+        -0.06
+      ],
+      "bounds_max": [
+        0.814,
+        2.82,
+        1.82
+      ],
+      "materials": [
+        "glass",
+        "plaster",
+        "slate",
+        "steel-dark",
+        "stone",
+        "trim",
+        "zinc"
+      ],
+      "geometry_sha256": "dd2b9ad3c31fc7f103850ac152b33bdf5a434bc5123e34c1378b6fc51c5ab9fb"
+    },
+    {
+      "module": "dormer-shed",
+      "vertices": 168,
+      "faces": 126,
+      "triangles": 252,
+      "bounds_min": [
+        -1.304,
+        -0.27,
+        -0.06
+      ],
+      "bounds_max": [
+        1.304,
+        2.82,
+        1.59
+      ],
+      "materials": [
+        "glass",
+        "plaster",
+        "steel-dark",
+        "stone",
+        "trim",
+        "zinc"
+      ],
+      "geometry_sha256": "95e6b155398cd748f4b472520fc302df4b6fbf5b9e2f98b0f2541cf97d25db09"
+    },
+    {
+      "module": "chimney-brick-stack",
+      "vertices": 168,
+      "faces": 130,
+      "triangles": 292,
+      "bounds_min": [
+        -0.49,
+        -0.37,
+        -0.5
+      ],
+      "bounds_max": [
+        0.49,
+        0.37,
+        2.225
+      ],
+      "materials": [
+        "brick",
+        "brick-dark",
+        "iron",
+        "stone",
+        "terracotta",
+        "zinc"
+      ],
+      "geometry_sha256": "47e70c639ee8fd8b024c1ec08cc527182efcb78a937d51f64cbda51ff08b9bc0"
+    },
+    {
+      "module": "chimney-modern-flue",
+      "vertices": 246,
+      "faces": 158,
+      "triangles": 448,
+      "bounds_min": [
+        -0.24,
+        -0.24,
+        -0.35
+      ],
+      "bounds_max": [
+        0.24,
+        0.24,
+        2.18
+      ],
+      "materials": [
+        "galv",
+        "iron",
+        "steel-dark",
+        "zinc"
+      ],
+      "geometry_sha256": "88857aa03f58582c21e6e4acd3616da83ac872241178f7b3eebab381b50c4acb"
+    },
+    {
+      "module": "bay-window-canted",
+      "vertices": 156,
+      "faces": 108,
+      "triangles": 252,
+      "bounds_min": [
+        -1.16,
+        -0.76,
+        0.0
+      ],
+      "bounds_max": [
+        1.16,
+        0.08,
+        3.1
+      ],
+      "materials": [
+        "glass",
+        "plaster",
+        "slate",
+        "stone",
+        "trim",
+        "zinc"
+      ],
+      "geometry_sha256": "fced29ba7124e7bc017b146c6c5c2c591e6f454130c115a6fc20348c63ca7876"
+    },
+    {
+      "module": "bay-window-box",
+      "vertices": 136,
+      "faces": 102,
+      "triangles": 204,
+      "bounds_min": [
+        -1.16,
+        -0.68,
+        0.0
+      ],
+      "bounds_max": [
+        1.16,
+        0.08,
+        2.14
+      ],
+      "materials": [
+        "glass",
+        "iron",
+        "steel-dark",
+        "timber",
+        "zinc"
+      ],
+      "geometry_sha256": "abfef64689bc7fd7c148000482536338a82b8ae8ae3256a0c51689e5d7019ecb"
+    },
+    {
+      "module": "balcony-juliet",
+      "vertices": 296,
+      "faces": 222,
+      "triangles": 444,
+      "bounds_min": [
+        -0.82,
+        -0.26,
+        -0.22
+      ],
+      "bounds_max": [
+        0.82,
+        0.06,
+        1.08
+      ],
+      "materials": [
+        "iron",
+        "stone"
+      ],
+      "geometry_sha256": "9ea07650618dd81b18061bd7bc5b40f2fe38cae0b6597a34be8981b9aa3e4bc0"
+    },
+    {
+      "module": "balcony-cantilever",
+      "vertices": 168,
+      "faces": 126,
+      "triangles": 252,
+      "bounds_min": [
+        -1.285,
+        -1.19,
+        -0.34
+      ],
+      "bounds_max": [
+        1.285,
+        0.08,
+        1.08
+      ],
+      "materials": [
+        "concrete",
+        "glass",
+        "steel-dark",
+        "timber"
+      ],
+      "geometry_sha256": "4e1d44fd21072e9445e7217d7d084404fd1ed4c9ab4470bdaa10a2059f7ffa03"
     }
   ]
 }

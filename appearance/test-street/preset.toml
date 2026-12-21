@@ -387,6 +387,7 @@ terrace = "mansard-zinc"
 [[family]]
 id = "corridor-apartments"
 palette = "apartment-plaster"
+group = "apartment-corridor"
 model = "test-street/corridor-apartments"
 kinds = ["dwelling"]
 weight = 2
@@ -394,21 +395,24 @@ storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen" }
-apartment = "parapet"
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt", "l-shape"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A ridge along the street, hipped at each free end.
 [[family]]
 id = "corridor-apartments-hipped"
 palette = "apartment-plaster"
+group = "apartment-corridor"
 model = "test-street/corridor-apartments"
 kinds = ["dwelling"]
 weight = 2
@@ -416,21 +420,25 @@ storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-pitched-low"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen", roof = "clay-roof-tiles-02" }
-apartment = "hipped"
+shape = "composed"
+plans = ["block", "l-shape", "bay-projection", "stepped-terrace"]
+roofs = ["hipped", "half-hip", "side-gable"]
+facades = ["punched-bay", "articulated-brick", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 32]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A ridge along the street, gabled at each free end.
 [[family]]
 id = "corridor-apartments-side-gable"
 palette = "apartment-plaster"
+group = "apartment-corridor"
 model = "test-street/corridor-apartments"
 kinds = ["dwelling"]
 weight = 2
@@ -438,21 +446,25 @@ storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-pitched-steep"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen", roof = "clay-roof-tiles-02" }
-apartment = "side-gable"
+shape = "composed"
+plans = ["block", "recessed-porch", "l-shape", "bay-projection"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 38]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# The top storey inside a slate mansard lit by a dormer a bay.
 [[family]]
 id = "corridor-apartments-mansard"
 palette = "apartment-plaster"
+group = "apartment-corridor"
 model = "test-street/corridor-apartments"
 kinds = ["dwelling"]
 weight = 2
@@ -460,22 +472,25 @@ storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen", roof = "roofing-tiles-003" }
-apartment = "mansard"
-roof_hatch = true
-vents = 2
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt"]
+roofs = ["mansard", "gambrel"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay", "rounded"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 36]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-001", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
-
-# A hipped range whose middle third steps 1.2 m forward under a front gable.
 [[family]]
 id = "corridor-apartments-centre-gable"
 palette = "apartment-plaster"
+group = "apartment-corridor"
 model = "test-street/corridor-apartments"
 kinds = ["dwelling"]
 weight = 2
@@ -483,21 +498,25 @@ storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-pitched-low"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen", roof = "clay-roof-tiles-02" }
-apartment = "centre-gable"
+shape = "composed"
+plans = ["bay-projection", "forecourt", "l-shape", "stepped-terrace"]
+roofs = ["hipped", "front-gable", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [22, 32]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A parapet range set 0.9 m back behind full-height canted bays.
 [[family]]
 id = "corridor-apartments-bay-front"
 palette = "apartment-plaster"
+group = "apartment-corridor"
 model = "test-street/corridor-apartments"
 kinds = ["dwelling"]
 weight = 2
@@ -505,21 +524,25 @@ storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen" }
-apartment = "bay-front"
+shape = "composed"
+plans = ["bay-projection", "block", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "hipped"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-001", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
-
-# Two end wings on the Lot line and the middle set 3 m back around a forecourt.
 [[family]]
 id = "corridor-apartments-forecourt"
 palette = "apartment-plaster"
+group = "apartment-corridor"
 model = "test-street/corridor-apartments"
 kinds = ["dwelling"]
 weight = 2
@@ -527,21 +550,25 @@ storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen" }
-apartment = "forecourt"
+shape = "composed"
+plans = ["forecourt", "l-shape", "bay-projection"]
+roofs = ["flat-parapet", "setback-attic", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "ribbon-band"]
+corners = ["square", "rounded", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# The top storey set 2.4 m back behind a railed roof terrace.
 [[family]]
 id = "corridor-apartments-setback"
-palette = "apartment-plaster"
+palette = "midrise-contemporary"
+group = "apartment-corridor"
 model = "test-street/corridor-apartments"
 kinds = ["dwelling"]
 weight = 2
@@ -549,374 +576,422 @@ storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen" }
-apartment = "setback"
+shape = "composed"
+plans = ["setback-top", "stepped-terrace", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "mono-pitch"]
+facades = ["grid-frame", "ribbon-band", "timber-batten"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [18, 26]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-001", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
 [[family]]
 id = "two-unit-apartments"
 palette = "two-unit-brick"
+group = "apartment-two-unit"
 model = "test-street/two-unit-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall" }
-apartment = "parapet"
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt", "l-shape"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A ridge along the street, hipped at each free end.
 [[family]]
 id = "two-unit-apartments-hipped"
 palette = "two-unit-brick"
+group = "apartment-two-unit"
 model = "test-street/two-unit-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-pitched-low"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "clay-roof-tiles-02" }
-apartment = "hipped"
+shape = "composed"
+plans = ["block", "l-shape", "bay-projection", "stepped-terrace"]
+roofs = ["hipped", "half-hip", "side-gable"]
+facades = ["punched-bay", "articulated-brick", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 32]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A ridge along the street, gabled at each free end.
 [[family]]
 id = "two-unit-apartments-side-gable"
 palette = "two-unit-brick"
+group = "apartment-two-unit"
 model = "test-street/two-unit-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-pitched-steep"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "clay-roof-tiles-02" }
-apartment = "side-gable"
+shape = "composed"
+plans = ["block", "recessed-porch", "l-shape", "bay-projection"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 38]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# The top storey inside a slate mansard lit by a dormer a bay.
 [[family]]
 id = "two-unit-apartments-mansard"
 palette = "two-unit-brick"
+group = "apartment-two-unit"
 model = "test-street/two-unit-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "roofing-tiles-003" }
-apartment = "mansard"
-roof_hatch = true
-vents = 2
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt"]
+roofs = ["mansard", "gambrel"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay", "rounded"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 36]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
-
-# A hipped range whose middle third steps 1.2 m forward under a front gable.
 [[family]]
 id = "two-unit-apartments-centre-gable"
 palette = "two-unit-brick"
+group = "apartment-two-unit"
 model = "test-street/two-unit-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-pitched-low"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "clay-roof-tiles-02" }
-apartment = "centre-gable"
+shape = "composed"
+plans = ["bay-projection", "forecourt", "l-shape", "stepped-terrace"]
+roofs = ["hipped", "front-gable", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [22, 32]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A parapet range set 0.9 m back behind full-height canted bays.
 [[family]]
 id = "two-unit-apartments-bay-front"
 palette = "two-unit-brick"
+group = "apartment-two-unit"
 model = "test-street/two-unit-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall" }
-apartment = "bay-front"
+shape = "composed"
+plans = ["bay-projection", "block", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "hipped"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
-
-# Two end wings on the Lot line and the middle set 3 m back around a forecourt.
 [[family]]
 id = "two-unit-apartments-forecourt"
-palette = "two-unit-brick"
+palette = "midrise-contemporary"
+group = "apartment-two-unit"
 model = "test-street/two-unit-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall" }
-apartment = "forecourt"
+shape = "composed"
+plans = ["forecourt", "l-shape", "bay-projection"]
+roofs = ["flat-parapet", "setback-attic", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "ribbon-band"]
+corners = ["square", "rounded", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# The top storey set 2.4 m back behind a railed roof terrace.
 [[family]]
 id = "two-unit-apartments-setback"
-palette = "two-unit-brick"
+palette = "midrise-contemporary"
+group = "apartment-two-unit"
 model = "test-street/two-unit-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [20, 28]
 depth_metres = [12, 20]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall" }
-apartment = "setback"
+shape = "composed"
+plans = ["setback-top", "stepped-terrace", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "mono-pitch"]
+facades = ["grid-frame", "ribbon-band", "timber-batten"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [18, 26]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
 [[family]]
 id = "walkup-apartments"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "apartment-walkup"
 model = "test-street/walkup-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [28, 36]
 depth_metres = [8, 16]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085" }
-apartment = "parapet"
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt", "l-shape"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.8
 parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# A ridge along the street, hipped at each free end.
 [[family]]
 id = "walkup-apartments-hipped"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "apartment-walkup"
 model = "test-street/walkup-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [28, 36]
 depth_metres = [8, 16]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085", roof = "clay-roof-tiles-02" }
-apartment = "hipped"
-pitch_degrees = [22, 32]
+shape = "composed"
+plans = ["block", "l-shape", "bay-projection", "stepped-terrace"]
+roofs = ["hipped", "half-hip", "side-gable"]
+facades = ["punched-bay", "articulated-brick", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 32]
+cladding_split = "optional"
+bay_metres = 3.8
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# A ridge along the street, gabled at each free end.
 [[family]]
 id = "walkup-apartments-side-gable"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "apartment-walkup"
 model = "test-street/walkup-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [28, 36]
 depth_metres = [8, 16]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085", roof = "clay-roof-tiles-02" }
-apartment = "side-gable"
-pitch_degrees = [28, 40]
+shape = "composed"
+plans = ["block", "recessed-porch", "l-shape", "bay-projection"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 38]
+cladding_split = "optional"
+bay_metres = 3.8
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# The top storey inside a slate mansard lit by a dormer a bay.
 [[family]]
 id = "walkup-apartments-mansard"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "apartment-walkup"
 model = "test-street/walkup-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [28, 36]
 depth_metres = [8, 16]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085", roof = "roofing-tiles-003" }
-apartment = "mansard"
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt"]
+roofs = ["mansard", "gambrel"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay", "rounded"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 36]
+cladding_split = "optional"
+bay_metres = 3.8
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "concrete-wall-004", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# A hipped range whose middle third steps 1.2 m forward under a front gable.
 [[family]]
 id = "walkup-apartments-centre-gable"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "apartment-walkup"
 model = "test-street/walkup-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [28, 36]
 depth_metres = [11, 16]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085", roof = "clay-roof-tiles-02" }
-apartment = "centre-gable"
+shape = "composed"
+plans = ["bay-projection", "forecourt", "l-shape", "stepped-terrace"]
+roofs = ["hipped", "front-gable", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
 pitch_degrees = [22, 32]
+cladding_split = "optional"
+bay_metres = 3.8
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# A parapet range set 0.9 m back behind full-height canted bays.
 [[family]]
 id = "walkup-apartments-bay-front"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "apartment-walkup"
 model = "test-street/walkup-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [28, 36]
 depth_metres = [8, 16]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085" }
-apartment = "bay-front"
+shape = "composed"
+plans = ["bay-projection", "block", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "hipped"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.8
 parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "concrete-wall-004", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# Two end wings on the Lot line and the middle set 3 m back around a forecourt.
 [[family]]
 id = "walkup-apartments-forecourt"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "apartment-walkup"
 model = "test-street/walkup-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [28, 36]
 depth_metres = [8, 16]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085" }
-apartment = "forecourt"
+shape = "composed"
+plans = ["forecourt", "l-shape", "bay-projection"]
+roofs = ["flat-parapet", "setback-attic", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "ribbon-band"]
+corners = ["square", "rounded", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.8
 parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# The top storey set 2.4 m back behind a railed roof terrace.
 [[family]]
 id = "walkup-apartments-setback"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "apartment-walkup"
 model = "test-street/walkup-apartments"
 kinds = ["dwelling"]
 storeys = [3, 3]
 frontage_metres = [28, 36]
 depth_metres = [8, 16]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085" }
-apartment = "setback"
+shape = "composed"
+plans = ["setback-top", "stepped-terrace", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "mono-pitch"]
+facades = ["grid-frame", "ribbon-band", "timber-batten"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [18, 26]
+cladding_split = "optional"
+bay_metres = 3.8
 parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "concrete-wall-004", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
 [[family]]
 id = "corner-shops-with-flats"
+palette = "commercial-mixed"
 model = "test-street/corner-shops-with-flats"
 kinds = ["dwelling", "shopfront"]
 storeys = [3, 3]
@@ -924,131 +999,72 @@ frontage_metres = [20, 28]
 depth_metres = [12, 20]
 zones = ["trade"]
 
-# Shops on the street under a fascia and awnings, with two shop doors. A free end is the side
-# street: two shops and the flats' door under their stair. Receiving is at the back.
+# Combinatorial mixed-use corner block with active ground shopfronts and varied street corners.
 [family.body]
 library = "test-street/corner-shops-with-flats"
-tile_metres = { wall = [1.125, 1.125], membrane = [20.0, 20.0] }
+shape = "composed"
+plans = ["block", "bay-projection", "setback-top"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["shopfront-base", "articulated-brick", "punched-bay"]
+corners = ["splay", "rounded", "turret", "square"]
+cladding_split = "optional"
 bay_metres = 3.0
-parapet_metres = 0.9
-shopfront = true
-plant = 2
-openings = { window = [1.5, 1.8], door = [2.3, 2.6], stair = [2.0, 2.6, 1.2], shop = [2.3, 3.0, 0.6], roller = [3.2, 3.0] }
-street_ground = ["shop", "door", "shop*", "door", "shop", "shop"]
-street_upper = ["window*"]
-back_ground = ["roller", "door", "blank*"]
-back_upper = ["window*"]
-side_ground = ["shop", "shop", "blank*", "door"]
-side_upper = ["window*", "stair"]
-
-# The brick keeps its photograph; trim and doors vary.
-[[family.paint]]
-trim = "f0efe9"
-door = "3a342e"
-
-[[family.paint]]
-trim = "2f3a3f"
-door = "2f3a3f"
-
-[[family.paint]]
-trim = "e6e0d0"
-door = "5a2a26"
-
-[[family.paint]]
-trim = "3e4a3c"
-door = "3e4a3c"
+articulation_metres = 22
+ground_shops = true
+balconies = true
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", membrane = "bitumen" }
 
 [[family]]
 id = "office-warehouse"
+palette = "warehouse-office"
 model = "test-street/office-warehouse"
 kinds = ["dwelling", "shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [32, 40]
 depth_metres = [16, 24]
 
-# Six 6 m bays at 36 m. Receiving is at the back; stairs light the ends.
+# Combinatorial low-rise office & commercial block with active ground frontage and clean parapet/shed roofs.
 [family.body]
 library = "test-street/office-warehouse"
-tile_metres = { wall = [2.0, 1.6], wall-end = [2.0, 1.6], membrane = [20.0, 20.0] }
+shape = "composed"
+plans = ["block", "forecourt", "l-shape"]
+roofs = ["flat-parapet", "mono-pitch", "sawtooth"]
+facades = ["grid-frame", "ribbon-band", "articulated-brick"]
+corners = ["square", "splay"]
+cladding_split = "optional"
 bay_metres = 6.0
-parapet_metres = 0.8
-pilasters = true
-plant = 2
-receiving_canopy = true
-street_ground = ["shop", "shop", "entry", "shop*"]
-street_upper = ["shop*"]
-back_ground = ["roller", "roller", "door", "blank*"]
-back_upper = ["shop*"]
-side_ground = ["blank", "stair", "door"]
-side_upper = ["blank", "stair", "blank"]
-
-# Block up to "dadada".
-[[family.paint]]
-wall = "c3bcaa"
-wall-end = "ada691"
-door = "4f5253"
-
-[[family.paint]]
-wall = "b5b5ad"
-wall-end = "a1a19a"
-door = "2e4f6b"
-
-[[family.paint]]
-wall = "a89f8f"
-wall-end = "958d7f"
-door = "4f5253"
+articulation_metres = 24
+ground_shops = true
+balconies = false
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-004", membrane = "bitumen", roof = "standing-seam" }
 
 [[family]]
 id = "workshop"
+palette = "workshop-industrial"
+group = "workshop-run"
 model = "test-street/workshop"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
 depth_metres = [12, 20]
 
-# An 8 m grid of panels. A receiving door and a door on the street; long windows above and behind.
-# It is the panel shed among the workshop forms.
+# Combinatorial industrial panel shed with ground roller bays, sawtooth/shed/parapet roofs and zero balconies.
 [family.body]
 library = "test-street/workshop"
-workshop = "panel-shed"
-tile_metres = { wall = [2.0, 2.0], membrane = [20.0, 20.0] }
+shape = "composed"
+plans = ["block", "l-shape"]
+roofs = ["flat-parapet", "sawtooth", "mono-pitch"]
+facades = ["grid-frame", "punched-bay"]
+corners = ["square"]
+cladding_split = "optional"
 bay_metres = 8.0
-parapet_metres = 0.8
-panels = true
-rooflights = true
-openings = { window = [5.0, 1.2, 1.1], door = [1.0, 2.3], roller = [3.5, 3.0] }
-street_ground = ["roller", "door", "window*"]
-street_upper = ["window*"]
-back_ground = ["window*"]
-back_upper = ["window*"]
-side_ground = ["door", "blank*"]
-side_upper = ["blank*", "window"]
-
-# Sheet up to "dadada"; the unpainted end panels take their paint as it is.
-[[family.paint]]
-wall = "5d6a6e"
-wall-end = "4f5b5f"
-door = "8d9194"
-
-[[family.paint]]
-wall = "6f7a6c"
-wall-end = "5f695d"
-door = "8d9194"
-
-[[family.paint]]
-wall = "8a8f92"
-wall-end = "767b7e"
-door = "3f4a55"
-
-[[family.paint]]
-wall = "3f4a55"
-wall-end = "363f49"
-door = "b5b5ad"
-
-[[family.paint]]
-wall = "7b3f36"
-wall-end = "6a3630"
-door = "8d9194"
+articulation_metres = 24
+industrial = true
+balconies = false
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-004", membrane = "bitumen", roof = "standing-seam" }
 
 # A car-park centre: one flat-roofed row of Units with an anchor, behind a surface car park. No
 # model is authored yet, so the massing draws it.
@@ -1226,112 +1242,73 @@ materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane =
 
 [[family]]
 id = "prewar-apartments"
+palette = "midrise-prewar"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 storeys = [4, 11]
 
-# Brick over a rendered ground storey, street loggias, a cornice and a set-back attic.
+# Brick over a rendered ground storey with setback attic/mansard crowns and hollow courtyard rings.
 [family.body]
 library = "midrise-families/prewar-apartments"
-shape = "midrise"
-variant = "prewar-apartments"
+shape = "composed"
+plans = ["perimeter-ring", "forecourt", "bay-projection"]
+roofs = ["setback-attic", "mansard", "flat-parapet"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay"]
+cladding_split = "optional"
+bay_metres = 3.3
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", membrane = "bitumen", paving = "concrete-panels" }
-
-[[family.paint]]
-wall = "9a5b45"
-trim = "e9e4d8"
-
-[[family.paint]]
-wall = "b89a72"
-trim = "f0ebe0"
-
-[[family.paint]]
-wall = "74493b"
-trim = "ddd6c6"
-
-[[family.paint]]
-wall = "a8714f"
-wall-end = "e6dcc4"
-trim = "f2ede0"
-
-[[family.paint]]
-wall = "8d8a80"
-wall-end = "d9d4c8"
-trim = "e8e6df"
-
-[[family.paint]]
-wall = "c4a983"
-wall-end = "d8c8a8"
-trim = "ffffff"
 
 [[family]]
 id = "prewar-apartments-balconies"
+palette = "midrise-prewar"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 storeys = [4, 11]
 
-# A plainer interwar block: a tight window module, projecting street balconies, a parapet in
-# place of the attic.
+# Interwar block: tight window module, projecting street balconies, parapet or setback attic.
 [family.body]
 library = "midrise-families/prewar-apartments"
-shape = "midrise"
-variant = "prewar-apartments"
-module_metres = 3.0
-street_openings = "balconies"
-attic = false
+shape = "composed"
+plans = ["perimeter-ring", "bay-projection", "stepped-terrace"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["punched-bay", "articulated-brick"]
+corners = ["cantilever-balcony", "square"]
+cladding_split = "optional"
+bay_metres = 3.0
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", membrane = "bitumen", paving = "concrete-panels" }
-
-[[family.paint]]
-wall = "8c4f3c"
-trim = "e2ddd0"
-
-[[family.paint]]
-wall = "b58e66"
-metal = "1f3a33"
-trim = "ece6d6"
-
-[[family.paint]]
-wall = "6b4436"
-metal = "3b2f2a"
-trim = "d6cfbe"
-
-[[family.paint]]
-wall = "9e8b78"
-wall-end = "cfc3ae"
-trim = "eeeae0"
 
 [[family]]
 id = "prewar-apartments-shops"
+palette = "midrise-prewar"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter"]
 storeys = [4, 8]
 
-# A street block over a row of shopfronts with a fascia, wide plain windows above and the attic.
+# Street block over a row of active shopfronts with fascia and setback/mansard roof crown.
 [family.body]
 library = "midrise-families/prewar-apartments"
-shape = "midrise"
-variant = "prewar-apartments"
-module_metres = 3.9
-street_openings = "windows"
-shops = true
+shape = "composed"
+plans = ["perimeter-ring", "bay-projection"]
+roofs = ["setback-attic", "mansard", "flat-parapet"]
+facades = ["shopfront-base", "articulated-brick"]
+corners = ["splay", "square"]
+cladding_split = "optional"
+bay_metres = 3.9
+articulation_metres = 22
+ground_shops = true
+balconies = true
+variant_pool = 8
 materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", membrane = "bitumen", paving = "concrete-panels" }
-
-[[family.paint]]
-wall = "9a5b45"
-trim = "1f3a33"
-
-[[family.paint]]
-wall = "b89a72"
-trim = "5a1f22"
-
-[[family.paint]]
-wall = "7f5240"
-trim = "e9e4d8"
-
-[[family.paint]]
-wall = "a7a39a"
-wall-end = "e4ddcc"
-trim = "24324a"
 
 # The perimeter forms, from scripts/art/perimeter-forms.py: four contemporary and two mid-century
 # blocks for Perimeter and back-to-back Lots of 3 to 11 storeys. Each weighs three to the prewar
@@ -1386,324 +1363,224 @@ materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane =
 
 [[family]]
 id = "perimeter-brick-loggia"
+palette = "midrise-brick-loggia"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 11]
 frontage_metres = [16, 400]
 
-# Contemporary. Dark brick with deep window reveals, recessed street loggias, a stone band over the
-# ground storey and a standing-seam attic set back from 4 storeys.
+# Contemporary. Dark brick with deep grid/articulated reveals, recessed bays and setback attic.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "brick-loggia"
+shape = "composed"
+plans = ["perimeter-ring", "bay-projection", "forecourt"]
+roofs = ["setback-attic", "flat-parapet"]
+facades = ["articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+cladding_split = "optional"
+bay_metres = 3.6
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "bricks-088", wall-end = "bricks-088", attic = "standing-seam", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall = "5e4a3c"
-wall-end = "5e4a3c"
-trim = "4a4744"
-frame = "3b3530"
-attic = "5b5f62"
-
-[[family.paint]]
-wall = "7b4a36"
-wall-end = "7b4a36"
-trim = "3b3530"
-frame = "3b3530"
-attic = "5b5f62"
-
-[[family.paint]]
-wall = "4f4d4a"
-wall-end = "4f4d4a"
-trim = "8a7f74"
-frame = "b08d57"
-attic = "5b5f62"
 
 [[family]]
 id = "perimeter-timber-frame"
+palette = "midrise-timber"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 11]
 frontage_metres = [16, 400]
 
-# Contemporary. Vertical timber over a concrete ground storey, tall French windows with rails, box
-# frames on the street and a metal attic set back from 4 storeys.
+# Contemporary. Vertical timber batten cladding over a concrete ground base with setback attic.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "timber-frame"
+shape = "composed"
+plans = ["perimeter-ring", "bay-projection", "setback-top"]
+roofs = ["setback-attic", "flat-parapet"]
+facades = ["timber-batten", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+cladding_split = "optional"
+bay_metres = 3.0
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "wood-siding-011", wall-end = "concrete-wall-001", attic = "standing-seam", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall-end = "a9a8a3"
-frame = "26292b"
-trim = "2f3235"
-reveal = "6b5a48"
-attic = "3c4043"
-
-[[family.paint]]
-wall-end = "5c5f60"
-frame = "c9c6be"
-trim = "c9c6be"
-reveal = "6b5a48"
-attic = "3c4043"
-
-[[family.paint]]
-wall-end = "8c8a84"
-frame = "3d4a3f"
-trim = "3d4a3f"
-reveal = "6b5a48"
-attic = "3c4043"
 
 [[family]]
 id = "perimeter-white-render"
+palette = "midrise-white-render"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 11]
 frontage_metres = [16, 400]
 
-# Contemporary. Pale render with a rhythm of mixed window widths, corner loggias, cantilevered slab
-# balconies and a colored stair strip over each entrance.
+# Contemporary. Pale render with varied corner loggias/cantilevers and crisp setback massing.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "white-render"
+shape = "composed"
+plans = ["perimeter-ring", "stepped-terrace", "forecourt"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["punched-bay", "grid-frame"]
+corners = ["cantilever-balcony", "rounded", "splay"]
+cladding_split = "optional"
+bay_metres = 3.2
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "plaster-001", wall-end = "concrete-wall-001", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall = "d9d6cf"
-wall-end = "4d4f51"
-trim = "cfccc4"
-accent = "c4693f"
-reveal = "c9c5bc"
-
-[[family.paint]]
-wall = "d6ccb6"
-wall-end = "5a5246"
-trim = "cbbfa6"
-accent = "3f6f8a"
-reveal = "c9c5bc"
-
-[[family.paint]]
-wall = "bcc7c2"
-wall-end = "3f4544"
-trim = "b1bcb7"
-accent = "d2a23c"
-reveal = "c9c5bc"
 
 [[family]]
 id = "perimeter-gable-front"
+palette = "midrise-gable-front"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 6]
 frontage_metres = [16, 400]
 
-# Contemporary. Brick under steep standing-seam gables with no eaves, one to the street every 8 m.
-# A body deeper than 16 m turns its ridges along the street instead.
+# Contemporary. Brick under steep standing-seam gables and half-hips.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "gable-front"
+shape = "composed"
+plans = ["perimeter-ring", "staggered-row", "bay-projection"]
+roofs = ["front-gable", "half-hip", "flat-parapet", "setback-attic"]
+pitch_degrees = [32, 42]
+facades = ["articulated-brick", "timber-batten"]
+corners = ["square", "splay"]
+cladding_split = "optional"
+bay_metres = 4.0
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "bricks-088", wall-end = "bricks-088", roof = "standing-seam", membrane = "bitumen", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall = "8a5c48"
-wall-end = "8a5c48"
-roof = "3a3d40"
-trim = "3a3d40"
-reveal = "7d6e62"
-
-[[family.paint]]
-wall = "b3ada3"
-wall-end = "b3ada3"
-roof = "56605a"
-trim = "56605a"
-reveal = "7d6e62"
-
-[[family.paint]]
-wall = "6e4434"
-wall-end = "6e4434"
-roof = "7c7f80"
-trim = "7c7f80"
-reveal = "7d6e62"
 
 [[family]]
 id = "perimeter-ribbon"
+palette = "midrise-ribbon"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 11]
 frontage_metres = [16, 400]
 
-# Mid-century. Continuous window bands between colored spandrels, a glazed ground storey set back
-# under a canopy, a thin fascia and stair towers on the longer street fronts.
+# Mid-century. Continuous ribbon window bands over colored spandrels with rounded or square corners.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "ribbon"
+shape = "composed"
+plans = ["perimeter-ring", "setback-top", "forecourt"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["ribbon-band"]
+corners = ["rounded", "square"]
+cladding_split = "optional"
+bay_metres = 3.0
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "plaster-001", wall-end = "concrete-wall-001", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall = "d2cfc6"
-wall-end = "6b6d6e"
-frame = "cfd2d0"
-trim = "e2e0da"
-reveal = "5a5c5e"
-spandrel = "3f7f7a"
-
-[[family.paint]]
-wall = "d2cfc6"
-wall-end = "6b6d6e"
-frame = "cfd2d0"
-trim = "e2e0da"
-reveal = "5a5c5e"
-spandrel = "c9a227"
-
-[[family.paint]]
-wall = "d2cfc6"
-wall-end = "6b6d6e"
-frame = "cfd2d0"
-trim = "e2e0da"
-reveal = "5a5c5e"
-spandrel = "b4472f"
 
 [[family]]
 id = "perimeter-crosswall"
+palette = "midrise-crosswall"
+group = "midrise-band"
 kinds = ["dwelling", "shopfront"]
 patterns = ["perimeter", "back-to-back"]
 weight = 3
 storeys = [3, 11]
 frontage_metres = [16, 400]
 
-# Mid-century. Projecting brick crosswalls every two bays with painted panel infill and wide windows
-# between them, a deep fascia, and railed balconies between the piers on the yard.
+# Mid-century. Structural brick crosswall grid with infill panels and recessed balcony rhythm.
 [family.body]
 library = "midrise-families/perimeter"
-shape = "midrise"
-variant = "crosswall"
-materials = { wall = "bricks-088", wall-end = "bricks-088", panel = "white-planks-clean", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
-
-[[family.paint]]
-wall = "7a4a36"
-wall-end = "7a4a36"
-frame = "d8d5cd"
-trim = "d8d5cd"
-reveal = "6d625a"
-panel = "d2c9b4"
-
-[[family.paint]]
-wall = "7a4a36"
-wall-end = "7a4a36"
-frame = "d8d5cd"
-trim = "d8d5cd"
-reveal = "6d625a"
-panel = "8fb3a8"
-
-[[family.paint]]
-wall = "7a4a36"
-wall-end = "7a4a36"
-frame = "d8d5cd"
-trim = "d8d5cd"
-reveal = "6d625a"
-panel = "d9b56c"
+shape = "composed"
+plans = ["perimeter-ring", "bay-projection", "stepped-terrace"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "articulated-brick"]
+corners = ["square", "cantilever-balcony"]
+cladding_split = "optional"
+bay_metres = 3.0
+articulation_metres = 22
+balconies = true
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", panel = "white-planks-clean", membrane = "bitumen", paving = "concrete-panels", sedum = "aerial-grass-rock" }
 
 [[family]]
 id = "panel-slab"
+palette = "midrise-slab"
+group = "midrise-slab"
 kinds = ["dwelling", "shopfront"]
 patterns = ["courtyard", "slab"]
 storeys = [12, 24]
 
-# A precast grid on pilotis, loggia columns on the street and access galleries on the yard.
+# Precast grid slab with stepped/ring massing and balcony/gallery facades.
 [family.body]
 library = "midrise-families/slab"
-shape = "midrise"
-variant = "panel-slab"
+shape = "composed"
+plans = ["perimeter-ring", "stepped-terrace", "setback-top"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "ribbon-band"]
+corners = ["square", "cantilever-balcony"]
+cladding_split = "optional"
+bay_metres = 3.6
+articulation_metres = 22
+balconies = true
+variant_pool = 8
 materials = { wall = "preconcrete-wall-001", wall-end = "concrete-wall-004", membrane = "bitumen" }
-
-[[family.paint]]
-wall = "cfcbc0"
-spandrel = "a9a49a"
-
-[[family.paint]]
-wall = "c4bba8"
-spandrel = "8a6f5a"
-
-[[family.paint]]
-wall = "b3b8b6"
-spandrel = "6f8a8f"
-
-[[family.paint]]
-wall = "d6d0c2"
-spandrel = "b5813f"
-
-[[family.paint]]
-wall = "c9c6bd"
-spandrel = "a34a3a"
 
 [[family]]
 id = "panel-slab-plain"
+palette = "midrise-slab"
+group = "midrise-slab"
 kinds = ["dwelling", "shopfront"]
 patterns = ["courtyard", "slab"]
 storeys = [12, 24]
 
-# The cheapest series: a dense window grid on every face and no galleries.
+# Dense plain precast window grid without balconies.
 [family.body]
 library = "midrise-families/slab"
-shape = "midrise"
-variant = "panel-slab"
-module_metres = 3.0
-street_openings = "windows"
-galleries = false
+shape = "composed"
+plans = ["perimeter-ring", "block"]
+roofs = ["flat-parapet"]
+facades = ["punched-bay", "grid-frame"]
+corners = ["square"]
+cladding_split = "optional"
+bay_metres = 3.0
+articulation_metres = 24
+balconies = false
+variant_pool = 8
 materials = { wall = "preconcrete-wall-001", wall-end = "concrete-wall-004", membrane = "bitumen" }
-
-[[family.paint]]
-wall = "c2c0b8"
-trim = "a8a69e"
-
-[[family.paint]]
-wall = "bfb6a4"
-trim = "9d9483"
-
-[[family.paint]]
-wall = "aab2b4"
-trim = "8e979a"
 
 [[family]]
 id = "panel-slab-balconies"
+palette = "midrise-slab"
+group = "midrise-slab"
 kinds = ["dwelling", "shopfront"]
 patterns = ["courtyard", "slab"]
 storeys = [12, 24]
 
-# A later series: a wide module, colored balcony fronts on the street and shops below.
+# Wide-module precast slab with balconies, rounded corners and active ground shops.
 [family.body]
 library = "midrise-families/slab"
-shape = "midrise"
-variant = "panel-slab"
-module_metres = 4.2
-street_openings = "balconies"
-shops = true
+shape = "composed"
+plans = ["perimeter-ring", "stepped-terrace", "setback-top"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "ribbon-band"]
+corners = ["cantilever-balcony", "rounded"]
+cladding_split = "optional"
+bay_metres = 4.2
+articulation_metres = 22
+ground_shops = true
+balconies = true
+variant_pool = 8
 materials = { wall = "preconcrete-wall-001", wall-end = "concrete-wall-004", membrane = "bitumen" }
-
-[[family.paint]]
-wall = "d8d3c6"
-spandrel = "c27a3a"
-
-[[family.paint]]
-wall = "d2d0c8"
-spandrel = "4f7f8c"
-
-[[family.paint]]
-wall = "cbc4b4"
-spandrel = "7c8f4e"
-
-[[family.paint]]
-wall = "dad6cc"
-spandrel = "b8a23c"
 
 # ---------------------------------------------------------------------------------------------
 # The School and Gate forms, from scripts/art/civic-forms.py: a contemporary, a mid-century and a
@@ -1986,6 +1863,7 @@ canopy = "24303a"
 [[family]]
 id = "detached-corridor"
 palette = "apartment-plaster"
+group = "detached-apartment-corridor"
 patterns = ["detached"]
 kinds = ["dwelling"]
 weight = 2
@@ -1993,21 +1871,24 @@ storeys = [4, 5]
 frontage_metres = [16, 64]
 depth_metres = [12, 28]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen" }
-apartment = "parapet"
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt", "l-shape"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A ridge along the street, hipped at each free end.
 [[family]]
 id = "detached-corridor-hipped"
 palette = "apartment-plaster"
+group = "detached-apartment-corridor"
 patterns = ["detached"]
 kinds = ["dwelling"]
 weight = 2
@@ -2015,21 +1896,25 @@ storeys = [4, 5]
 frontage_metres = [16, 64]
 depth_metres = [12, 28]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-pitched-low"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen", roof = "clay-roof-tiles-02" }
-apartment = "hipped"
+shape = "composed"
+plans = ["block", "l-shape", "bay-projection", "stepped-terrace"]
+roofs = ["hipped", "half-hip", "side-gable"]
+facades = ["punched-bay", "articulated-brick", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 32]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A ridge along the street, gabled at each free end.
 [[family]]
 id = "detached-corridor-side-gable"
 palette = "apartment-plaster"
+group = "detached-apartment-corridor"
 patterns = ["detached"]
 kinds = ["dwelling"]
 weight = 2
@@ -2037,21 +1922,25 @@ storeys = [4, 5]
 frontage_metres = [16, 64]
 depth_metres = [12, 28]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-pitched-steep"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen", roof = "clay-roof-tiles-02" }
-apartment = "side-gable"
+shape = "composed"
+plans = ["block", "recessed-porch", "l-shape", "bay-projection"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 38]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# The top storey inside a slate mansard lit by a dormer a bay.
 [[family]]
 id = "detached-corridor-mansard"
 palette = "apartment-plaster"
+group = "detached-apartment-corridor"
 patterns = ["detached"]
 kinds = ["dwelling"]
 weight = 2
@@ -2059,22 +1948,25 @@ storeys = [4, 5]
 frontage_metres = [16, 64]
 depth_metres = [12, 28]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen", roof = "roofing-tiles-003" }
-apartment = "mansard"
-roof_hatch = true
-vents = 2
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt"]
+roofs = ["mansard", "gambrel"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay", "rounded"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 36]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
-
-# A hipped range whose middle third steps 1.2 m forward under a front gable.
 [[family]]
 id = "detached-corridor-centre-gable"
 palette = "apartment-plaster"
+group = "detached-apartment-corridor"
 patterns = ["detached"]
 kinds = ["dwelling"]
 weight = 2
@@ -2082,21 +1974,25 @@ storeys = [4, 5]
 frontage_metres = [16, 64]
 depth_metres = [12, 28]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-pitched-low"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen", roof = "clay-roof-tiles-02" }
-apartment = "centre-gable"
+shape = "composed"
+plans = ["bay-projection", "forecourt", "l-shape", "stepped-terrace"]
+roofs = ["hipped", "front-gable", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [22, 32]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A parapet range set 0.9 m back behind full-height canted bays.
 [[family]]
 id = "detached-corridor-bay-front"
 palette = "apartment-plaster"
+group = "detached-apartment-corridor"
 patterns = ["detached"]
 kinds = ["dwelling"]
 weight = 2
@@ -2104,21 +2000,25 @@ storeys = [4, 5]
 frontage_metres = [16, 64]
 depth_metres = [12, 28]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen" }
-apartment = "bay-front"
+shape = "composed"
+plans = ["bay-projection", "block", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "hipped"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
-
-# Two end wings on the Lot line and the middle set 3 m back around a forecourt.
 [[family]]
 id = "detached-corridor-forecourt"
 palette = "apartment-plaster"
+group = "detached-apartment-corridor"
 patterns = ["detached"]
 kinds = ["dwelling"]
 weight = 2
@@ -2126,21 +2026,25 @@ storeys = [4, 5]
 frontage_metres = [16, 64]
 depth_metres = [12, 28]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen" }
-apartment = "forecourt"
+shape = "composed"
+plans = ["forecourt", "l-shape", "bay-projection"]
+roofs = ["flat-parapet", "setback-attic", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "ribbon-band"]
+corners = ["square", "rounded", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# The top storey set 2.4 m back behind a railed roof terrace.
 [[family]]
 id = "detached-corridor-setback"
-palette = "apartment-plaster"
+palette = "midrise-contemporary"
+group = "detached-apartment-corridor"
 patterns = ["detached"]
 kinds = ["dwelling"]
 weight = 2
@@ -2148,380 +2052,423 @@ storeys = [4, 5]
 frontage_metres = [16, 64]
 depth_metres = [12, 28]
 
-# Eight 3 m bays at 24 m. One central entrance; the stairs stand at both ends over their doors.
 [family.body]
 library = "test-street/corridor-apartments"
-facade_rule = "corridor-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { wall = [2.0, 2.0] }
-materials = { membrane = "bitumen" }
-apartment = "setback"
+shape = "composed"
+plans = ["setback-top", "stepped-terrace", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "mono-pitch"]
+facades = ["grid-frame", "ribbon-band", "timber-batten"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [18, 26]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
 [[family]]
 id = "detached-walkup"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "detached-apartment-walkup"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 5]
 frontage_metres = [28, 64]
 depth_metres = [8, 28]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085" }
-apartment = "parapet"
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt", "l-shape"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.8
 parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# A ridge along the street, hipped at each free end.
 [[family]]
 id = "detached-walkup-hipped"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "detached-apartment-walkup"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 5]
 frontage_metres = [28, 64]
 depth_metres = [8, 28]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085", roof = "clay-roof-tiles-02" }
-apartment = "hipped"
-pitch_degrees = [22, 32]
+shape = "composed"
+plans = ["block", "l-shape", "bay-projection", "stepped-terrace"]
+roofs = ["hipped", "half-hip", "side-gable"]
+facades = ["punched-bay", "articulated-brick", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 32]
+cladding_split = "optional"
+bay_metres = 3.8
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# A ridge along the street, gabled at each free end.
 [[family]]
 id = "detached-walkup-side-gable"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "detached-apartment-walkup"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 5]
 frontage_metres = [28, 64]
 depth_metres = [8, 28]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085", roof = "clay-roof-tiles-02" }
-apartment = "side-gable"
-pitch_degrees = [28, 40]
+shape = "composed"
+plans = ["block", "recessed-porch", "l-shape", "bay-projection"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 38]
+cladding_split = "optional"
+bay_metres = 3.8
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# The top storey inside a slate mansard lit by a dormer a bay.
 [[family]]
 id = "detached-walkup-mansard"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "detached-apartment-walkup"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 5]
 frontage_metres = [28, 64]
 depth_metres = [8, 28]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085", roof = "roofing-tiles-003" }
-apartment = "mansard"
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt"]
+roofs = ["mansard", "gambrel"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay", "rounded"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 36]
+cladding_split = "optional"
+bay_metres = 3.8
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "concrete-wall-004", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# A hipped range whose middle third steps 1.2 m forward under a front gable.
 [[family]]
 id = "detached-walkup-centre-gable"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "detached-apartment-walkup"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 5]
 frontage_metres = [28, 64]
 depth_metres = [11, 28]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085", roof = "clay-roof-tiles-02" }
-apartment = "centre-gable"
+shape = "composed"
+plans = ["bay-projection", "forecourt", "l-shape", "stepped-terrace"]
+roofs = ["hipped", "front-gable", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
 pitch_degrees = [22, 32]
+cladding_split = "optional"
+bay_metres = 3.8
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# A parapet range set 0.9 m back behind full-height canted bays.
 [[family]]
 id = "detached-walkup-bay-front"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "detached-apartment-walkup"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 5]
 frontage_metres = [28, 64]
 depth_metres = [8, 28]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085" }
-apartment = "bay-front"
+shape = "composed"
+plans = ["bay-projection", "block", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "hipped"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.8
 parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "concrete-wall-004", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# Two end wings on the Lot line and the middle set 3 m back around a forecourt.
 [[family]]
 id = "detached-walkup-forecourt"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "detached-apartment-walkup"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 5]
 frontage_metres = [28, 64]
 depth_metres = [8, 28]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085" }
-apartment = "forecourt"
+shape = "composed"
+plans = ["forecourt", "l-shape", "bay-projection"]
+roofs = ["flat-parapet", "setback-attic", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "ribbon-band"]
+corners = ["square", "rounded", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.8
 parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
-
-# The top storey set 2.4 m back behind a railed roof terrace.
 [[family]]
 id = "detached-walkup-setback"
-palette = "apartment-plaster"
+palette = "apartment-brick"
+group = "detached-apartment-walkup"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 5]
 frontage_metres = [28, 64]
 depth_metres = [8, 28]
 
-# Two stair stacks on the street, each serving two flats a floor. Each flat has a garden door with a
-# balcony above it on every upper floor.
 [family.body]
 library = "test-street/walkup-apartments"
-facade_rule = "walkup-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-materials = { wall = "bricks-085" }
-apartment = "setback"
+shape = "composed"
+plans = ["setback-top", "stepped-terrace", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "mono-pitch"]
+facades = ["grid-frame", "ribbon-band", "timber-batten"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [18, 26]
+cladding_split = "optional"
+bay_metres = 3.8
 parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "concrete-wall-004", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada". The brick walls keep their own colour, so only the doors take these.
 [[family]]
 id = "detached-two-unit"
 palette = "two-unit-brick"
+group = "detached-apartment-two-unit"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 4]
 frontage_metres = [16, 32]
 depth_metres = [12, 28]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall" }
-apartment = "parapet"
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt", "l-shape"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A ridge along the street, hipped at each free end.
 [[family]]
 id = "detached-two-unit-hipped"
 palette = "two-unit-brick"
+group = "detached-apartment-two-unit"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 4]
 frontage_metres = [16, 32]
 depth_metres = [12, 28]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-pitched-low"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "clay-roof-tiles-02" }
-apartment = "hipped"
+shape = "composed"
+plans = ["block", "l-shape", "bay-projection", "stepped-terrace"]
+roofs = ["hipped", "half-hip", "side-gable"]
+facades = ["punched-bay", "articulated-brick", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 32]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A ridge along the street, gabled at each free end.
 [[family]]
 id = "detached-two-unit-side-gable"
 palette = "two-unit-brick"
+group = "detached-apartment-two-unit"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 4]
 frontage_metres = [16, 32]
 depth_metres = [12, 28]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-pitched-steep"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "clay-roof-tiles-02" }
-apartment = "side-gable"
+shape = "composed"
+plans = ["block", "recessed-porch", "l-shape", "bay-projection"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 38]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# The top storey inside a slate mansard lit by a dormer a bay.
 [[family]]
 id = "detached-two-unit-mansard"
 palette = "two-unit-brick"
+group = "detached-apartment-two-unit"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 4]
 frontage_metres = [16, 32]
 depth_metres = [12, 28]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "roofing-tiles-003" }
-apartment = "mansard"
-roof_hatch = true
-vents = 2
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt"]
+roofs = ["mansard", "gambrel"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay", "rounded"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 36]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
-
-# A hipped range whose middle third steps 1.2 m forward under a front gable.
 [[family]]
 id = "detached-two-unit-centre-gable"
 palette = "two-unit-brick"
+group = "detached-apartment-two-unit"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 4]
 frontage_metres = [16, 32]
 depth_metres = [12, 28]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-pitched-low"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", roof = "clay-roof-tiles-02" }
-apartment = "centre-gable"
+shape = "composed"
+plans = ["bay-projection", "forecourt", "l-shape", "stepped-terrace"]
+roofs = ["hipped", "front-gable", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [22, 32]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# A parapet range set 0.9 m back behind full-height canted bays.
 [[family]]
 id = "detached-two-unit-bay-front"
 palette = "two-unit-brick"
+group = "detached-apartment-two-unit"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 4]
 frontage_metres = [16, 32]
 depth_metres = [12, 28]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall" }
-apartment = "bay-front"
+shape = "composed"
+plans = ["bay-projection", "block", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "hipped"]
+facades = ["punched-bay", "articulated-brick", "grid-frame"]
+corners = ["square", "cantilever-balcony", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", membrane = "bitumen", roof = "roofing-tiles-003" }
 
-# Render up to "dadada".
-
-# Two end wings on the Lot line and the middle set 3 m back around a forecourt.
 [[family]]
 id = "detached-two-unit-forecourt"
-palette = "two-unit-brick"
+palette = "midrise-contemporary"
+group = "detached-apartment-two-unit"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 4]
 frontage_metres = [16, 32]
 depth_metres = [12, 28]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall" }
-apartment = "forecourt"
+shape = "composed"
+plans = ["forecourt", "l-shape", "bay-projection"]
+roofs = ["flat-parapet", "setback-attic", "half-hip"]
+facades = ["articulated-brick", "punched-bay", "ribbon-band"]
+corners = ["square", "rounded", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [20, 28]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", membrane = "bitumen", roof = "clay-roof-tiles-02" }
 
-# Render up to "dadada".
-
-# The top storey set 2.4 m back behind a railed roof terrace.
 [[family]]
 id = "detached-two-unit-setback"
-palette = "two-unit-brick"
+palette = "midrise-contemporary"
+group = "detached-apartment-two-unit"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [4, 4]
 frontage_metres = [16, 32]
 depth_metres = [12, 28]
 
-# Two tenancies split at mid-frontage. Each has a street door under a stair stack at its outer end,
-# a garden door, and a roof hatch over its stair.
 [family.body]
 library = "test-street/two-unit-apartments"
-facade_rule = "two-unit-apartment-bays"
-roof_rule = "apartment-parapet-roof"
-tile_metres = { membrane = [20.0, 20.0] }
-# Plaster is greyscale, so each scheme's wall paint colours it.
-materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall" }
-apartment = "setback"
-
-# Render up to "dadada".
-
-# ---------------------------------------------------------------------------------------------
-# The house families. Each Building draws its proportions, wall and roof materials and paints from
-# its own id, so these three forms are bases rather than repeated models. scripts/art/house-families.py
-# is the Blender reference. Library parts are glass, door, trim, frame, plinth and the shingle roof.
+shape = "composed"
+plans = ["setback-top", "stepped-terrace", "forecourt"]
+roofs = ["flat-parapet", "setback-attic", "mono-pitch"]
+facades = ["grid-frame", "ribbon-band", "timber-batten"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right", "wide-glazing"]
+pitch_degrees = [18, 26]
+cladding_split = "optional"
+bay_metres = 3.0
+parapet_metres = 0.7
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "painted-plaster-wall", membrane = "bitumen", roof = "roofing-tiles-003" }
 
 [[family]]
 id = "house-terrace"
+palette = "house-traditional"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2531,13 +2478,22 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "terrace"
-wide = true
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["staggered-row", "bay-projection", "recessed-porch", "block"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["punched-bay", "articulated-brick", "timber-batten"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 38]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-front-gables"
+palette = "house-traditional"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2547,14 +2503,23 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "front-gables"
-wide = true
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["staggered-row", "bay-projection", "recessed-porch", "l-shape"]
+roofs = ["front-gable", "side-gable", "gambrel"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+corners = ["square", "splay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [28, 42]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "bricks-088", roof = "roofing-tiles-003", membrane = "clean-asphalt" }
 
 # The bays need 24 m of frontage.
 [[family]]
 id = "house-villa"
+palette = "house-traditional"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2564,18 +2529,24 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "villa"
-wide = true
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["forecourt", "l-shape", "bay-projection", "recessed-porch"]
+roofs = ["hipped", "half-hip", "side-gable"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay", "turret"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 34]
+cladding_split = "optional"
+bay_metres = 3.4
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
-# One house on a narrow detached Lot, drawn in one of ten forms. scripts/art/house-forms.py is the
-# Blender reference. The L-plan and rear outshot draw less floor than the Building holds and the side
-# wing draws more, reaching 3 m into the side garden (docs/07-the-drawing.md). The weights favor the
-# plain gables so the rarer forms read as exceptions on a street.
+# One house on a narrow detached Lot, drawn in combinatorial composed residential forms.
+# The weights favor the plain gables so the rarer forms read as exceptions on a street.
 
 [[family]]
 id = "house-detached-side-gable"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2585,12 +2556,20 @@ weight = 3
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "terrace"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "recessed-porch", "bay-projection", "rear-outshot"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 40]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-front-gable"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2600,12 +2579,20 @@ weight = 3
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "front-gables"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "recessed-porch", "bay-projection", "l-shape"]
+roofs = ["front-gable", "side-gable", "gambrel"]
+facades = ["punched-bay", "timber-batten"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [28, 42]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "bricks-088", roof = "roofing-tiles-003", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-hipped"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2615,12 +2602,20 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "hipped"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "bay-projection", "recessed-porch", "rear-outshot"]
+roofs = ["hipped", "half-hip", "side-gable"]
+facades = ["punched-bay", "articulated-brick"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 34]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "bricks-088", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-half-hip"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2630,12 +2625,20 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "half-hip"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "recessed-porch", "bay-projection"]
+roofs = ["half-hip", "hipped", "side-gable"]
+facades = ["punched-bay", "articulated-brick", "timber-batten"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 38]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-cross-gable"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2645,12 +2648,20 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "cross-gable"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["l-shape", "bay-projection", "recessed-porch"]
+roofs = ["front-gable", "side-gable", "half-hip"]
+facades = ["punched-bay", "timber-batten", "articulated-brick"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [28, 40]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "plaster-001", wall-end = "bricks-088", roof = "roofing-tiles-003", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-saltbox"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2660,12 +2671,20 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "saltbox"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "recessed-porch", "side-wing"]
+roofs = ["saltbox", "side-gable"]
+facades = ["timber-batten", "punched-bay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [28, 40]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "painted-plaster-wall", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-gambrel"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2675,12 +2694,20 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "gambrel"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["block", "bay-projection", "recessed-porch"]
+roofs = ["gambrel", "half-hip", "side-gable"]
+facades = ["punched-bay", "timber-batten"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 36]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "bricks-088", roof = "roofing-tiles-003", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-l-plan"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2690,12 +2717,20 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "l-plan"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["l-shape", "side-wing", "recessed-porch"]
+roofs = ["side-gable", "front-gable", "hipped"]
+facades = ["punched-bay", "articulated-brick"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 38]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-rear-outshot"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2705,12 +2740,20 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "rear-outshot"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["rear-outshot", "bay-projection", "recessed-porch"]
+roofs = ["side-gable", "half-hip", "saltbox"]
+facades = ["articulated-brick", "punched-bay"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 38]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "plaster-001", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-detached-side-wing"
+palette = "house-traditional"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2720,18 +2763,26 @@ weight = 1
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "side-wing"
-tile_metres = { roof = [4.0, 4.0] }
+shape = "composed"
+plans = ["side-wing", "l-shape", "recessed-porch"]
+roofs = ["side-gable", "hipped", "half-hip"]
+facades = ["punched-bay", "timber-batten"]
+rhythms = ["symmetric", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [24, 36]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "white-planks-clean", roof = "clay-roof-tiles-02", membrane = "clean-asphalt" }
 
-# One house on a narrow detached Lot in a contemporary or mid-century form: the wide house forms below,
-# which draw a single house under 12 m. They share one place in the draw at their mean weight, so these
-# weights hold an 8-9 m Lot at 55% contemporary, 25% mid-century and 20% for the ten traditional forms
-# above (docs/07-the-drawing.md). Pavilions start at 10 m, where the link beside the pavilion has room,
-# and lift a 10-11 m Lot to 60% contemporary.
+# One house on a narrow detached Lot in a contemporary or mid-century form: grouped in
+# narrow-modern-house (pool_by_form = true) so these weights hold an 8-9 m Lot at 55% contemporary,
+# 25% mid-century and 20% for the ten traditional forms above (docs/07-the-drawing.md).
+# Pavilions start at 10 m, lifting a 10-11 m Lot to 60% contemporary.
 
 [[family]]
 id = "house-narrow-staggered-gables"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2741,11 +2792,21 @@ weight = 100
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "staggered-gables"
+shape = "composed"
+plans = ["block", "recessed-porch", "bay-projection"]
+roofs = ["front-gable", "side-gable"]
+facades = ["timber-batten", "grid-frame", "punched-bay"]
+rhythms = ["asymmetric-left", "asymmetric-right", "wide-glazing", "symmetric"]
+pitch_degrees = [28, 42]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-flat-setback"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2755,11 +2816,20 @@ weight = 100
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "flat-setback"
+shape = "composed"
+plans = ["setback-top", "recessed-porch", "bay-projection", "block"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "timber-batten", "ribbon-band"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "plaster-001", wall-end = "concrete-wall-001", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-sawtooth"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2769,11 +2839,22 @@ weight = 100
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "sawtooth"
+shape = "composed"
+plans = ["block", "recessed-porch", "rear-outshot"]
+roofs = ["sawtooth", "mono-pitch"]
+facades = ["timber-batten", "grid-frame", "ribbon-band"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "concrete-panels", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-pavilions"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2783,11 +2864,21 @@ weight = 100
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "pavilions"
+shape = "composed"
+plans = ["l-shape", "side-wing", "recessed-porch"]
+roofs = ["flat-parapet", "front-gable", "mono-pitch"]
+facades = ["grid-frame", "timber-batten", "punched-bay"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [14, 28]
+cladding_split = "optional"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-span"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2797,11 +2888,21 @@ weight = 35
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "span"
+shape = "composed"
+plans = ["block", "bay-projection", "recessed-porch"]
+roofs = ["side-gable", "half-hip"]
+facades = ["ribbon-band", "timber-batten", "punched-bay"]
+rhythms = ["wide-glazing", "symmetric", "asymmetric-left"]
+pitch_degrees = [14, 22]
+cladding_split = "always"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-butterfly"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2811,11 +2912,22 @@ weight = 35
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "butterfly"
+shape = "composed"
+plans = ["block", "recessed-porch", "bay-projection"]
+roofs = ["butterfly", "mono-pitch"]
+facades = ["ribbon-band", "grid-frame", "timber-batten"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-004", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-monopitch"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2825,11 +2937,22 @@ weight = 35
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "monopitch"
+shape = "composed"
+plans = ["block", "recessed-porch", "rear-outshot"]
+roofs = ["mono-pitch", "flat-parapet"]
+facades = ["timber-batten", "ribbon-band", "grid-frame"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "concrete-wall-001", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 [[family]]
 id = "house-narrow-low-hip"
+palette = "rowhouse-contemporary"
+group = "narrow-modern-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -2839,12 +2962,22 @@ weight = 35
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "low-hip"
+shape = "composed"
+plans = ["block", "l-shape", "recessed-porch"]
+roofs = ["hipped", "half-hip"]
+facades = ["punched-bay", "timber-batten", "ribbon-band"]
+rhythms = ["wide-glazing", "symmetric", "asymmetric-right"]
+pitch_degrees = [16, 24]
+cladding_split = "always"
+bay_metres = 3.0
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 # A Victorian brick parade under a slate gable, sashes over timber shopfronts. A corner splays its ground storey under a corbel.
 [[family]]
 id = "shop-house-victorian-gable"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -2853,13 +2986,22 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "victorian-gable"
+shape = "composed"
+plans = ["block", "bay-projection", "rear-outshot"]
+roofs = ["front-gable", "side-gable", "half-hip"]
+facades = ["punched-bay", "articulated-brick"]
+corners = ["splay", "square"]
 pitch_degrees = [34, 42]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-085", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # A gable over each shop with a canted oriel on the first floor, under clay tiles.
 [[family]]
 id = "shop-house-gabled-oriel"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -2868,13 +3010,22 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "gabled-oriel"
+shape = "composed"
+plans = ["bay-projection", "block", "rear-outshot"]
+roofs = ["front-gable", "gambrel", "side-gable"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["square", "splay"]
 pitch_degrees = [36, 44]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-085", roof = "clay-roof-tiles-02", membrane = "bitumen" }
 
 # A hipped slate roof; a corner splays all the way up and carries an octagonal turret under a spire.
 [[family]]
 id = "shop-house-turret-corner"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -2883,13 +3034,22 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "turret-corner"
+shape = "composed"
+plans = ["block", "bay-projection", "l-shape"]
+roofs = ["hipped", "half-hip", "mansard"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["turret", "splay"]
 pitch_degrees = [30, 38]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "brick-wall-001", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # A flat roof behind a corbelled cornice and a name pediment, arched windows above. A corner splays its ground storey round an iron column.
 [[family]]
 id = "shop-house-main-street"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -2898,12 +3058,21 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "main-street"
+shape = "composed"
+plans = ["block", "bay-projection", "forecourt"]
+roofs = ["flat-parapet", "mansard"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["splay", "square"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-051", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # Rendered walls under a slate mansard with a dormer over each window.
 [[family]]
 id = "shop-house-mansard"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -2912,12 +3081,21 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "mansard"
+shape = "composed"
+plans = ["block", "bay-projection", "l-shape"]
+roofs = ["mansard", "hipped"]
+facades = ["punched-bay", "articulated-brick"]
+corners = ["square", "splay"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # Interwar brick with steel windows and string courses; a corner rounds and rises into a flagpole tower.
 [[family]]
 id = "shop-house-interwar-curve"
+palette = "shop-modern"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -2926,12 +3104,21 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "interwar-curve"
+shape = "composed"
+plans = ["block", "stepped-terrace", "bay-projection"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["ribbon-band", "articulated-brick"]
+corners = ["rounded", "splay"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", roof = "roofing-tiles-003", membrane = "clean-asphalt" }
 
 # A 1960s flat roof with ribbon windows over colored panels and a deep canopy over the shops.
 [[family]]
 id = "shop-house-sixties-canopy"
+palette = "shop-modern"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -2940,12 +3127,21 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "sixties-canopy"
+shape = "composed"
+plans = ["block", "forecourt", "stepped-terrace"]
+roofs = ["flat-parapet", "mono-pitch"]
+facades = ["ribbon-band", "grid-frame"]
+corners = ["square", "cantilever-balcony"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "concrete-tile-facade", wall-end = "painted-plaster-wall", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Contemporary infill; the top storey sets back behind a glazed terrace and is clad in zinc.
 [[family]]
 id = "shop-house-setback-modern"
+palette = "shop-modern"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -2954,12 +3150,21 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "setback-modern"
+shape = "composed"
+plans = ["setback-top", "stepped-terrace", "l-shape"]
+roofs = ["setback-attic", "flat-parapet", "mono-pitch"]
+facades = ["grid-frame", "timber-batten", "ribbon-band"]
+corners = ["cantilever-balcony", "square"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "standing-seam", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Rendered walls with shuttered windows and balconettes under a deep-eaved pantile hip.
 [[family]]
 id = "shop-house-pantile-hipped"
+palette = "shop-traditional"
+group = "shop-house-parade"
 patterns = ["shop-house-parade", "high-street-block"]
 kinds = ["shopfront"]
 storeys = [2, 4]
@@ -2968,9 +3173,16 @@ depth_metres = [8, 24]
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "pantile-hipped"
+shape = "composed"
+plans = ["block", "l-shape", "rear-outshot"]
+roofs = ["hipped", "half-hip", "saltbox"]
+facades = ["punched-bay", "timber-batten"]
+corners = ["square", "splay"]
 pitch_degrees = [20, 28]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "plaster-001", roof = "clay-roof-tiles-02", membrane = "bitumen" }
 
 # ---------------------------------------------------------------------------------------------
 # The detached shop forms: one store across the ground storey of a shopfront standing alone on a
@@ -2979,6 +3191,8 @@ pitch_degrees = [20, 28]
 # A store glazed between slim piers under flats. At three storeys the top storey stands back behind a roof terrace.
 [[family]]
 id = "detached-shop-glass-base"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -2988,12 +3202,21 @@ weight = 11
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "glass-base"
+shape = "composed"
+plans = ["setback-top", "stepped-terrace", "block"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "ribbon-band"]
+corners = ["cantilever-balcony", "square"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "concrete-panels", wall-end = "standing-seam", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Steep metal gables across the frontage without eaves, glass up each gable end.
 [[family]]
 id = "detached-shop-gabled-hall"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3003,13 +3226,22 @@ weight = 11
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "gabled-hall"
-pitch_degrees = [38, 45]
+shape = "composed"
+plans = ["staggered-row", "block", "l-shape"]
+roofs = ["front-gable", "side-gable", "sawtooth"]
+facades = ["grid-frame", "timber-batten"]
+corners = ["square", "cantilever-balcony"]
+pitch_degrees = [34, 44]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "standing-seam", wall-end = "bricks-088", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # The store set back behind square piers, the flats flush with the street above them.
 [[family]]
 id = "detached-shop-colonnade"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3019,12 +3251,21 @@ weight = 11
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "colonnade"
+shape = "composed"
+plans = ["forecourt", "bay-projection", "block"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "articulated-brick"]
+corners = ["square", "cantilever-balcony"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "concrete-tile-facade", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # One low metal mono-pitch rising toward the street over a clerestory of timber and glass.
 [[family]]
 id = "detached-shop-mono-pitch"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3034,13 +3275,23 @@ weight = 11
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "mono-pitch"
-pitch_degrees = [8, 12]
+shape = "composed"
+plans = ["block", "stepped-terrace", "side-wing"]
+roofs = ["mono-pitch", "butterfly"]
+facades = ["timber-batten", "grid-frame", "ribbon-band"]
+corners = ["square", "cantilever-balcony"]
+pitch_degrees = [8, 14]
+clerestory = true
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "wood-siding-011", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # A thin flat roof, ribbon windows over colored panels, and a deep canopy that turns both corners.
 [[family]]
 id = "detached-shop-canopy"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3050,12 +3301,21 @@ weight = 10
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "canopy"
+shape = "composed"
+plans = ["block", "forecourt", "stepped-terrace"]
+roofs = ["flat-parapet", "mono-pitch"]
+facades = ["ribbon-band", "grid-frame"]
+corners = ["rounded", "square"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-tile-facade", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Shallow tiled folds across the frontage, glass in each fold's front, a canopy over the store.
 [[family]]
 id = "detached-shop-folded-plate"
+palette = "shop-modern"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3065,13 +3325,23 @@ weight = 10
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "folded-plate"
+shape = "composed"
+plans = ["block", "staggered-row", "stepped-terrace"]
+roofs = ["sawtooth", "butterfly", "mono-pitch"]
+facades = ["grid-frame", "ribbon-band"]
+corners = ["square", "splay"]
 pitch_degrees = [14, 20]
+clerestory = true
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "concrete-wall-004", wall-end = "painted-plaster-wall", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 # Brick flats over one timber shopfront, sash windows, a corbelled cornice and a name panel.
 [[family]]
 id = "detached-shop-commercial-block"
+palette = "shop-traditional"
+group = "detached-shop"
 patterns = ["detached"]
 kinds = ["shopfront"]
 storeys = [2, 3]
@@ -3081,8 +3351,15 @@ weight = 16
 
 [family.body]
 library = "test-street/corner-shops-with-flats"
-shape = "shop"
-variant = "commercial-block"
+shape = "composed"
+plans = ["block", "bay-projection", "l-shape"]
+roofs = ["flat-parapet", "hipped", "mansard"]
+facades = ["articulated-brick", "punched-bay"]
+corners = ["splay", "square"]
+ground_shops = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-085", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # ---------------------------------------------------------------------------------------------
 # The dressed workshop forms. They share one place in the draw with the panel-shed workshop above.
@@ -3090,6 +3367,8 @@ variant = "commercial-block"
 # A hipped brick yard house beside a boarded cart shed, open on posts with a loft and hoist above, under pantiles.
 [[family]]
 id = "workshop-builders-yard"
+palette = "workshop-industrial"
+group = "workshop-run"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
@@ -3097,13 +3376,23 @@ depth_metres = [12, 20]
 
 [family.body]
 library = "test-street/workshop"
-shape = "workshop"
-variant = "builders-yard"
+shape = "composed"
+plans = ["l-shape", "side-wing", "block"]
+roofs = ["hipped", "side-gable", "half-hip"]
+facades = ["punched-bay", "articulated-brick"]
 pitch_degrees = [22, 30]
+bay_metres = 4.2
+balconies = false
+industrial = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "wood-siding-005", roof = "clay-roof-tiles-02", membrane = "bitumen" }
 
 # A low side gable with a glazed clerestory monitor along its ridge, brick piers, steel windows and sometimes a works chimney.
 [[family]]
 id = "workshop-monitor"
+palette = "workshop-industrial"
+group = "workshop-run"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
@@ -3111,13 +3400,24 @@ depth_metres = [12, 20]
 
 [family.body]
 library = "test-street/workshop"
-shape = "workshop"
-variant = "monitor"
+shape = "composed"
+plans = ["block", "l-shape", "side-wing"]
+roofs = ["sawtooth", "side-gable", "mono-pitch"]
+facades = ["articulated-brick", "grid-frame"]
 pitch_degrees = [14, 22]
+clerestory = true
+bay_metres = 4.5
+balconies = false
+industrial = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-051", roof = "roofing-tiles-003", membrane = "bitumen" }
 
 # A bow roof behind a stepped rendered parapet with a name panel, speed lines and a canopied vehicle door.
 [[family]]
 id = "workshop-interwar-garage"
+palette = "workshop-industrial"
+group = "workshop-run"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
@@ -3125,12 +3425,23 @@ depth_metres = [12, 20]
 
 [family.body]
 library = "test-street/workshop"
-shape = "workshop"
-variant = "interwar-garage"
+shape = "composed"
+plans = ["block", "forecourt", "bay-projection"]
+roofs = ["flat-parapet", "mono-pitch"]
+facades = ["ribbon-band", "punched-bay"]
+corners = ["rounded", "square"]
+bay_metres = 4.8
+balconies = false
+industrial = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "rough-block-wall", roof = "corrugated-iron-02", membrane = "bitumen" }
 
 # Brown brick under a flat parapet, with roller doors, an office door under a canopy and a high strip window.
 [[family]]
 id = "workshop-parapet-roller"
+palette = "workshop-industrial"
+group = "workshop-run"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
@@ -3138,12 +3449,22 @@ depth_metres = [12, 20]
 
 [family.body]
 library = "test-street/workshop"
-shape = "workshop"
-variant = "parapet-roller"
+shape = "composed"
+plans = ["block", "l-shape", "stepped-terrace"]
+roofs = ["flat-parapet", "sawtooth"]
+facades = ["articulated-brick", "ribbon-band"]
+bay_metres = 4.6
+balconies = false
+industrial = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "bricks-066", roof = "corrugated-iron-02", membrane = "bitumen" }
 
 # A low-pitch gable front in profiled sheet over a block dado, with sectional doors and a trade counter.
 [[family]]
 id = "workshop-portal-shed"
+palette = "workshop-industrial"
+group = "workshop-run"
 kinds = ["shopfront", "officeblock"]
 storeys = [2, 2]
 frontage_metres = [28, 36]
@@ -3151,9 +3472,18 @@ depth_metres = [12, 20]
 
 [family.body]
 library = "test-street/workshop"
-shape = "workshop"
-variant = "portal-shed"
-pitch_degrees = [6, 10]
+shape = "composed"
+plans = ["block", "side-wing", "stepped-terrace"]
+roofs = ["side-gable", "mono-pitch", "sawtooth"]
+facades = ["grid-frame", "ribbon-band"]
+pitch_degrees = [6, 12]
+clerestory = true
+bay_metres = 5.0
+balconies = false
+industrial = true
+cladding_split = "optional"
+variant_pool = 8
+materials = { wall = "sheet-metal-004", wall-end = "rough-block-wall", roof = "corrugated-iron-02", membrane = "bitumen" }
 
 # A row of houses on a wide detached Lot in a contemporary or mid-century form. These and the three
 # traditional wide forms above share one place in the draw and rank their forms on each run of
@@ -3165,6 +3495,8 @@ pitch_degrees = [6, 10]
 # One steep front gable to each house without eaves, every other house set back from the street.
 [[family]]
 id = "house-staggered-gables"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3174,12 +3506,22 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "staggered-gables"
+shape = "composed"
+plans = ["staggered-row", "recessed-porch", "bay-projection"]
+roofs = ["front-gable", "side-gable"]
+facades = ["timber-batten", "grid-frame", "punched-bay"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [28, 42]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Flat roofed behind a parapet. At three storeys the top storey stands back behind a roof terrace.
 [[family]]
 id = "house-flat-setback"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3189,12 +3531,22 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "flat-setback"
+shape = "composed"
+plans = ["setback-top", "staggered-row", "forecourt", "bay-projection"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "ribbon-band", "timber-batten"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "plaster-001", wall-end = "concrete-wall-001", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # A mono-pitch to each house, all rising the same way, with a clerestory in each step.
 [[family]]
 id = "house-sawtooth"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3204,12 +3556,23 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "sawtooth"
+shape = "composed"
+plans = ["staggered-row", "recessed-porch", "block"]
+roofs = ["sawtooth", "mono-pitch"]
+facades = ["timber-batten", "grid-frame", "ribbon-band"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "concrete-panels", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # Front-gabled pavilions joined by flat-roofed links set back from the street.
 [[family]]
 id = "house-pavilions"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3219,12 +3582,23 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "pavilions"
+shape = "composed"
+plans = ["forecourt", "l-shape", "staggered-row", "recessed-porch"]
+roofs = ["front-gable", "flat-parapet", "mono-pitch"]
+facades = ["grid-frame", "timber-batten", "punched-bay"]
+corners = ["square", "cantilever-balcony"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [14, 28]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "painted-plaster-wall", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # A shallow side gable over narrow houses, with brick cross walls and panels under ribbon windows.
 [[family]]
 id = "house-span"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 2]
@@ -3234,12 +3608,22 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "span"
+shape = "composed"
+plans = ["staggered-row", "bay-projection", "block"]
+roofs = ["side-gable", "half-hip"]
+facades = ["ribbon-band", "timber-batten", "punched-bay"]
+rhythms = ["wide-glazing", "symmetric", "asymmetric-left"]
+pitch_degrees = [14, 22]
+cladding_split = "always"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # An inverted roof to each house, falling to a valley on its center line.
 [[family]]
 id = "house-butterfly"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3249,12 +3633,23 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "butterfly"
+shape = "composed"
+plans = ["staggered-row", "recessed-porch", "block"]
+roofs = ["butterfly", "mono-pitch"]
+facades = ["ribbon-band", "grid-frame", "timber-batten"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "concrete-wall-004", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # One low mono-pitch rising toward the street over a clerestory band.
 [[family]]
 id = "house-monopitch"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3264,12 +3659,23 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "monopitch"
+shape = "composed"
+plans = ["staggered-row", "recessed-porch", "block"]
+roofs = ["mono-pitch", "flat-parapet"]
+facades = ["timber-batten", "ribbon-band", "grid-frame"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "concrete-wall-001", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # A low hipped roof with deep eaves, the upper storey hung with tiles or boards.
 [[family]]
 id = "house-low-hip"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3279,12 +3685,22 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "low-hip"
+shape = "composed"
+plans = ["staggered-row", "l-shape", "recessed-porch"]
+roofs = ["hipped", "half-hip"]
+facades = ["punched-bay", "timber-batten", "ribbon-band"]
+rhythms = ["wide-glazing", "symmetric", "asymmetric-right"]
+pitch_degrees = [16, 24]
+cladding_split = "always"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "roofing-tiles-007", membrane = "clean-asphalt" }
 
 # The flat-setback row on a double-pile front, with flat-roofed outriggers to the back of the Lot.
 [[family]]
 id = "house-deep-flat"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3294,12 +3710,21 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "deep-flat"
+shape = "composed"
+plans = ["deep-outrigger", "staggered-row", "l-shape"]
+roofs = ["flat-parapet", "setback-attic"]
+facades = ["grid-frame", "ribbon-band", "timber-batten"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "plaster-001", wall-end = "concrete-wall-001", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # The staggered gables on a double-pile front, with flat-roofed outriggers.
 [[family]]
 id = "house-deep-gables"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3309,12 +3734,22 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "deep-gables"
+shape = "composed"
+plans = ["deep-outrigger", "staggered-row", "l-shape"]
+roofs = ["front-gable", "side-gable", "half-hip"]
+facades = ["timber-batten", "punched-bay", "grid-frame"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [26, 40]
+cladding_split = "optional"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "painted-plaster-wall", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # The sawtooth row on a double-pile front, with flat-roofed outriggers.
 [[family]]
 id = "house-deep-sawtooth"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 3]
@@ -3324,12 +3759,23 @@ weight = 5
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "deep-sawtooth"
+shape = "composed"
+plans = ["deep-outrigger", "staggered-row", "l-shape"]
+roofs = ["sawtooth", "mono-pitch"]
+facades = ["timber-batten", "grid-frame", "ribbon-band"]
+rhythms = ["wide-glazing", "asymmetric-left", "asymmetric-right"]
+pitch_degrees = [12, 20]
+cladding_split = "optional"
+clerestory = true
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "white-planks-clean", wall-end = "concrete-panels", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # The span row on a double-pile front, with flat-roofed outriggers.
 [[family]]
 id = "house-deep-span"
+palette = "rowhouse-contemporary"
+group = "wide-house"
 patterns = ["detached"]
 kinds = ["dwelling"]
 storeys = [1, 2]
@@ -3339,8 +3785,16 @@ weight = 2
 
 [family.body]
 library = "test-street/rowhouses"
-shape = "house"
-variant = "deep-span"
+shape = "composed"
+plans = ["deep-outrigger", "staggered-row", "l-shape"]
+roofs = ["side-gable", "half-hip"]
+facades = ["ribbon-band", "timber-batten", "punched-bay"]
+rhythms = ["wide-glazing", "symmetric", "asymmetric-left"]
+pitch_degrees = [14, 22]
+cladding_split = "always"
+bay_metres = 3.2
+variant_pool = 8
+materials = { wall = "bricks-088", wall-end = "white-planks-clean", roof = "standing-seam", membrane = "clean-asphalt" }
 
 # A mansion on a wide detached Lot, drawn in one of eleven US styles. scripts/art/mansion-forms.py is the
 # Blender reference. Each draws a plan from its style's grammar (U, H, T, L, ell, angled wing or court)

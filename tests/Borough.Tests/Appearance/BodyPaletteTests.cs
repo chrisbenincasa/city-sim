@@ -58,8 +58,9 @@ public sealed class BodyPaletteTests
     public void Geometry_key_normalizes_terrace_index_to_parity_and_drops_houses_count()
     {
         StylePreset preset = LoadTestStreet();
+        StylePreset warmStone = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "warm-stone")).Preset!;
         FamilyBody terrace = preset.Families.Single(f => f.Id == "rowhouses").Body!;
-        FamilyBody apartment = preset.Families.Single(f => f.Id == "corridor-apartments-hipped").Body!;
+        FamilyBody apartment = warmStone.Families.Single(f => f.Id == "corridor-apartments-hipped").Body!;
 
         TerracePlace a = BodyGeometryKey.NormalizeTerrace(terrace, new TerracePlace(31, 0, 3));
         TerracePlace b = BodyGeometryKey.NormalizeTerrace(terrace, new TerracePlace(30, 2, 6));

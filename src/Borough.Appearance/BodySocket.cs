@@ -19,6 +19,18 @@ public enum BodySocketKind : byte
     CivicCupola,
     HospitalHelipad,
     PodiumTree,
+    PorchGable,
+    PorchVeranda,
+    PorchModernBox,
+    StoopSteps,
+    DormerGable,
+    DormerShed,
+    ChimneyBrickStack,
+    ChimneyModernFlue,
+    BayWindowCanted,
+    BayWindowBox,
+    BalconyJuliet,
+    BalconyCantilever,
 }
 
 /// <summary>

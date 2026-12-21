@@ -37,6 +37,8 @@ public static partial class FamilyBodyBuilder
                     bool alongY = s.D >= s.W;
                     HipGable(w, s, s.End, alongY, 0f, 0f, alongY ? X : Y, alongY ? Y : X, H, s.Pitch,
                         form == HouseVariant.Hipped ? 1f : .35f, front: true, back: true);
+                    float ridgeZ = H + ((alongY ? X : Y) * MathF.Tan(s.Pitch * MathF.PI / 180f));
+                    Chimney(w, s, s.Side * MathF.Min(X * .35f, 1.4f), Y * .18f, .76f, .76f, H + .3f, MathF.Min(ridgeZ + .95f, H + 14.5f));
                     break;
                 }
 
@@ -46,6 +48,8 @@ public static partial class FamilyBodyBuilder
                     HipGable(w, s, s.End, alongY: false, 0f, 0f, Y, X, H, s.Pitch, 0f, front: true, back: true);
                     float a = MathF.Min(2.4f, X * .6f);
                     HipGable(w, s, m.Wall, alongY: true, s.Side * (X - a), -Y / 2f, a, Y / 2f, H, s.WingPitch, 0f, front: true, back: false);
+                    float ridgeZ = H + (Y * MathF.Tan(s.Pitch * MathF.PI / 180f));
+                    Chimney(w, s, -s.Side * MathF.Min(X * .38f, 1.5f), Y * .20f, .76f, .76f, H + .3f, MathF.Min(ridgeZ + .9f, H + 14.5f));
                     break;
                 }
 
@@ -110,6 +114,13 @@ public static partial class FamilyBodyBuilder
         }
 
         w.Box(new Vector3(x0 - .05f, y0 - .05f, 0f), new Vector3(x1 + .05f, y1 + .05f, PlinthHeight), HouseLook.Plinth);
+        if (front && ends)
+        {
+            foreach (float px in (ReadOnlySpan<float>)[x0 + .12f, x1 - .12f])
+            {
+                w.Box(new Vector3(px - .04f, y0 - .08f, PlinthHeight), new Vector3(px + .04f, y0, height), s.Trim);
+            }
+        }
     }
 
     /// <summary>
@@ -117,8 +128,31 @@ public static partial class FamilyBodyBuilder
     /// wall rectangle 2A across and 2L along. k = 0 is a gable, 1 a full hip, and between is a half-hip.
     /// </summary>
     private static void HipGable(Writer w, HouseLook s, string wall, bool alongY, float cx, float cy, float A, float L, float H,
-        float pitch, float k, bool front, bool back) =>
+        float pitch, float k, bool front, bool back)
+    {
         HipGable(w, s.Roof, wall, alongY, cx, cy, A, L, H, pitch, k, front, back, HouseEaves);
+        // Add ridge cap and eaves trim gutters staying strictly inside the ±0.48 m lot margin.
+        Vector3 P(float a, float l, float z) => alongY ? new Vector3(cx + a, cy + l, z) : new Vector3(cx + l, cy + a, z);
+        float t = MathF.Tan(pitch * MathF.PI / 180f);
+        float top = H + (A * t), low = H - (HouseEaves * t);
+        float ae = A + HouseEaves, le = L + HouseEaves;
+        float zk = k >= 1f ? low : top - (k * (top - low));
+        float ak = k >= 1f ? ae : (top - zk) / t;
+        float ry = MathF.Max(0f, le - ak);
+        if (ry > .05f)
+        {
+            RidgeCap(w, s.Roof, P(0f, -ry, top), P(0f, ry, top));
+        }
+
+        foreach (float side in (ReadOnlySpan<float>)[-1f, 1f])
+        {
+            Vector3 outDir = alongY ? new Vector3(side, 0f, 0f) : new Vector3(0f, side, 0f);
+            Vector3 p0 = P(side * ae, -le, low);
+            Vector3 p1 = P(side * ae, le, low);
+            Vector3 drop = (outDir * .05f) - new Vector3(0f, 0f, .05f);
+            w.Beam(p0 + drop, p1 + drop, outDir * .045f, new Vector3(0f, 0f, .055f), s.Trim);
+        }
+    }
 
     /// <param name="eaves">How far the roof oversails the walls on every side.</param>
     private static void HipGable(Writer w, string roof, string wall, bool alongY, float cx, float cy, float A, float L, float H,
@@ -170,6 +204,9 @@ public static partial class FamilyBodyBuilder
             float x = f * X;
             Shape(w, s.End, [new(x, -Y, rearH), new(x, Y, rearH), new(x, Y, rearLow), new(x, ridge, top), new(x, -Y, H)], new Vector3(f, 0f, 0f));
         }
+
+        RidgeCap(w, s.Roof, new Vector3(-ends, ridge, top), new Vector3(ends, ridge, top));
+        Chimney(w, s, s.Side * MathF.Min(X * .32f, 1.2f), ridge + .35f, .76f, .76f, H + .2f, top + .95f);
     }
 
     /// <summary>One storey fewer of wall; the top floor lives inside the gambrel, lit from the ends and often a shed dormer.</summary>
