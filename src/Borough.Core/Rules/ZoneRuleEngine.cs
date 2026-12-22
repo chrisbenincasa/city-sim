@@ -226,9 +226,9 @@ public sealed class ZoneRuleEngine
     /// <param name="tick">The Tick being run, which is both the trigger test and the sample's key.</param>
     public void Sweep(Ticks tick)
     {
-        _world.BeginLandSaleSweep();
+        _world.LandMarket.BeginSweep();
         try { SweepRules(tick); }
-        finally { _world.EndLandSaleSweep(); }
+        finally { _world.LandMarket.EndSweep(); }
     }
 
     private void SweepRules(Ticks tick)
@@ -893,10 +893,10 @@ public sealed class ZoneRuleEngine
         }
 
         if (!definition.ReadsDemand && _world.UnplacedPool.Count == 0) { return; }
-        if (!_world.CanFinanceConstruction(lot, _world.Lots.FloorTiles(lot))) { return; }
+        if (!_world.LandMarket.CanFinanceConstruction(lot, _world.Lots.FloorTiles(lot))) { return; }
         if (definition.ReadsDemand && !Demanded(definition, lot, tick)) { return; }
 
-        if (!_world.FinanceConstruction(lot, _world.Lots.FloorTiles(lot), tick)) { return; }
+        if (!_world.LandMarket.FinanceConstruction(lot, _world.Lots.FloorTiles(lot), tick)) { return; }
 
         _world.CreateBuilding(_world.Lots.Rows.At(lot), definition.Kind, tick, _key, zoned: true);
 

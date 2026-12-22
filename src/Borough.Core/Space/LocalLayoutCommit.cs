@@ -20,7 +20,7 @@ internal static class LocalLayoutCommit
             LocalLayoutCheck check = LocalLayout.Revalidate(world, proposal);
             if (!check.Accepted) { return check; }
         }
-        LocalLayoutCheck ownership = world.AssemblyOwner(proposal, out int owner);
+        LocalLayoutCheck ownership = world.LandMarket.AssemblyOwner(proposal, out int owner);
         if (!ownership.Accepted) { return ownership; }
         if (!Prepare(world, proposal)) { return new(LocalLayoutRefusal.Storage); }
 
@@ -29,9 +29,9 @@ internal static class LocalLayoutCommit
         if (zoned && world.Rules.Lots.LandSales)
         {
             HousingConstruction.ProposalCost(world, proposal, out Money land, out Money charge);
-            buyer = world.ConstructionBuyer(world.Lots.Rows.Resolve(door.Handle), owner, land, charge, world.Tick, draw: true);
+            buyer = world.LandMarket.ConstructionBuyer(world.Lots.Rows.Resolve(door.Handle), owner, land, charge, world.Tick, draw: true);
             if (buyer == Rows.NoSlot) { return new(LocalLayoutRefusal.NoCapital); }
-            world.PayConstruction(buyer, owner, land, charge, world.Tick);
+            world.LandMarket.PayConstruction(buyer, owner, land, charge, world.Tick);
         }
 
         // The merged Lot keeps the door's Address, so read its saved frontage before the sources go.

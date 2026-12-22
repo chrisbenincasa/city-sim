@@ -557,6 +557,7 @@ public sealed partial class World
         // a tenancy hold a World and not each other -- BusinessAccounts' position, one door along.
         Arrears = new RentAccounts(this);
         Settlement = new MoneySettlement(this);
+        LandMarket = new LandMarket(this);
 
         WorldInvariants.RegisterAll(Invariants);
 
@@ -1517,7 +1518,7 @@ public sealed partial class World
     }
 
     /// <summary>The one conserved Resource a Ruleset declares, or none.</summary>
-    private static ResourceId MoneyResourceOf(Ruleset rules)
+    internal static ResourceId MoneyResourceOf(Ruleset rules)
     {
         for (int raw = 1; raw <= rules.ResourceCount; raw++)
         {
@@ -2004,6 +2005,9 @@ public sealed partial class World
 
     /// <summary>Every movement of Money, and the flow accounting the instruments read.</summary>
     public MoneySettlement Settlement { get; }
+
+    /// <summary>Land pricing, construction financing, departure sales, and periodic city Lot sales.</summary>
+    public LandMarket LandMarket { get; }
 
     /// <summary>
     /// The State Hash: every saved column of every table, folded through slice 2's <c>mix</c>.
@@ -2510,7 +2514,7 @@ public sealed partial class World
     {
         return Rules.Lots.DemolitionPricePerTile.Raw == 0 || Displaced(buildingSlot) == 0
             || !Lots.Rows.TryResolve(Buildings.Lot[buildingSlot], out int lot)
-            ? Money.Zero : LandPrice(lot);
+            ? Money.Zero : LandMarket.LandPrice(lot);
     }
 
     /// <summary>
@@ -4317,7 +4321,7 @@ public sealed partial class World
     private void Emigrate(Handle<Household> household, int slot, MapEdge destination)
     {
         // The sale proceeds land in the balance, so they leave the city with it.
-        SellOnDeparture(slot, Tick);
+        LandMarket.SellOnDeparture(slot, Tick);
 
         // Before DestroyHousehold, because that frees the Bin -- and reading the level afterwards
         // would read a freed row. The supply is written here rather than inside DestroyHousehold on

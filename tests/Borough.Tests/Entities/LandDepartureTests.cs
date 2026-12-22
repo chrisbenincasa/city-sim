@@ -34,8 +34,8 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         int lot = world.Lots.Rows.Resolve(lots[0]);
         var tenant = Household(world, lots[0], 100_000);
         var owner = Landowner(world, lots[0], 50);
-        long price = world.LotPrice(lot).Raw;
-        Assert.True(price > world.LandPrice(lot).Raw, "A built Lot's price includes its floor.");
+        long price = world.LandMarket.LotPrice(lot).Raw;
+        Assert.True(price > world.LandMarket.LandPrice(lot).Raw, "A built Lot's price includes its floor.");
         long issued = Issued(world);
 
         world.Depart(owner);
@@ -55,7 +55,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         var stranger = Household(world, lots[0], 100_000);
         world.Unplace(stranger);
         var owner = Landowner(world, lots[0], 1_000_000);
-        long price = world.LotPrice(lot).Raw;
+        long price = world.LandMarket.LotPrice(lot).Raw;
 
         world.Depart(owner);
 
@@ -92,7 +92,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         var owner = Landowner(world, lots[0], 50);
         int vacant = world.Lots.Rows.Resolve(lots[1]);
         world.SetLotLandowner(vacant, owner);
-        long price = world.LotPrice(world.Lots.Rows.Resolve(lots[0])).Raw + world.LandPrice(vacant).Raw;
+        long price = world.LandMarket.LotPrice(world.Lots.Rows.Resolve(lots[0])).Raw + world.LandMarket.LandPrice(vacant).Raw;
         long issued = Issued(world);
 
         world.Depart(owner);
@@ -110,9 +110,9 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         int first = world.Lots.Rows.Resolve(lots[0]);
         int second = world.Lots.Rows.Resolve(lots[1]);
         int third = world.Lots.Rows.Resolve(lots[2]);
-        long firstPrice = world.LotPrice(first).Raw;
-        long secondPrice = world.LotPrice(second).Raw;
-        long thirdPrice = world.LotPrice(third).Raw;
+        long firstPrice = world.LandMarket.LotPrice(first).Raw;
+        long secondPrice = world.LandMarket.LotPrice(second).Raw;
+        long thirdPrice = world.LandMarket.LotPrice(third).Raw;
 
         // Give the buyer enough capital (including 10 reserve) to afford the first and second Lots,
         // leaving the third Lot unsold so departure mixes sold and unsold Lots on one walk.
@@ -185,14 +185,14 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         var (world, lots) = City(Sales + "\ncity_sale_interval_days = 2");
         int lot = world.Lots.Rows.Resolve(lots[0]), other = world.Lots.Rows.Resolve(lots[4]);
         var tenant = Household(world, lots[0], 100_000);
-        long price = world.LotPrice(lot).Raw + world.LotPrice(other).Raw;
+        long price = world.LandMarket.LotPrice(lot).Raw + world.LandMarket.LotPrice(other).Raw;
         long treasury = world.TreasuryBalance()!.Value.Raw;
 
-        world.SellCityLots(new Ticks((ulong)Ticks.PerDay));
-        world.SellCityLots(new Ticks((ulong)(2 * Ticks.PerDay) + 1));
+        world.LandMarket.SellCityLots(new Ticks((ulong)Ticks.PerDay));
+        world.LandMarket.SellCityLots(new Ticks((ulong)(2 * Ticks.PerDay) + 1));
         Assert.True(world.Lots.IsCityHeld(lot));
 
-        world.SellCityLots(new Ticks((ulong)(2 * Ticks.PerDay)));
+        world.LandMarket.SellCityLots(new Ticks((ulong)(2 * Ticks.PerDay)));
 
         Assert.Equal(tenant, world.Lots.Landowner[lot]);
         Assert.Equal(tenant, world.Lots.Landowner[other]);
@@ -213,7 +213,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         for (ulong day = 0; day < 16; day++)
         {
             world.SetLotLandowner(lot, default);
-            Assert.True(world.SellLot(lot, Rows.NoSlot, new Ticks(day * (ulong)Ticks.PerDay)));
+            Assert.True(world.LandMarket.SellLot(lot, Rows.NoSlot, new Ticks(day * (ulong)Ticks.PerDay)));
             Assert.Equal(tenant, world.Lots.Landowner[lot]);
         }
         Assert.Equal(10_000_000, Balance(world, stranger));
@@ -227,7 +227,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         Household(world, lots[0], 100_000);
         ulong before = world.HashState();
 
-        world.SellCityLots(Ticks.Zero);
+        world.LandMarket.SellCityLots(Ticks.Zero);
 
         Assert.True(world.Lots.IsCityHeld(world.Lots.Rows.Resolve(lots[0])));
         Assert.Equal(before, world.HashState());
@@ -265,7 +265,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         int debtorSlot = world.Households.Rows.Resolve(debtor);
         long debt = world.Households.RentDebt[debtorSlot].Raw;
 
-        Assert.True(world.SellLot(row, Rows.NoSlot, world.Tick));
+        Assert.True(world.LandMarket.SellLot(row, Rows.NoSlot, world.Tick));
         Assert.Equal(buyer, world.Lots.Landowner[row]);
         long before = Balance(world, buyer);
         world.Endow(debtor, new Money(debt));
@@ -309,7 +309,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
 
         var buyer = world.CreateHousehold(dwelling, lifeStage: 0);
         world.Endow(buyer, new Money(1_000_000));
-        long price = world.LotPrice(lot).Raw;
+        long price = world.LandMarket.LotPrice(lot).Raw;
         long issued = Issued(world);
         while (world.Households.Rows.TryResolve(owner, out _) && world.Tick.Raw < limit) { simulation.Step(TickInput.Empty); }
 
@@ -330,9 +330,9 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         world.Settlement.PayOutside(purse, savings, MoneyChannel.Departure, world.Tick);
         world.Endow(debtor, new Money(1_000_000));
         long treasury = world.TreasuryBalance()!.Value.Raw;
-        long price = world.LotPrice(row).Raw;
+        long price = world.LandMarket.LotPrice(row).Raw;
 
-        Assert.True(world.SellLot(row, Rows.NoSlot, world.Tick));
+        Assert.True(world.LandMarket.SellLot(row, Rows.NoSlot, world.Tick));
         Assert.Equal(debtor, world.Lots.Landowner[row]);
         Assert.True(world.Households.RentDebt[slot].Raw > 0);
         ulong next = (world.Tick.Raw / (ulong)Ticks.PerDay + 1) * (ulong)Ticks.PerDay;
@@ -434,8 +434,8 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
             long a = 0, b = 0;
             for (int turn = 0; turn < 2; turn++)
             {
-                if (((i + turn) & 1) == 0) { a = Time(() => enabled.SellCityLots(tick)); }
-                else { b = Time(() => absent.SellCityLots(tick)); }
+                if (((i + turn) & 1) == 0) { a = Time(() => enabled.LandMarket.SellCityLots(tick)); }
+                else { b = Time(() => absent.LandMarket.SellCityLots(tick)); }
             }
             worstPoorPass = long.Max(worstPoorPass, a);
             totalPoorPass += a - b;
@@ -480,16 +480,16 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         int stepSeller = 0;
         while (!enabled.Households.Rows.IsLive(stepSeller)) { stepSeller++; }
         enabled.SetLotLandowner(built[0], enabled.Households.Rows.At(stepSeller));
-        saleStep = Time(() => enabled.SellOnDeparture(stepSeller, enabled.Tick));
-        long maximumPass = Time(() => enabled.MaximumCapitalHousehold());
-        long lotScan = Time(() => enabled.SellOnDeparture(stepSeller, enabled.Tick));
+        saleStep = Time(() => enabled.LandMarket.SellOnDeparture(stepSeller, enabled.Tick));
+        long maximumPass = Time(() => enabled.LandMarket.MaximumCapitalHousehold());
+        long lotScan = Time(() => enabled.LandMarket.SellOnDeparture(stepSeller, enabled.Tick));
         int sold = built[1];
-        long priceRead = Time(() => enabled.LotPrice(sold));
+        long priceRead = Time(() => enabled.LandMarket.LotPrice(sold));
 
         int cityBuilt = Enumerable.Range(0, enabled.Lots.Rows.SlotCount).Count(r => enabled.Lots.Rows.IsLive(r) && !enabled.Lots.IsVacant(r) && enabled.Lots.IsCityHeld(r));
-        long richPass = Time(() => enabled.SellCityLots(new Ticks(40UL * (ulong)Ticks.PerDay)));
+        long richPass = Time(() => enabled.LandMarket.SellCityLots(new Ticks(40UL * (ulong)Ticks.PerDay)));
         int unsold = Enumerable.Range(0, enabled.Lots.Rows.SlotCount).Count(r => enabled.Lots.Rows.IsLive(r) && !enabled.Lots.IsVacant(r) && enabled.Lots.IsCityHeld(r));
-        long settledPass = Time(() => enabled.SellCityLots(new Ticks(41UL * (ulong)Ticks.PerDay)));
+        long settledPass = Time(() => enabled.LandMarket.SellCityLots(new Ticks(41UL * (ulong)Ticks.PerDay)));
         Conserved(enabled);
 
         output.WriteLine($"100,000-target generated minimal city; seed 62002; Citizens={enabled.Citizens.Rows.LiveCount}; Households={enabled.Households.Rows.LiveCount}; Lots={enabled.Lots.Rows.LiveCount}; threads=1; host load uncontrolled.");

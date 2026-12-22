@@ -71,7 +71,7 @@ public static class HousingConstruction
                         site.Width - 2 * form.Setback, site.Height - 2 * form.Setback);
                     var plan = new LocalBuildingPlan(kind, form.Pattern, footprint, form.Storeys);
                     if (!LocalLayout.Evaluate(world, sources.AsSpan(from, length), plan, out var proposal).Accepted) { continue; }
-                    if (!world.AssemblyOwner(proposal!, out _).Accepted) { continue; }
+                    if (!world.LandMarket.AssemblyOwner(proposal!, out _).Accepted) { continue; }
                     bool duplicate = false;
                     for (int i = 0; i < count; i++)
                     { if (candidates[i]!.Site == site && candidates[i]!.Building == plan) { duplicate = true; break; } }
@@ -173,9 +173,9 @@ public static class HousingConstruction
     internal static void ProposalCost(World world, LocalLayoutProposal proposal, out Money land, out Money charge)
     {
         LocalLot door = proposal.Sources[0];
-        land = world.LandPrice(new Tiles(door.East), new Tiles(door.North),
+        land = world.LandMarket.LandPrice(new Tiles(door.East), new Tiles(door.North),
             (long)proposal.Building.Footprint.Width * proposal.Building.Footprint.Height);
-        charge = world.ConstructionCharge(proposal.FloorTiles);
+        charge = world.LandMarket.ConstructionCharge(proposal.FloorTiles);
     }
 
     /// <summary>
@@ -196,15 +196,15 @@ public static class HousingConstruction
             measured = true;
             int source = world.Lots.Rows.Resolve(proposal.Sources[0].Handle);
             ProposalCost(world, proposal, out Money land, out Money charge);
-            return world.ConstructionBuyer(source, world.Lots.LandownerOn(source), land, charge,
+            return world.LandMarket.ConstructionBuyer(source, world.Lots.LandownerOn(source), land, charge,
                 world.Tick, draw: false, capitalBuyer) != Rows.NoSlot;
         }
 
         if (world.ConstructionPermission(lot, definition.Admits) == PermissionRefusal.None)
         {
             measured = true;
-            return world.ConstructionBuyer(lot, world.Lots.LandownerOn(lot), world.LandPrice(lot),
-                world.ConstructionCharge(world.Lots.FloorTiles(lot)), world.Tick, draw: false, capitalBuyer) != Rows.NoSlot;
+            return world.LandMarket.ConstructionBuyer(lot, world.Lots.LandownerOn(lot), world.LandMarket.LandPrice(lot),
+                world.LandMarket.ConstructionCharge(world.Lots.FloorTiles(lot)), world.Tick, draw: false, capitalBuyer) != Rows.NoSlot;
         }
 
         return false;

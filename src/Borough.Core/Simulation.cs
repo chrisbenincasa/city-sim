@@ -1856,7 +1856,7 @@ public sealed class Simulation
         _lastRent = _rent.Sweep(tick);
 
         // Behind rent, so the Day's rent on a Lot reaches the city before the Lot is sold.
-        _world.SellCityLots(tick);
+        _world.LandMarket.SellCityLots(tick);
 
         // Behind the subsidies, so a treasury short of both pays its people before its roads.
         if (tick.Raw % (ulong)Ticks.PerDay == 0)

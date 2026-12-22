@@ -739,7 +739,7 @@ public static class Evidence
     public static LotEvidence[] OfLots(World world)
     {
         ArgumentNullException.ThrowIfNull(world);
-        int richest = world.Rules.Lots.LandSales ? world.MaximumCapitalHousehold() : Rows.NoSlot;
+        int richest = world.Rules.Lots.LandSales ? world.LandMarket.MaximumCapitalHousehold() : Rows.NoSlot;
         var evidence = new LotEvidence[world.Lots.Rows.LiveCount];
         int count = 0;
         for (int lot = 0; lot < world.Lots.Rows.SlotCount; lot++)
