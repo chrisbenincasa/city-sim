@@ -90,7 +90,7 @@ public partial class Main
 
         for (int slot = 0; slot < rows.SlotCount; slot++)
         {
-            if (!_world.IsPrecinct(slot))
+            if (!_world.UnitLayout.IsPrecinct(slot))
             {
                 continue;
             }

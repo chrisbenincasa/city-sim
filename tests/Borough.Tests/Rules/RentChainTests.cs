@@ -165,9 +165,9 @@ public sealed class RentChainTests
         int aSlot = world.Households.Rows.Resolve(a);
 
         Assert.True(world.Lots.IsCityHeld(world.Lots.Rows.Resolve(ground)));
-        Assert.Equal(Daily, world.ResidentRent(aSlot).Raw);
-        Assert.Equal(Daily, world.ResidentRent(bSlot).Raw);
-        Assert.Equal(Daily, world.ResidentRent(cSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, aSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, bSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, cSlot).Raw);
 
         // One Tick, which is Day 0's boundary and the only charge in this test.
         simulation.Step(TickInput.Empty);
@@ -494,7 +494,7 @@ public sealed class RentChainTests
         // One Day's rent for one of them is all the money in the city.
         world.Endow(a, new Money(daily));
 
-        Assert.Equal(daily, world.ResidentRent(aSlot).Raw);
+        Assert.Equal(daily, RentPricing.ResidentRent(world, aSlot).Raw);
 
         simulation.Step(TickInput.Empty);
 
@@ -618,8 +618,8 @@ public sealed class RentChainTests
         world.Households.RentDebt[aSlot] = new Money(100);
         world.Households.RentDebt[bSlot] = new Money(100);
 
-        Assert.Equal(Daily, world.ResidentRent(aSlot).Raw);
-        Assert.Equal(Daily, world.ResidentRent(bSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, aSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, bSlot).Raw);
 
         long cash = Purse(world, aSlot) + Purse(world, bSlot) + Treasury(world);
 

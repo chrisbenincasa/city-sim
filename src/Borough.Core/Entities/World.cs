@@ -553,6 +553,7 @@ public sealed partial class World
         LandMarket = new LandMarket(this);
         Hydrology = new Space.Hydrology(this);
         UtilityNetwork = new Space.UtilityNetwork(this);
+        UnitLayout = new Space.UnitLayout(this);
 
         WorldInvariants.RegisterAll(Invariants);
 
@@ -2010,6 +2011,9 @@ public sealed partial class World
     /// <summary>Delivered-Utility network settlement, max-flow transmission, reserves, and imports.</summary>
     public Space.UtilityNetwork UtilityNetwork { get; }
 
+    /// <summary>Commercial building form dispatch, Unit raising/reshaping, and Unit tenancy lifecycle.</summary>
+    public Space.UnitLayout UnitLayout { get; }
+
     /// <summary>
     /// The State Hash: every saved column of every table, folded through slice 2's <c>mix</c>.
     /// </summary>
@@ -2267,7 +2271,7 @@ public sealed partial class World
         if (premised)
         {
             BuildingBusinesses.InsertOrdered(buildingSlot, slot);
-            LetUnit(buildingSlot, slot);
+            UnitLayout.LetUnit(buildingSlot, slot);
         }
 
         return handle;
@@ -4471,7 +4475,7 @@ public sealed partial class World
         UnfitBusiness(business);
         BumpSellerTopology();
 
-        VacateUnit(slot);
+        UnitLayout.VacateUnit(slot);
         Businesses.Building[slot] = default;
 
         // The tenancy ends, so the rent debt ends with it -- Unplace's own line and its reason, one
@@ -4550,7 +4554,7 @@ public sealed partial class World
 
         Businesses.Building[slot] = premises;
         BuildingBusinesses.InsertOrdered(buildingSlot, slot);
-        LetUnit(buildingSlot, slot);
+        UnitLayout.LetUnit(buildingSlot, slot);
 
         // Its Bins and its Rules, which live exactly as long as this tenancy (adr/0166). After the
         // handle is written, because FitBusiness reads it to find the kind that declares the
@@ -4667,7 +4671,7 @@ public sealed partial class World
             BuildingBusinesses.Remove(buildingSlot, slot);
         }
 
-        VacateUnit(slot);
+        UnitLayout.VacateUnit(slot);
 
         // ⚠ THE STAFF COME OFF THE LIST AND THEIR HANDLES ARE LEFT TO GO STALE, which is the split
         // that matters. The list is (derived AND rebuilt) and threads Citizens.WorkerNext through the
@@ -5213,7 +5217,7 @@ public sealed partial class World
         // Before anything below that reads a Lot's floor.
         Lots.RebuildPodiums(Rules.Lots, Key);
 
-        RebuildUnits();
+        UnitLayout.RebuildUnits();
 
         // Rebuild the derived composition lookup and per-edge lists from saved live rows.
         HinterlandPopulation.RebuildIndexes(Hinterlands);
@@ -6078,7 +6082,7 @@ public sealed partial class World
         // the Tick that starts the age.
         Buildings.MarkRaised(Buildings.Rows.Resolve(building), now);
 
-        RaiseUnits(Buildings.Rows.Resolve(building));
+        UnitLayout.RaiseUnits(Buildings.Rows.Resolve(building));
         Fit(building, kind, now, key, constructing: true, zoned);
         BumpSellerTopology();
         CivicOccupancy.InvalidateHealthBuildings();
@@ -6488,7 +6492,7 @@ public sealed partial class World
     /// </para>
     /// </remarks>
     /// <returns>How many Rule Instances were armed.</returns>
-    private int FitBusiness(Handle<Business> business)
+    internal int FitBusiness(Handle<Business> business)
     {
         int slot = Businesses.Rows.Resolve(business);
         Handle<Building> premises = Businesses.Building[slot];
@@ -7857,12 +7861,7 @@ public sealed partial class World
         KindDefinition declaration = Rules.Kind(kind);
 
         occupants = !(declaration.Houses || declaration.Premises) ? 0
-            : IsTradeCentre(buildingSlot) ? CentreUnitCount(buildingSlot)
-            : IsShopHouse(buildingSlot) ? 1 + ShopHouseHomes(buildingSlot)
-            : IsSupermarket(buildingSlot) || IsPadSite(buildingSlot) || IsSalesYard(buildingSlot) ? 1
-            : IsDepartmentStore(buildingSlot) ? DepartmentStoreUnitCount(buildingSlot)
-            : IsPrecinct(buildingSlot) ? PrecinctUnitCount(buildingSlot)
-            : IsMarketHall(buildingSlot) ? MarketHallUnitCount(buildingSlot)
+            : UnitLayout.TryCommercialOccupancy(buildingSlot, out int commercial) ? commercial
             : CapacityRuleset.Holds(FloorTilesOf(buildingSlot), Rules.Capacity.FloorTilesPerOccupant);
 
         return true;
@@ -8202,15 +8201,15 @@ public sealed partial class World
         // F1). Before the split this could not arise -- a ceiling above zero implied `tenanted`,
         // which implied housing -- and anything sizing a city off this would now count an office
         // block's tenancies as homes and build too few of the real ones.
-        if (!Rules.Kind(kind).Houses || IsShopOnly(buildingSlot))
+        if (!Rules.Kind(kind).Houses || UnitLayout.IsShopOnly(buildingSlot))
         {
             households = 0;
             return true;
         }
 
-        if (IsShopHouse(buildingSlot))
+        if (UnitLayout.IsShopHouse(buildingSlot))
         {
-            households = ShopHouseHomes(buildingSlot);
+            households = UnitLayout.ShopHouseHomes(buildingSlot);
             return true;
         }
 
@@ -8326,9 +8325,9 @@ public sealed partial class World
     public bool HasRoomForHousehold(int buildingSlot) =>
         Rules.Declares(Buildings.Kind[buildingSlot])
         && Rules.Kind(Buildings.Kind[buildingSlot]).Houses
-        && !IsShopOnly(buildingSlot)
+        && !UnitLayout.IsShopOnly(buildingSlot)
         && HasRoom(buildingSlot)
-        && (!IsShopHouse(buildingSlot) || Occupants.Length(buildingSlot) < ShopHouseHomes(buildingSlot));
+        && (!UnitLayout.IsShopHouse(buildingSlot) || Occupants.Length(buildingSlot) < UnitLayout.ShopHouseHomes(buildingSlot));
 
     /// <summary>
     /// Whether a <b>Business</b> may take premises in <paramref name="buildingSlot"/> right now.
@@ -8342,7 +8341,7 @@ public sealed partial class World
         Rules.Declares(Buildings.Kind[buildingSlot])
         && Rules.Kind(Buildings.Kind[buildingSlot]).Premises
         && HasRoom(buildingSlot)
-        && HasVacantUnit(buildingSlot);
+        && UnitLayout.HasVacantUnit(buildingSlot);
 
     /// <summary>
     /// How many tenants of <em>any</em> kind <paramref name="buildingSlot"/> holds — Households and
@@ -8466,7 +8465,7 @@ public sealed partial class World
 
         }
 
-        ReshapeUnits();
+        UnitLayout.ReshapeUnits();
 
         // 🔴 THE JOBS CEILING MOVED OUT OF THE BUILDING LOOP, and it had to. It used to sit inside it,
         // passing Buildings.Kind[slot] to TryDeclaredJobs and indexing Workers by a Building slot --
@@ -8622,7 +8621,7 @@ public sealed partial class World
 
         // The floor of the Unit the Business holds, so a bigger Unit employs more. An unpremised
         // Business holds no Unit and so has no posts: nobody works somewhere that does not exist yet.
-        int floor = UnitFloorOf(businessSlot);
+        int floor = UnitLayout.UnitFloorOf(businessSlot);
 
         jobs = floor <= 0 ? 0 : CapacityRuleset.Holds(floor, Rules.Capacity.FloorTilesPerJob);
 
@@ -8652,12 +8651,8 @@ public sealed partial class World
         // is DERELICT and keeps its cars -- dereliction must not evict a city's cars any more than
         // it may sack a District -- and a kind that says `parked = false` is EXEMPT, which is
         // adr/0009's "a tower may not [carry a driveway]" and is the half a rate alone cannot say.
-        spaces = IsTradeCentre(buildingSlot) ? CentreStalls(buildingSlot)
-            : IsSupermarket(buildingSlot) ? SupermarketStalls(buildingSlot)
-            : IsPadSite(buildingSlot) ? PadStalls(buildingSlot)
-            : IsSalesYard(buildingSlot) ? SalesYardStalls(buildingSlot)
-            : IsPrecinct(buildingSlot) ? PrecinctStalls(buildingSlot)
-            : IsMarketHall(buildingSlot) ? 0
+        spaces = UnitLayout.TryCommercialParking(buildingSlot, out int commercialSpaces)
+            ? commercialSpaces
             : Rules.Kind(kind).Parked
                 ? CapacityRuleset.Holds(
                     FloorTilesOf(buildingSlot), Rules.Capacity.FloorTilesPerParkingSpace)
@@ -9738,7 +9733,7 @@ public sealed partial class World
         int slot = Buildings.Rows.Resolve(building);
 
         EmptyPremises(slot, tick);
-        FreeUnits(slot);
+        UnitLayout.FreeUnits(slot);
 
         // The Car Park, and it goes with the Building because the parking a garage provides stops
         // existing when the garage does. The cars in it are NOT unparked here, and that is deliberate

@@ -115,7 +115,7 @@ internal sealed class RentEngine(World world)
 
             reading = Charge(
                 slot,
-                _world.ResidentRent(slot),
+                RentPricing.ResidentRent(_world, slot),
                 _world.Households.RentDebt,
                 _world.Households.RentDebtSinceDay,
                 _world.Households.Balance[slot],
@@ -136,7 +136,7 @@ internal sealed class RentEngine(World world)
 
             reading = Charge(
                 slot,
-                _world.BusinessRent(slot),
+                RentPricing.BusinessRent(_world, slot),
                 _world.Businesses.RentDebt,
                 _world.Businesses.RentDebtSinceDay,
                 _world.Businesses.Balance[slot],

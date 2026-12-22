@@ -829,7 +829,7 @@ public static class Evidence
 
         return world.Rules.Rent.Collects
             ? new RentEvidence(
-                world.ResidentRent(slot),
+                RentPricing.ResidentRent(world, slot),
                 world.Households.RentDebt[slot],
                 world.Households.RentDebtSinceDay[slot])
             : null;
@@ -846,7 +846,7 @@ public static class Evidence
 
         return world.Rules.Rent.Collects
             ? new RentEvidence(
-                world.BusinessRent(slot),
+                RentPricing.BusinessRent(world, slot),
                 world.Businesses.RentDebt[slot],
                 world.Businesses.RentDebtSinceDay[slot])
             : null;

@@ -84,7 +84,7 @@ public sealed class WorldChangesTests
         Assert.Contains(centre, world.Changes.Buildings.ToArray());
 
         world.Changes.Clear();
-        Assert.True(world.OpenInVacantUnit(centre));
+        Assert.True(world.UnitLayout.OpenInVacantUnit(centre));
         Assert.Contains(centre, world.Changes.Buildings.ToArray());
     }
 
@@ -92,7 +92,7 @@ public sealed class WorldChangesTests
     {
         for (int building = 0; building < world.Buildings.Rows.SlotCount; building++)
         {
-            if (!world.IsTradeCentre(building)) continue;
+            if (!world.UnitLayout.IsTradeCentre(building)) continue;
             foreach (int unit in world.BuildingUnits.Walk(building))
             {
                 int tenant = world.Units.TenantSlot(unit);

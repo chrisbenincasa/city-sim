@@ -157,13 +157,13 @@ public sealed class TenancyRentTests
     {
         (World world, _, int cheap, int dear) = Pair(seeking: 0);
 
-        Assert.Equal(Share, world.HouseholdFloorOf(cheap));
-        Assert.Equal(Share, world.HouseholdFloorOf(dear));
+        Assert.Equal(Share, RentPricing.HouseholdFloorOf(world, cheap));
+        Assert.Equal(Share, RentPricing.HouseholdFloorOf(world, dear));
 
-        Assert.Equal(Share * Rate, world.HouseholdRent(cheap).Raw);
+        Assert.Equal(Share * Rate, RentPricing.HouseholdRent(world, cheap).Raw);
 
         // One whole unit of land value doubles the rate, as it doubles a demolition price.
-        Assert.Equal(2 * Share * Rate, world.HouseholdRent(dear).Raw);
+        Assert.Equal(2 * Share * Rate, RentPricing.HouseholdRent(world, dear).Raw);
     }
 
     /// <summary>Shown two equally central dwellings, a Household takes the cheaper ground.</summary>
@@ -242,9 +242,9 @@ public sealed class TenancyRentTests
         // The figure the whole run turned on, read on the far side of the save. The land value under
         // the dear Lot drifts as the engine re-targets it, so what is asserted is that both runs read
         // one rent and that the dearer ground is still the dearer rent.
-        Assert.Equal(control.HouseholdRent(dear).Raw, reloaded.HouseholdRent(dear).Raw);
+        Assert.Equal(RentPricing.HouseholdRent(control, dear).Raw, RentPricing.HouseholdRent(reloaded, dear).Raw);
         Assert.True(
-            reloaded.HouseholdRent(dear).Raw > reloaded.HouseholdRent(cheap).Raw,
+            RentPricing.HouseholdRent(reloaded, dear).Raw > RentPricing.HouseholdRent(reloaded, cheap).Raw,
             "the land value under the dear Lot drifted away over the run, so the two rents no longer "
             + "differ and nothing here turns on the ground.");
 
@@ -289,7 +289,7 @@ public sealed class TenancyRentTests
             world.Layers.DriftLandValue();
         }
 
-        Assert.Equal(0, world.HouseholdRent(cheap).Raw);
+        Assert.Equal(0, RentPricing.HouseholdRent(world, cheap).Raw);
     }
 
     /// <summary>A kind that states no rate is free to occupy, whatever it stands on.</summary>
@@ -317,7 +317,7 @@ public sealed class TenancyRentTests
 
         Raise(world, dear);
 
-        Assert.Equal(0, world.HouseholdRent(dear).Raw);
+        Assert.Equal(0, RentPricing.HouseholdRent(world, dear).Raw);
     }
 
     /// <summary>
@@ -346,7 +346,7 @@ public sealed class TenancyRentTests
 
         for (int slot = 0; slot < world.Businesses.Rows.SlotCount; slot++)
         {
-            if (!world.Businesses.Rows.IsLive(slot) || world.UnitFloorOf(slot) == 0)
+            if (!world.Businesses.Rows.IsLive(slot) || world.UnitLayout.UnitFloorOf(slot) == 0)
             {
                 continue;
             }
@@ -356,7 +356,7 @@ public sealed class TenancyRentTests
 
             Assert.True(rate > 0, "chosen.toml's premises state no rate, so this asserts nothing.");
             Assert.Equal(0, LandValueAt(world, building));
-            Assert.Equal(rate * world.UnitFloorOf(slot), world.BusinessRent(slot).Raw);
+            Assert.Equal(rate * world.UnitLayout.UnitFloorOf(slot), RentPricing.BusinessRent(world, slot).Raw);
 
             premised = slot;
             found++;
@@ -376,7 +376,7 @@ public sealed class TenancyRentTests
 
         // One whole unit of land value doubles a Business's rent as it doubles a Household's.
         Assert.Equal(
-            2 * premisedRate * world.UnitFloorOf(premised), world.BusinessRent(premised).Raw);
+            2 * premisedRate * world.UnitLayout.UnitFloorOf(premised), RentPricing.BusinessRent(world, premised).Raw);
     }
 
     /// <summary>A dwelling whose kind the Ruleset in force dropped is free, not a throw.</summary>
@@ -434,13 +434,13 @@ public sealed class TenancyRentTests
         int building = world.Buildings.Rows.Resolve(world.CreateBuilding(lot, 1, Ticks.Zero, Key));
         Handle<Household> resident = world.CreateHousehold(world.Buildings.Rows.At(building), lifeStage: 0);
 
-        Assert.Equal(Share * Rate, world.HouseholdRent(building).Raw);
+        Assert.Equal(Share * Rate, RentPricing.HouseholdRent(world, building).Raw);
 
         world.Adopt(Load(noKinds), 0x2222_2222_2222_2222UL, Ticks.Zero, Key);
 
         Assert.Equal(0, world.Buildings.Kind[building]);
-        Assert.Equal(0, world.HouseholdRent(building).Raw);
-        Assert.Equal(0, world.TenancyRent(building, Share).Raw);
+        Assert.Equal(0, RentPricing.HouseholdRent(world, building).Raw);
+        Assert.Equal(0, RentPricing.TenancyRent(world, building, Share).Raw);
 
         // Reconsideration samples the housed Household and prices its home every Tick.
         for (int tick = 0; tick < 8; tick++)

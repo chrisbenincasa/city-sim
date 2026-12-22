@@ -1536,7 +1536,7 @@ public static class SyntheticCity
 
             Handle<Building> centre = world.CreateBuilding(world.Lots.Rows.At(slot), kind, now, key);
 
-            world.FillUnits(world.Buildings.Rows.Resolve(centre));
+            world.UnitLayout.FillUnits(world.Buildings.Rows.Resolve(centre));
         }
     }
 

@@ -71,7 +71,7 @@ public partial class Main
         var parcel = new Parcel(face, (StreetSide)_world.Lots.Side[lot], default, OrientedRectangle.FromBounds(bounds));
         if (saved.AxisEastQ16 == Q16.One && saved.AxisNorthQ16 == 0
             && DrawingRectangle(lot, parcel: true, trade: true) == saved)
-            return (parcel, _world.ParcelGround(lot).Ground);
+            return (parcel, _world.UnitLayout.ParcelGround(lot).Ground);
         return (parcel, LotGeometry.TradeGround(bounds));
     }
 }

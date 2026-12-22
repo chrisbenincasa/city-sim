@@ -97,7 +97,7 @@ public partial class Main
 
         for (int slot = 0; slot < rows.SlotCount; slot++)
         {
-            if (!_world.IsPadSite(slot))
+            if (!_world.UnitLayout.IsPadSite(slot))
             {
                 continue;
             }

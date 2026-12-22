@@ -289,7 +289,7 @@ internal sealed class WageEngine(World world, WorldKey key)
         // it hires nobody until the Building is funded again.
         if (service && _world.Buildings.Rows.TryResolve(premises, out int building))
         {
-            _world.OpenInVacantUnit(building);
+            _world.UnitLayout.OpenInVacantUnit(building);
         }
     }
 

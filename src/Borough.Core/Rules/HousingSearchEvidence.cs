@@ -48,7 +48,7 @@ public static class HousingSearchEvidence
             if (!world.Buildings.Rows.IsLive(row) || world.Buildings.IsAbandoned(row)
                 || !world.HasRoomForHousehold(row)) { continue; }
             vacancy = true;
-            Money rent = world.HouseholdRent(row);
+            Money rent = RentPricing.HouseholdRent(world, row);
             if (!HousingUtility.Affordable(world, position, rent)) { continue; }
             affordable = true;
             if (!compares) { return HousingSearchReason.Suitable; }

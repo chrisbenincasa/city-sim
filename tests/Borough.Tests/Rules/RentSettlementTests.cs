@@ -234,7 +234,7 @@ public sealed class RentSettlementTests
         }
 
         Assert.NotEqual(Rows.NoSlot, trade);
-        Assert.Equal(Daily, world.BusinessRent(trade).Raw);
+        Assert.Equal(Daily, RentPricing.BusinessRent(world, trade).Raw);
 
         RunPast(world, simulation, Ticks.PerDay);
 
@@ -400,8 +400,8 @@ public sealed class RentSettlementTests
         // The tenant can always pay; the Landowner never can out of its own pocket.
         world.Endow(tenant, new Money(100 * Daily));
 
-        Assert.Equal(Daily, world.ResidentRent(tenantSlot).Raw);
-        Assert.Equal(Daily, world.ResidentRent(landlordSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, tenantSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, landlordSlot).Raw);
 
         RunPast(world, simulation, Deadline * Ticks.PerDay);
 
@@ -515,7 +515,7 @@ public sealed class RentSettlementTests
         }
 
         Assert.NotEqual(Rows.NoSlot, shop);
-        Assert.Equal(Daily, world.BusinessRent(shop).Raw);
+        Assert.Equal(Daily, RentPricing.BusinessRent(world, shop).Raw);
 
         RunPast(world, simulation, Ticks.PerDay / 2);
 

@@ -76,7 +76,7 @@ public partial class Main
 
         for (int slot = 0; slot < rows.SlotCount; slot++)
         {
-            if (!_world.IsMarketHall(slot))
+            if (!_world.UnitLayout.IsMarketHall(slot))
             {
                 continue;
             }

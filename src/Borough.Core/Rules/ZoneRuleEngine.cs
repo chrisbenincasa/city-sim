@@ -451,13 +451,13 @@ public sealed class ZoneRuleEngine
 
         if (_world.Buildings.Kind[building] != definition.Kind
             || _world.Buildings.IsAbandoned(building)
-            || !_world.HasVacantUnit(building)
+            || !_world.UnitLayout.HasVacantUnit(building)
             || !Demanded(definition, lot, tick, raising: false))
         {
             return;
         }
 
-        if (_world.OpenInVacantUnit(building, granted: true))
+        if (_world.UnitLayout.OpenInVacantUnit(building, granted: true))
         {
             _tickReopened++;
         }
