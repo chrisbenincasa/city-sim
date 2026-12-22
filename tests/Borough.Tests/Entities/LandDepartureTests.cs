@@ -23,7 +23,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
     {
         var owner = Household(world, lot, savings);
         world.Unplace(owner);
-        world.Lots.Landowner[world.Lots.Rows.Resolve(lot)] = owner;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(lot), owner);
         return owner;
     }
 
@@ -91,7 +91,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         var tenant = Household(world, lots[0], 100_000);
         var owner = Landowner(world, lots[0], 50);
         int vacant = world.Lots.Rows.Resolve(lots[1]);
-        world.Lots.Landowner[vacant] = owner;
+        world.SetLotLandowner(vacant, owner);
         long price = world.LotPrice(world.Lots.Rows.Resolve(lots[0])).Raw + world.LandPrice(vacant).Raw;
         long issued = Issued(world);
 
@@ -101,6 +101,66 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         Assert.Equal(tenant, world.Lots.Landowner[vacant]);
         Assert.Equal(issued - 50 - price, Issued(world));
         Conserved(world);
+    }
+
+    [Fact]
+    public void SellOnDeparture_with_mixed_sold_and_unsold_lots_keeps_owned_lots_matching_rebuild()
+    {
+        var (world, lots) = City(Sales);
+        int first = world.Lots.Rows.Resolve(lots[0]);
+        int second = world.Lots.Rows.Resolve(lots[1]);
+        int third = world.Lots.Rows.Resolve(lots[2]);
+        long firstPrice = world.LotPrice(first).Raw;
+        long secondPrice = world.LotPrice(second).Raw;
+        long thirdPrice = world.LotPrice(third).Raw;
+
+        // Give the buyer enough capital (including 10 reserve) to afford the first and second Lots,
+        // leaving the third Lot unsold so departure mixes sold and unsold Lots on one walk.
+        var buyer = Household(world, lots[0], firstPrice + secondPrice + 10);
+        int buyerSlot = world.Households.Rows.Resolve(buyer);
+        Assert.True(thirdPrice > 0);
+
+        var owner = Landowner(world, lots[0], 50);
+        int ownerSlot = world.Households.Rows.Resolve(owner);
+        world.SetLotLandowner(second, owner);
+        world.SetLotLandowner(third, owner);
+
+        world.Depart(owner);
+
+        Assert.Equal(buyer, world.Lots.Landowner[first]);
+        Assert.Equal(buyer, world.Lots.Landowner[second]);
+        Assert.True(world.Lots.IsCityHeld(third));
+        Assert.False(world.Lots.Landowner[third].IsNone);
+
+        Assert.Equal(0, world.Households.OwnedLotHead[ownerSlot]);
+        Assert.Equal(0, world.Households.OwnedLotTail[ownerSlot]);
+        Assert.Equal(0, world.Lots.OwnerNext[third]);
+
+        int[] beforeRebuild = OwnedLotsOf(world, buyerSlot);
+        int[] expected = [first, second];
+        Array.Sort(expected);
+        Assert.Equal(expected, beforeRebuild);
+
+        ulong hashBefore = world.HashState();
+        world.RebuildDerived();
+
+        Assert.Equal(hashBefore, world.HashState());
+        Assert.Equal(expected, OwnedLotsOf(world, buyerSlot));
+        Assert.Equal(0, world.Households.OwnedLotHead[ownerSlot]);
+        Assert.Equal(0, world.Households.OwnedLotTail[ownerSlot]);
+        Assert.Equal(0, world.Lots.OwnerNext[third]);
+        Conserved(world);
+    }
+
+    private static int[] OwnedLotsOf(World world, int householdSlot)
+    {
+        var owned = new List<int>();
+        foreach (int lot in world.OwnedLots.Walk(householdSlot))
+        {
+            owned.Add(lot);
+        }
+
+        return [.. owned];
     }
 
     [Fact]
@@ -152,7 +212,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         world.Unplace(stranger);
         for (ulong day = 0; day < 16; day++)
         {
-            world.Lots.Landowner[lot] = default;
+            world.SetLotLandowner(lot, default);
             Assert.True(world.SellLot(lot, Rows.NoSlot, new Ticks(day * (ulong)Ticks.PerDay)));
             Assert.Equal(tenant, world.Lots.Landowner[lot]);
         }
@@ -239,7 +299,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         world.CreateBuilding(owned, 2, Ticks.Zero, key);
         var owner = world.CreateHousehold(dwelling, lifeStage: 0);
         int lot = world.Lots.Rows.Resolve(owned);
-        world.Lots.Landowner[lot] = owner;
+        world.SetLotLandowner(lot, owner);
         int slot = world.Households.Rows.Resolve(owner);
         ulong limit = 20UL * (ulong)Ticks.PerDay;
 
@@ -400,7 +460,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         {
             for (int row = 0; row < world.Households.Rows.SlotCount; row++)
             { if (world.Households.Rows.IsLive(row)) { world.Endow(world.Households.Rows.At(row), new Money(10_000)); } }
-            for (int i = 0; i < 32; i++) { world.Lots.Landowner[built[i]] = world.Households.Rows.At(leaving[32 + i]); }
+            for (int i = 0; i < 32; i++) { world.SetLotLandowner(built[i], world.Households.Rows.At(leaving[32 + i])); }
         }
         long saleStep = 0;
         long worstSale = 0, totalSale = 0;
@@ -419,7 +479,7 @@ public sealed class LandDepartureTests(Xunit.Abstractions.ITestOutputHelper outp
         Assert.All(built, lot => Assert.False(enabled.Lots.IsCityHeld(lot)));
         int stepSeller = 0;
         while (!enabled.Households.Rows.IsLive(stepSeller)) { stepSeller++; }
-        enabled.Lots.Landowner[built[0]] = enabled.Households.Rows.At(stepSeller);
+        enabled.SetLotLandowner(built[0], enabled.Households.Rows.At(stepSeller));
         saleStep = Time(() => enabled.SellOnDeparture(stepSeller, enabled.Tick));
         long maximumPass = Time(() => enabled.MaximumCapitalHousehold());
         long lotScan = Time(() => enabled.SellOnDeparture(stepSeller, enabled.Tick));

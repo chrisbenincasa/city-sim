@@ -4967,6 +4967,13 @@ public sealed partial class World
             owned = next;
         }
 
+        // Drain derived ownership links on any unsold Lots still pointing at this Household.
+        // Saved Lots.Landowner handles are Reference.Severable and stay untouched so retirement
+        // never writes a saved column on the Lot table.
+        while (OwnedLots.PopFront(slot) != Rows.NoSlot)
+        {
+        }
+
         Households.Rows.Free(household);
     }
 
@@ -5189,10 +5196,13 @@ public sealed partial class World
         Businesses.PoolSlot.Span.Clear();
         Households.MemberHead.Span.Clear();
         Households.MemberTail.Span.Clear();
+        Households.OwnedLotHead.Span.Clear();
+        Households.OwnedLotTail.Span.Clear();
         Citizens.MemberNext.Span.Clear();
         Bins.BinNext.Span.Clear();
         RuleInstances.RuleNext.Span.Clear();
         Lots.BuildingSlot.Span.Clear();
+        Lots.OwnerNext.Span.Clear();
         Bins.ClearCapacities();
 
         // Before anything below that reads a Lot's floor.
@@ -5289,6 +5299,16 @@ public sealed partial class World
                 && Buildings.Rows.TryResolve(Households.Dwelling[slot], out int buildingSlot))
             {
                 occupants.Append(buildingSlot, slot);
+            }
+        }
+
+        IndexList ownedLots = OwnedLots;
+        for (int slot = 0; slot < Lots.Rows.SlotCount; slot++)
+        {
+            if (Lots.Rows.IsLive(slot)
+                && Households.Rows.TryResolve(Lots.Landowner[slot], out int ownerSlot))
+            {
+                ownedLots.Append(ownerSlot, slot);
             }
         }
 
@@ -5722,6 +5742,53 @@ public sealed partial class World
     /// <inheritdoc cref="Occupants"/>
     public IndexList Members =>
         new(Households.MemberHead, Households.MemberTail, Citizens.MemberNext);
+
+    /// <summary>The Lots each Household owns, in ascending Lot slot order.</summary>
+    /// <inheritdoc cref="Occupants"/>
+    public IndexList OwnedLots =>
+        new(Households.OwnedLotHead, Households.OwnedLotTail, Lots.OwnerNext);
+
+    /// <summary>
+    /// Assigns <paramref name="owner"/> as the Landowner of <paramref name="lotSlot"/> (or clears
+    /// ownership to city-held when unset), keeping the derived <see cref="OwnedLots"/> list in sync.
+    /// </summary>
+    public void SetLotLandowner(int lotSlot, Handle<Household> owner)
+    {
+        int previous = Lots.LandownerOn(lotSlot);
+        if (previous != Rows.NoSlot)
+        {
+            OwnedLots.Remove(previous, lotSlot);
+        }
+
+        Lots.Landowner[lotSlot] = owner;
+
+        if (Households.Rows.TryResolve(owner, out int next))
+        {
+            OwnedLots.InsertOrdered(next, lotSlot);
+        }
+    }
+
+    /// <summary>
+    /// Unlinks a Lot from frontage, spatial residency, and landowner indices, then frees its row.
+    /// </summary>
+    public void FreeLot(int lotSlot)
+    {
+        int segment = Lots.FrontageOn(lotSlot);
+        if (segment != Rows.NoSlot)
+        {
+            Frontage.Remove(Lots, segment, lotSlot);
+        }
+
+        LotsInCells.Remove(lotSlot);
+
+        int owner = Lots.LandownerOn(lotSlot);
+        if (owner != Rows.NoSlot)
+        {
+            OwnedLots.Remove(owner, lotSlot);
+        }
+
+        Lots.Rows.Free(Lots.Rows.At(lotSlot));
+    }
 
     /// <summary>The Citizens who work in each Building.</summary>
     /// <inheritdoc cref="Occupants"/>
@@ -9968,8 +10035,7 @@ public sealed partial class World
             // invariant true continuously rather than only immediately after an edit.
             if (HasStreets && !Lots.HasFrontage(lotSlot))
             {
-                LotsInCells.Remove(lotSlot);
-                Lots.Rows.Free(Lots.Rows.At(lotSlot));
+                FreeLot(lotSlot);
 
                 // The Lot set shrank, so the zoned draw space is out of date.
                 LotsAdmitting.Invalidate();

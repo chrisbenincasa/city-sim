@@ -630,8 +630,8 @@ internal static class GoldenFixtures
         // the severed case as well as the live one: the handle is saved and restored stale, and the
         // Lot reads as city-held because its Landowner died (land and rent L9). A built Lot and a
         // vacant one, because L2 gives a Landowner the Lot either way.
-        world.Lots.Landowner[world.Lots.Rows.Resolve(lots[1])] = households[0];
-        world.Lots.Landowner[world.Lots.Rows.Resolve(lots[4])] = households[5];
+        world.SetLotLandowner(world.Lots.Rows.Resolve(lots[1]), households[0]);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(lots[4]), households[5]);
 
         // ONE HOUSEHOLD IS BEHIND ON ITS RENT, for the Landowner column's reason one slice along
         // (land and rent L16). This world runs on Ruleset.Empty, so no sweep charges anybody and a

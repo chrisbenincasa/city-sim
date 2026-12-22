@@ -139,7 +139,7 @@ public sealed partial class World
         int buyer = ConstructionBuyer(lot, seller, land, charge, tick, draw: true);
         if (buyer == Rows.NoSlot) { return false; }
         PayConstruction(buyer, seller, land, charge, tick);
-        Lots.Landowner[lot] = Households.Rows.At(buyer);
+        SetLotLandowner(lot, Households.Rows.At(buyer));
         return true;
     }
 
@@ -176,9 +176,12 @@ public sealed partial class World
     {
         if (!Rules.Lots.LandSales) { return; }
         bool opened = OpenSales();
-        for (int lot = 0; lot < Lots.Rows.SlotCount; lot++)
+        int lot = Households.OwnedLotHead[seller] - 1;
+        while (lot >= 0)
         {
-            if (Lots.Rows.IsLive(lot) && Lots.LandownerOn(lot) == seller) { SellLot(lot, seller, tick); }
+            int next = Lots.OwnerNext[lot] - 1;
+            SellLot(lot, seller, tick);
+            lot = next;
         }
         if (opened) { EndLandSaleSweep(); }
     }
@@ -214,7 +217,7 @@ public sealed partial class World
         if (buyer == Rows.NoSlot) { buyer = DrawBuyer(lot, seller, price.Raw, tick, PurposeTag.LotResaleBuyer); }
         if (buyer == Rows.NoSlot) { return false; }
         PayConstruction(buyer, seller, price, Money.Zero, tick);
-        Lots.Landowner[lot] = Households.Rows.At(buyer);
+        SetLotLandowner(lot, Households.Rows.At(buyer));
         return true;
     }
 

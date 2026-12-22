@@ -642,10 +642,7 @@ public static class LotSubdivider
         blockLots.Sort();
         foreach (int lot in blockLots)
         {
-            int seg = world.Lots.FrontageOn(lot);
-            if (seg != Rows.NoSlot) { world.Frontage.Remove(world.Lots, seg, lot); }
-            world.LotsInCells.Remove(lot);
-            world.Lots.Rows.Free(world.Lots.Rows.At(lot));
+            world.FreeLot(lot);
         }
         world.LotsAdmitting.Invalidate();
         return CarveBlock(world, column, row, form: wanted);
@@ -657,8 +654,7 @@ public static class LotSubdivider
         for (int slot = 0; slot < world.Lots.Rows.SlotCount; slot++)
         {
             if (!world.Lots.Rows.IsLive(slot) || world.Lots.HasFrontage(slot) || !world.Lots.IsVacant(slot)) { continue; }
-            world.LotsInCells.Remove(slot);
-            world.Lots.Rows.Free(world.Lots.Rows.At(slot)); freed++;
+            world.FreeLot(slot); freed++;
         }
         if (freed > 0)
         {

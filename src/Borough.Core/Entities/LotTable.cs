@@ -114,6 +114,7 @@ public sealed class LotTable
         // Cold: ownership is read when land changes hands or a panel asks, never on a Tick.
         Landowner = _rows.SavedHandle(
             "landowner", households, Touch.Cold, Reference.Severable);
+        OwnerNext = _rows.Derived<int>("owner_next");
 
         PodiumStoreys = _rows.Derived<byte>("podium_storeys", Touch.Cold);
 
@@ -369,6 +370,12 @@ public sealed class LotTable
     /// <c>Resolve</c> throws on the first dissolution.
     /// </remarks>
     public HandleColumn<Household> Landowner { get; }
+
+    /// <summary>
+    /// Next Lot slot (plus one) owned by the same Household, threaded through
+    /// <see cref="HouseholdTable.OwnedLotHead"/> / <see cref="HouseholdTable.OwnedLotTail"/>.
+    /// </summary>
+    public Column<int> OwnerNext { get; }
 
     /// <summary>
     /// The slot of the Household holding this Lot, or <see cref="Rows.NoSlot"/> when the city holds it.

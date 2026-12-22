@@ -112,8 +112,8 @@ public sealed class RentChainTests
         (Handle<Lot> first, Handle<Household> a) = Resident(world, 0);
         (Handle<Lot> second, Handle<Household> b) = Resident(world, 128);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(first)] = b;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(second)] = a;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(first), b);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(second), a);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);
@@ -155,8 +155,8 @@ public sealed class RentChainTests
         (Handle<Lot> middle, Handle<Household> b) = Resident(world, 128);
         (Handle<Lot> top, Handle<Household> a) = Resident(world, 256);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(middle)] = c;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(top)] = b;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(middle), c);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(top), b);
 
         world.Endow(a, new Money(Daily));
 
@@ -212,9 +212,9 @@ public sealed class RentChainTests
         (Handle<Lot> second, Handle<Household> b) = Resident(world, 256);
         (Handle<Lot> top, Handle<Household> a) = Resident(world, 384);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(third)] = d;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(second)] = c;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(top)] = b;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(third), d);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(second), c);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(top), b);
 
         world.Endow(a, new Money(Daily));
 
@@ -370,9 +370,9 @@ public sealed class RentChainTests
         (Handle<Lot> ofB, Handle<Household> b) = Resident(world, 128);
         (Handle<Lot> ofC, Handle<Household> c) = Resident(world, 256);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofA)] = b;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofB)] = c;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofC)] = a;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofA), b);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofB), c);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofC), a);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);
@@ -483,9 +483,9 @@ public sealed class RentChainTests
         (Handle<Lot> ofB, Handle<Household> b) = Resident(world, 128);
         (Handle<Lot> ofC, Handle<Household> c) = Resident(world, 256);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofA)] = b;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofB)] = c;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofC)] = a;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofA), b);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofB), c);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofC), a);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);
@@ -607,8 +607,8 @@ public sealed class RentChainTests
         (Handle<Lot> first, Handle<Household> a) = Resident(world, 0);
         (Handle<Lot> second, Handle<Household> b) = Resident(world, 128);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(first)] = b;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(second)] = a;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(first), b);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(second), a);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);
@@ -663,7 +663,7 @@ public sealed class RentChainTests
         (Handle<Lot> ground, Handle<Household> b) = Resident(world, 0);
         (Handle<Lot> top, Handle<Household> a) = Resident(world, 128);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(top)] = b;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(top), b);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);

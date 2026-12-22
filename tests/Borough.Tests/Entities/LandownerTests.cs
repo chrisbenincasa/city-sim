@@ -115,7 +115,7 @@ public sealed class LandownerTests
         World world = Founded(out Handle<Lot> lot, out Handle<Household> household);
         int slot = world.Lots.Rows.Resolve(lot);
 
-        world.Lots.Landowner[slot] = household;
+        world.SetLotLandowner(slot, household);
 
         Assert.False(world.Lots.IsCityHeld(slot));
         Assert.Equal(world.Households.Rows.Resolve(household), world.Lots.LandownerOn(slot));
@@ -138,7 +138,7 @@ public sealed class LandownerTests
         World world = Founded(out Handle<Lot> lot, out Handle<Household> household);
         int slot = world.Lots.Rows.Resolve(lot);
 
-        world.Lots.Landowner[slot] = household;
+        world.SetLotLandowner(slot, household);
 
         world.Dissolve(household, world.Tick);
 
@@ -161,7 +161,7 @@ public sealed class LandownerTests
         World world = Founded(out Handle<Lot> lot, out Handle<Household> household);
         int slot = world.Lots.Rows.Resolve(lot);
 
-        world.Lots.Landowner[slot] = household;
+        world.SetLotLandowner(slot, household);
 
         // Departure is the Unplaced Pool's sink, so the Household has to be in the Pool to use it.
         world.Unplace(household);
@@ -188,7 +188,7 @@ public sealed class LandownerTests
         World world = Founded(out Handle<Lot> lot, out Handle<Household> household);
         int slot = world.Lots.Rows.Resolve(lot);
 
-        world.Lots.Landowner[slot] = household;
+        world.SetLotLandowner(slot, household);
 
         world.DestroyHousehold(household);
 
@@ -216,7 +216,7 @@ public sealed class LandownerTests
         int slot = world.Lots.Rows.Resolve(lot);
         int freed = world.Households.Rows.Resolve(household);
 
-        world.Lots.Landowner[slot] = household;
+        world.SetLotLandowner(slot, household);
         world.Dissolve(household, world.Tick);
 
         Handle<Building> building = world.Buildings.Rows.At(world.Lots.BuildingOn(slot));
@@ -234,7 +234,7 @@ public sealed class LandownerTests
         World world = Founded(out Handle<Lot> lot, out Handle<Household> household);
         int slot = world.Lots.Rows.Resolve(lot);
 
-        world.Lots.Landowner[slot] = household;
+        world.SetLotLandowner(slot, household);
 
         ulong owner = world.Households.Rows.IdAt(world.Households.Rows.Resolve(household));
         ulong hash = world.HashState();
@@ -266,7 +266,7 @@ public sealed class LandownerTests
         World world = Founded(out Handle<Lot> lot, out Handle<Household> household);
         int slot = world.Lots.Rows.Resolve(lot);
 
-        world.Lots.Landowner[slot] = household;
+        world.SetLotLandowner(slot, household);
 
         world.Dissolve(household, world.Tick);
 

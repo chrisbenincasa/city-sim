@@ -1057,10 +1057,7 @@ public sealed class Simulation
 
             if (_world.Lots.Rows.IsLive(lot))
             {
-                int seg = _world.Lots.FrontageOn(lot);
-                if (seg != Rows.NoSlot) { _world.Frontage.Remove(_world.Lots, seg, lot); }
-                _world.LotsInCells.Remove(lot);
-                _world.Lots.Rows.Free(_world.Lots.Rows.At(lot));
+                _world.FreeLot(lot);
             }
         }
 

@@ -229,8 +229,8 @@ public sealed class RentTreasuryIncomeTests
 
         // A resident Landowner of its own Lot is charged nothing, so no rent in this city is the
         // city's and the treasury must stay out of the figures entirely.
-        world.Lots.Landowner[world.Lots.Rows.Resolve(rented)] = landlord;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(owned)] = landlord;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(rented), landlord);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(owned), landlord);
 
         world.Endow(tenant, new Money(10 * Daily));
 
@@ -273,8 +273,8 @@ public sealed class RentTreasuryIncomeTests
         Handle<Household> b = world.CreateHousehold(Raise(world, second), lifeStage: 0);
 
         // Each holds the ground the other lives on, so the claims go round a ring.
-        world.Lots.Landowner[world.Lots.Rows.Resolve(first)] = b;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(second)] = a;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(first), b);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(second), a);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);

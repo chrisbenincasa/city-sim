@@ -41,11 +41,7 @@ internal static class LocalLayoutCommit
         Tiles offset = world.Lots.FrontageOffset[doorRow];
         foreach (LocalLot source in proposal.Sources)
         {
-            int srcRow = world.Lots.Rows.Resolve(source.Handle);
-            int seg = world.Lots.FrontageOn(srcRow);
-            if (seg != Rows.NoSlot) { world.Frontage.Remove(world.Lots, seg, srcRow); }
-            world.LotsInCells.Remove(srcRow);
-            world.Lots.Rows.Free(source.Handle);
+            world.FreeLot(world.Lots.Rows.Resolve(source.Handle));
         }
         // Zone is a transitional discovery summary. Geographic permissions remain unchanged.
         Handle<Lot> lot = world.Lots.Create(new Tiles(door.East), new Tiles(door.North), LotTable.Housing,
@@ -54,7 +50,7 @@ internal static class LocalLayoutCommit
         if (world.Rules.Lots.LandSales)
         {
             int landowner = buyer == Rows.NoSlot ? owner : buyer;
-            world.Lots.Landowner[row] = landowner == Rows.NoSlot ? default : world.Households.Rows.At(landowner);
+            world.SetLotLandowner(row, landowner == Rows.NoSlot ? default : world.Households.Rows.At(landowner));
         }
         world.Lots.Front(row, fronts, offset);
         LandRectangle site = proposal.Site;

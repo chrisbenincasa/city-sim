@@ -392,7 +392,7 @@ public sealed class RentSettlementTests
         Handle<Household> tenant = world.CreateHousehold(Raise(world, rented), lifeStage: 0);
         Handle<Household> landlord = world.CreateHousehold(Raise(world, owned), lifeStage: 0);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(rented)] = landlord;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(rented), landlord);
 
         int tenantSlot = world.Households.Rows.Resolve(tenant);
         int landlordSlot = world.Households.Rows.Resolve(landlord);
@@ -454,8 +454,8 @@ public sealed class RentSettlementTests
         Handle<Household> tenant = world.CreateHousehold(Raise(world, rented), lifeStage: 0);
         Handle<Household> landlord = world.CreateHousehold(Raise(world, owned), lifeStage: 0);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(rented)] = landlord;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(owned)] = landlord;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(rented), landlord);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(owned), landlord);
 
         int tenantSlot = world.Households.Rows.Resolve(tenant);
         int landlordSlot = world.Households.Rows.Resolve(landlord);
@@ -503,7 +503,7 @@ public sealed class RentSettlementTests
         Handle<Building> premises = Raise(world, owned);
         Handle<Household> landlord = world.CreateHousehold(premises, lifeStage: 0);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(owned)] = landlord;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(owned), landlord);
 
         int landlordSlot = world.Households.Rows.Resolve(landlord);
         int shop = Rows.NoSlot;
@@ -557,7 +557,7 @@ public sealed class RentSettlementTests
 
         int slot = world.Households.Rows.Resolve(owner);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(lot)] = owner;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(lot), owner);
         world.Endow(owner, new Money(10 * Daily));
 
         // A debt carried in from before it held the Lot.

@@ -144,7 +144,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var (world, lots) = City();
         var owner = Household(world, lots[0], 0);
-        world.Lots.Landowner[world.Lots.Rows.Resolve(lots[1])] = owner;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(lots[1]), owner);
         ulong before = world.HashState();
         foreach (var evidence in Core.Evidence.Evidence.OfLots(world))
         {
@@ -237,7 +237,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         long charge = world.ConstructionCharge(world.Lots.FloorTiles(first)).Raw;
         var owner = Household(world, lots[0], charge + 20);
         var buyer = Household(world, lots[0], charge + 10);
-        world.Lots.Landowner[first] = owner;
+        world.SetLotLandowner(first, owner);
         world.BeginLandSaleSweep();
         Assert.Equal(world.Households.Rows.Resolve(owner), world.MaximumCapitalHousehold());
         Assert.True(world.FinanceConstruction(first, world.Lots.FloorTiles(first), world.Tick));
@@ -287,7 +287,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         int lot = world.Lots.Rows.Resolve(lots[1]);
         long charge = world.ConstructionCharge(world.Lots.FloorTiles(lot)).Raw;
         var owner = Household(world, lots[0], charge + 20, members: 2);
-        world.Lots.Landowner[lot] = owner;
+        world.SetLotLandowner(lot, owner);
         long treasury = world.TreasuryBalance()!.Value.Raw;
         Assert.True(world.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
         Assert.Equal(owner, world.Lots.Landowner[lot]);
@@ -305,7 +305,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         long land = world.LandPrice(lot).Raw;
         var owner = Household(world, lots[0], charge + 19, members: 2);
         var buyer = Household(world, lots[0], land + charge + 10);
-        world.Lots.Landowner[lot] = owner;
+        world.SetLotLandowner(lot, owner);
         long treasury = world.TreasuryBalance()!.Value.Raw;
         Assert.True(world.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
         Assert.Equal(buyer, world.Lots.Landowner[lot]);
@@ -482,8 +482,8 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         var (world, lots) = City();
         var a = Household(world, lots[0], 100_000);
         var b = Household(world, lots[0], 100_000);
-        world.Lots.Landowner[world.Lots.Rows.Resolve(lots[1])] = a;
-        if (twoOwners) { world.Lots.Landowner[world.Lots.Rows.Resolve(lots[2])] = b; }
+        world.SetLotLandowner(world.Lots.Rows.Resolve(lots[1]), a);
+        if (twoOwners) { world.SetLotLandowner(world.Lots.Rows.Resolve(lots[2]), b); }
         var proposal = LocalLayoutTests.Evaluate(world, [lots[1], lots[2]], BlockPattern.Courtyard);
         ulong before = world.HashState();
         Assert.Equal(LocalLayoutRefusal.MixedOwnership, LocalLayoutCommit.Apply(world, proposal, Key, out _, zoned: true).Refusal);
@@ -495,7 +495,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var (world, lots) = City();
         var owner = Household(world, lots[0], 100_000);
-        foreach (int i in new[] { 1, 2 }) { world.Lots.Landowner[world.Lots.Rows.Resolve(lots[i])] = owner; }
+        foreach (int i in new[] { 1, 2 }) { world.SetLotLandowner(world.Lots.Rows.Resolve(lots[i]), owner); }
         var proposal = LocalLayoutTests.Evaluate(world, [lots[1], lots[2]], BlockPattern.Courtyard);
         Assert.True(LocalLayoutCommit.Apply(world, proposal, Key, out var building, zoned: true).Accepted);
         int row = world.Lots.Rows.Resolve(world.Buildings.Lot[world.Buildings.Rows.Resolve(building)]);
@@ -607,7 +607,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         long land = world.LandPrice(first).Raw;
         var seller = Household(world, lots[0], charge + 9);
         var buyer = Household(world, lots[0], land + charge + 10);
-        world.Lots.Landowner[first] = seller;
+        world.SetLotLandowner(first, seller);
         world.Lots.FootprintWide[second] = new Tiles(1);
         world.Lots.FootprintDeep[second] = new Tiles(1);
         world.BeginLandSaleSweep();
