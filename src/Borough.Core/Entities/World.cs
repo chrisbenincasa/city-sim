@@ -5288,7 +5288,7 @@ public sealed partial class World
             if (Households.Rows.IsLive(slot)
                 && Buildings.Rows.TryResolve(Households.Dwelling[slot], out int buildingSlot))
             {
-                occupants.InsertOrdered(buildingSlot, slot);
+                occupants.Append(buildingSlot, slot);
             }
         }
 
@@ -5298,7 +5298,7 @@ public sealed partial class World
             if (Citizens.Rows.IsLive(slot)
                 && Households.Rows.TryResolve(Citizens.HouseholdOf[slot], out int householdSlot))
             {
-                members.InsertOrdered(householdSlot, slot);
+                members.Append(householdSlot, slot);
             }
         }
 
@@ -5313,7 +5313,7 @@ public sealed partial class World
             if (Citizens.Rows.IsLive(slot)
                 && Businesses.Rows.TryResolve(Citizens.Workplace[slot], out int workplaceSlot))
             {
-                workers.InsertOrdered(workplaceSlot, slot);
+                workers.Append(workplaceSlot, slot);
             }
         }
 
@@ -5328,7 +5328,7 @@ public sealed partial class World
             if (Businesses.Rows.IsLive(slot)
                 && Buildings.Rows.TryResolve(Businesses.Building[slot], out int premisesSlot))
             {
-                businesses.InsertOrdered(premisesSlot, slot);
+                businesses.Append(premisesSlot, slot);
             }
         }
 
@@ -5338,7 +5338,7 @@ public sealed partial class World
             if (ServiceContracts.Rows.IsLive(slot)
                 && Businesses.Rows.TryResolve(ServiceContracts.Buyer[slot], out int buyerSlot))
             {
-                contracts.InsertOrdered(buyerSlot, slot);
+                contracts.Append(buyerSlot, slot);
             }
         }
 
@@ -5368,13 +5368,13 @@ public sealed partial class World
                 case BinOwnerKind.Building:
                     if (Buildings.Rows.TryResolve(Bins.Owner[slot], out int buildingSlot))
                     {
-                        buildingBins.InsertOrdered(buildingSlot, slot);
+                        buildingBins.Append(buildingSlot, slot);
                     }
 
                     break;
 
                 case BinOwnerKind.Treasury:
-                    treasuryBins.InsertOrdered(TreasuryTable.Slot, slot);
+                    treasuryBins.Append(TreasuryTable.Slot, slot);
                     break;
 
                 case BinOwnerKind.District:
@@ -5489,7 +5489,7 @@ public sealed partial class World
             if (RuleInstances.Rows.IsLive(slot)
                 && Buildings.Rows.TryResolve(RuleInstances.Building[slot], out int buildingSlot))
             {
-                buildingRules.InsertOrdered(buildingSlot, slot);
+                buildingRules.Append(buildingSlot, slot);
             }
         }
 

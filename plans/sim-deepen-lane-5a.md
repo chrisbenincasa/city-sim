@@ -15,7 +15,7 @@ Update this table at the end of each slice commit so the next session can resume
 
 | Slice | Scope | Status | Commit | Targeted Gate |
 |---|---|---|---|---|
-| **5A-1** | `O(N)` `RebuildDerived` & residency rebuilds | `pending` | — | `scripts/test.sh --filter 'DerivedRebuild\|Factorio\|Replay'` |
+| **5A-1** | `O(N)` `RebuildDerived` & residency rebuilds | `done` | *(this commit)* | `scripts/test.sh --filter 'DerivedRebuild\|Factorio\|Replay'` |
 | **5A-2** | `Derived` `Landowner → Lots` intrusive list + canonical `SetLotLandowner` / `FreeLot` | `pending` | — | `scripts/test.sh --filter 'LandSale\|Rent\|LocalLayout\|DerivedRebuild\|Factorio\|Replay'` |
 | **5A-3** | Extract `Rules/LandMarket.cs` (delete `World.LandSale.cs`) | `pending` | — | `scripts/test.sh --filter 'LandSale\|HousingConstruction\|LocalLayout\|ZoneRule\|Evidence\|Replay'` |
 | **5A-4** | Extract `Space/Hydrology.cs` & `Space/UtilityNetwork.cs` (delete `World.Utilities.cs`) | `pending` | — | `scripts/test.sh --filter 'Water\|Catchment\|Utility\|Power\|DerivedRebuild\|Factorio\|Replay'` |
