@@ -132,7 +132,7 @@ public sealed class PlacementChoiceTests
             {
                 int count = world.HousingBuildings.Count(world);
                 for (int i = 0; i < count; i++)
-                    world.PaintUsePermissions(world.LotGround(world.HousingBuildings.Nth(world, i)), 0);
+                    world.PaintUsePermissions(world.Lots.ParcelBounds(world.HousingBuildings.Nth(world, i)), 0);
             }
             long moves = 0;
             for (int tick = 0; tick < 2_048; tick++)

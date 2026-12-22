@@ -127,6 +127,12 @@ public sealed class StreetGrid
     /// <summary>The most lattice squares one side of a merged block spans.</summary>
     public const int SpanLimit = 4;
 
+    /// <summary>The block rectangle at <c>(column, row)</c>, or default when off the lattice.</summary>
+    public LandRectangle BlockRectangle(int column, int row) =>
+        (uint)column < (uint)Blocks && (uint)row < (uint)Blocks
+            ? Block(column, row).ToRectangle()
+            : default;
+
     /// <summary>
     /// The block holding square <c>(column, row)</c>: the rectangle of squares its lattice Streets
     /// enclose, named by its south-west square.

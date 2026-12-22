@@ -421,8 +421,8 @@ public sealed class EvidenceTests
         foreach (var lot in admitted)
         {
             int row = world.Lots.Rows.Resolve(lot);
-            if (form) world.PaintFormPermissions(world.LotGround(row), true, 0);
-            else world.PaintBandPermissions(world.LotGround(row), 1);
+            if (form) world.PaintFormPermissions(world.Lots.ParcelBounds(row), true, 0);
+            else world.PaintBandPermissions(world.Lots.ParcelBounds(row), 1);
             var evidence = Core.Evidence.Evidence.OfLot(world, lot);
             Assert.Equal(form ? Borough.Core.Space.PermissionRefusal.Form : Borough.Core.Space.PermissionRefusal.Intensity, evidence.PermissionRefusal);
             Assert.True(evidence.Reason.HasFlag(VacancyReason.NotZoned));

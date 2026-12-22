@@ -38,7 +38,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         var (world, lots) = LocalLayoutTests.Fixture(extra: Zone + "\n" + Currency + "\n" + extra,
             edit: text => text.Replace("[lots]", "[lots]\ndemolition_price_per_tile = 3\n" + keys, StringComparison.Ordinal));
         foreach (var lot in lots)
-        { world.PaintFormPermissions(world.LotGround(world.Lots.Rows.Resolve(lot)), false, 0); }
+        { world.PaintFormPermissions(world.Lots.ParcelBounds(world.Lots.Rows.Resolve(lot)), false, 0); }
         return (world, lots);
     }
 
@@ -115,13 +115,13 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         var (world, lots) = City();
         world.Unplace(Household(world, lots[0], 0));
         int unzoned = world.Lots.Rows.Resolve(lots[1]);
-        world.PaintPermissions(world.LotGround(unzoned), default);
+        world.PaintPermissions(world.Lots.ParcelBounds(unzoned), default);
         var reason = Core.Evidence.Evidence.OfLot(world, lots[1]).Reason;
         Assert.True(reason.HasFlag(VacancyReason.NotZoned));
         Assert.False(reason.HasFlag(VacancyReason.NoCapital));
         var unfronted = world.Lots.Create(new Tiles(1000), new Tiles(1000), LotTable.Housing);
         int row = world.Lots.Rows.Resolve(unfronted);
-        Assert.Equal(PermissionRefusal.None, world.PaintPermissions(world.LotGround(row), new(LotTable.Housing, 0)));
+        Assert.Equal(PermissionRefusal.None, world.PaintPermissions(world.Lots.ParcelBounds(row), new(LotTable.Housing, 0)));
         Assert.Equal(PermissionRefusal.None, world.ConstructionPermission(row, LotTable.Housing));
         reason = Core.Evidence.Evidence.OfLot(world, unfronted).Reason;
         Assert.False(reason.HasFlag(VacancyReason.NotZoned));
@@ -204,7 +204,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         var marketFor = typeof(ZoneRuleEngine).GetMethod("MarketFor", flags)!;
         int lot = Enumerable.Range(0, world.Lots.Rows.SlotCount).First(row => world.Lots.Rows.IsLive(row)
             && world.Lots.IsVacant(row) && (int)marketFor.Invoke(zoning, [definition.Kind, row])! >= 0);
-        world.PaintUsePermissions(world.LotGround(lot), definition.Admits);
+        world.PaintUsePermissions(world.Lots.ParcelBounds(lot), definition.Admits);
         Assert.Equal(PermissionRefusal.None, world.ConstructionPermission(lot, definition.Admits));
         int market = (int)marketFor.Invoke(zoning, [definition.Kind, lot])!;
         var demand = (long[])typeof(ZoneRuleEngine).GetField("_demand", flags)!.GetValue(zoning)!;

@@ -64,7 +64,7 @@ public sealed class StreetRemovalTests
     {
         Simulation simulation = Scenario();
         World world = simulation.World;
-        int spur = world.StreetAt(Spur.East, Spur.North);
+        int spur = world.RoadEditor.StreetAt(Spur.East, Spur.North);
         Assert.True(spur >= 0);
         Assert.Equal((50L * Fixed.One, 114L * Fixed.One), world.Roads.Segments.Centerline[spur].B);
         var removed = world.Roads.Segments.Rows.At(spur);
@@ -79,7 +79,7 @@ public sealed class StreetRemovalTests
         Assert.False(world.Roads.Segments.Rows.TryResolve(removed, out _));
         Assert.Equal(segments - 1, world.Roads.Segments.Rows.LiveCount);
         Assert.Equal(nodes - 1, world.Roads.Nodes.Rows.LiveCount);
-        Assert.True(world.StreetAt(new Tiles(32), new Tiles(96)) >= 0);
+        Assert.True(world.RoadEditor.StreetAt(new Tiles(32), new Tiles(96)) >= 0);
         AssertFollowsFrontageRule(world, fronted);
     }
 
@@ -95,7 +95,7 @@ public sealed class StreetRemovalTests
         StreetArc line = world.Roads.Segments.Centerline[segment];
         (int east, int north) = TileAt(line, line.Length / 2);
         var command = Command.Demolish(new Tiles(east), new Tiles(north), DemolishTarget.Street);
-        Assert.Equal(segment, world.StreetAt(command.East, command.North));
+        Assert.Equal(segment, world.RoadEditor.StreetAt(command.East, command.North));
         var fronted = Fronting(world, segment).Select(l => (world.Lots.Rows.IdAt(l), world.Lots.BuildingOn(l) >= 0)).ToArray();
         int buildings = world.Buildings.Rows.LiveCount;
 
@@ -118,7 +118,7 @@ public sealed class StreetRemovalTests
         Assert.True(closed.Face >= 0 && world.Roads.Faces.IsClosed(closed.Face));
 
         var command = Command.Demolish(new Tiles(288), new Tiles(314), DemolishTarget.Street);
-        int closing = world.StreetAt(command.East, command.North);
+        int closing = world.RoadEditor.StreetAt(command.East, command.North);
         Assert.True(closing >= 0);
         var fronted = Fronting(world, closing).Select(l => (world.Lots.Rows.IdAt(l), world.Lots.BuildingOn(l) >= 0)).ToArray();
         Assert.Contains(fronted, f => f.Item2);

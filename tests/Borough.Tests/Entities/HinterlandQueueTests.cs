@@ -149,7 +149,7 @@ public sealed class HinterlandQueueTests
         {
             if (world.Lots.Rows.IsLive(lot) && world.Lots.IsVacant(lot))
             {
-                world.PaintUsePermissions(world.LotGround(lot), 0);
+                world.PaintUsePermissions(world.Lots.ParcelBounds(lot), 0);
             }
         }
 

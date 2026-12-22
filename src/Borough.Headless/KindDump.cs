@@ -389,7 +389,7 @@ internal static class KindDump
         {
             if (lots.Rows.IsLive(slot))
             {
-                painted |= world.LotPermissions(slot).AnyUses;
+                painted |= world.LandPermissions.ParcelSummary(lots.Parcel(slot)).AnyUses;
             }
         }
 

@@ -769,7 +769,7 @@ public partial class Main
                 continue;
             }
 
-            if (_world.StreetAt(new Tiles(tileEast), new Tiles(tileNorth)) == segment)
+            if (_world.RoadEditor.StreetAt(new Tiles(tileEast), new Tiles(tileNorth)) == segment)
             {
                 tile = (new Tiles(tileEast), new Tiles(tileNorth));
 

@@ -56,7 +56,7 @@ public sealed class BlockTests
     }
 
     private static LandPermissionSummary Paint(World world, int column, int row) =>
-        world.LandPermissions.Summary(world.BlockGroundRectangle(column, row));
+        world.LandPermissions.Summary(world.Roads.Streets.BlockRectangle(column, row));
 
     /// <summary>
     /// 🔴 <b>Zoning land with no Street on any face keeps the zoning anyway.</b>

@@ -57,7 +57,7 @@ public sealed class BandAdmissionTests
             return 0;
         }
 
-        LandPermissionSummary paint = world.LandPermissions.Summary(world.BlockGroundRectangle(column, row));
+        LandPermissionSummary paint = world.LandPermissions.Summary(world.Roads.Streets.BlockRectangle(column, row));
 
         return paint.MixedIntensity ? (byte)0 : paint.Band;
     }
@@ -201,7 +201,7 @@ public sealed class BandAdmissionTests
                 $"Lot {lot} fronts a Segment and belongs to no block.");
 
             Assert.True(
-                world.BlockGroundRectangle(column, row).IsValid,
+                world.Roads.Streets.BlockRectangle(column, row).IsValid,
                 $"Lot {lot} resolves to ({column}, {row}), which is off the lattice.");
 
             resolved++;

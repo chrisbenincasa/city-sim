@@ -554,6 +554,7 @@ public sealed partial class World
         Hydrology = new Space.Hydrology(this);
         UtilityNetwork = new Space.UtilityNetwork(this);
         UnitLayout = new Space.UnitLayout(this);
+        RoadEditor = new Space.RoadEditor(this);
 
         WorldInvariants.RegisterAll(Invariants);
 
@@ -2013,6 +2014,9 @@ public sealed partial class World
 
     /// <summary>Commercial building form dispatch, Unit raising/reshaping, and Unit tenancy lifecycle.</summary>
     public Space.UnitLayout UnitLayout { get; }
+
+    /// <summary>Unified Street-edit coordinator for lattice Connect and freeform Street edits.</summary>
+    public Space.RoadEditor RoadEditor { get; }
 
     /// <summary>
     /// The State Hash: every saved column of every table, folded through slice 2's <c>mix</c>.
@@ -5718,7 +5722,7 @@ public sealed partial class World
     /// <returns>Whether the square is on the lattice and the paint was accepted.</returns>
     public bool ZoneBlock(int column, int row, ushort zone)
     {
-        LandRectangle area = BlockGroundRectangle(column, row);
+        LandRectangle area = Roads.Streets.BlockRectangle(column, row);
         return area.IsValid && PaintUsePermissions(area, zone) == PermissionRefusal.None;
     }
 
@@ -5726,14 +5730,16 @@ public sealed partial class World
     /// <returns>Whether the square is on the lattice and the paint was accepted.</returns>
     public bool BandBlock(int column, int row, byte band)
     {
-        LandRectangle area = BlockGroundRectangle(column, row);
+        LandRectangle area = Roads.Streets.BlockRectangle(column, row);
         return area.IsValid && PaintBandPermissions(area, band) == PermissionRefusal.None;
     }
 
     /// <summary>Returns admission for a uniform geographic intensity band, or zero for mixed bands.</summary>
     public ushort BandAdmitting(int lot)
     {
-        LandPermissionSummary summary = LotPermissions(lot);
+        LandPermissionSummary summary = Lots.Rows.IsLive(lot)
+            ? LandPermissions.ParcelSummary(Lots.Parcel(lot))
+            : default;
         return summary.MixedIntensity ? (ushort)0 : Rules.Band(summary.Band).Admits;
     }
 

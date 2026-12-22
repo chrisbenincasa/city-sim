@@ -19,8 +19,8 @@ Update this table at the end of each slice commit so the next session can resume
 | **5A-2** | `Derived` `Landowner → Lots` intrusive list + canonical `SetLotLandowner` / `FreeLot` | `done` | `c435ae2b` | `scripts/test.sh --filter 'LandSale\|Rent\|LocalLayout\|DerivedRebuild\|Factorio\|Replay'` |
 | **5A-3** | Extract `Rules/LandMarket.cs` (delete `World.LandSale.cs`) | `done` | `39a89921` | `scripts/test.sh --filter 'LandSale\|HousingConstruction\|LocalLayout\|ZoneRule\|Evidence\|Replay'` |
 | **5A-4** | Extract `Space/Hydrology.cs` & `Space/UtilityNetwork.cs` (delete `World.Utilities.cs`) | `done` | `287f5e87` | `scripts/test.sh --filter 'Water\|Catchment\|Utility\|Power\|DerivedRebuild\|Factorio\|Replay'` |
-| **5A-5** | Extract `Space/UnitLayout.cs` + `BlockPattern` descriptor table (delete `World.Units.cs`) | `done` | *(this commit)* | `scripts/test.sh --filter 'Unit\|Commercial\|Rent\|Parking\|Placement\|Housing\|DerivedRebuild\|Factorio\|Replay'` |
-| **5A-6** | Unify `Space/RoadEditor.cs` (delete `World.Streets.cs`) & prune `World.Land.cs` pass-throughs | `pending` | — | `scripts/test.sh --filter 'Street\|Connect\|Freeform\|Road\|LandPermission\|LocalLayout\|Refusal\|Replay'`, then full `dotnet build && scripts/test.sh` |
+| **5A-5** | Extract `Space/UnitLayout.cs` + `BlockPattern` descriptor table (delete `World.Units.cs`) | `done` | `8aa0b7aa` | `scripts/test.sh --filter 'Unit\|Commercial\|Rent\|Parking\|Placement\|Housing\|DerivedRebuild\|Factorio\|Replay'` |
+| **5A-6** | Unify `Space/RoadEditor.cs` (delete `World.Streets.cs`) & prune `World.Land.cs` pass-throughs | `done` | *(this commit)* | `scripts/test.sh --filter 'Street\|Connect\|Freeform\|Road\|LandPermission\|LocalLayout\|Refusal\|Replay'`, then full `dotnet build && scripts/test.sh` |
 
 **Per-session resume checklist:**
 1. Work inside `.claude/worktrees/sim-deepen-lane-5a` on branch `sim-deepen-lane-5a` (never disturb other worktrees).

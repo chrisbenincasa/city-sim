@@ -26,7 +26,6 @@ public sealed class OrientedRectangleTests
                     && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
                 Assert.Equal(b, OrientedRectangle.FromBounds(b).Bounds);
                 Assert.Equal(old, rectangle.Overlaps(OrientedRectangle.FromBounds(b)));
-                Assert.Equal(old, World.Overlaps(a, b));
             }
         }
         Assert.True(rectangle.Contains(Fixed.FromInt(12), Fixed.FromInt(14)));
@@ -41,7 +40,7 @@ public sealed class OrientedRectangleTests
         var inside = OrientedRectangle.FromBounds(new(9, 12, 1, 1));
         var outside = OrientedRectangle.FromBounds(new(12, 10, 1, 1));
         Assert.Equal(new LandRectangle(7, 10, 6, 6), diagonal.Bounds);
-        Assert.True(World.Overlaps(diagonal.Bounds, outside.Bounds));
+        Assert.True(OrientedRectangle.FromBounds(diagonal.Bounds).Overlaps(OrientedRectangle.FromBounds(outside.Bounds)));
         Assert.True(diagonal.Overlaps(inside));
         Assert.True(inside.Overlaps(diagonal));
         Assert.False(diagonal.Overlaps(outside));
@@ -197,8 +196,8 @@ public sealed class OrientedRectangleTests
         world.Lots.AxisEastQ16[row] = 46341;
         world.Lots.AxisNorthQ16[row] = 46341;
         world.LotsInCells.Add(world.Lots, row);
-        Assert.True(World.Overlaps(proposal.Site, world.Lots.ParcelBounds(row)));
-        Assert.False(World.Overlaps(proposal.Site, world.Lots.Parcel(row)));
+        Assert.True(OrientedRectangle.FromBounds(proposal.Site).Overlaps(OrientedRectangle.FromBounds(world.Lots.ParcelBounds(row))));
+        Assert.False(OrientedRectangle.FromBounds(proposal.Site).Overlaps(world.Lots.Parcel(row)));
         Assert.True(LocalLayout.Evaluate(world, [lots[1]], proposal.Building, out _).Accepted);
         world.Lots.ParcelEastQ16[row] -= Fixed.FromInt(2);
         world.LotsInCells.Update(world.Lots, row);

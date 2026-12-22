@@ -35,7 +35,7 @@ public sealed class LocalLayoutReaderTests
         Assert.Equal(saved, LocalLot.Read(world.Lots, world.Lots.Rows.Resolve(lot)));
         Assert.Equal(3, world.HousingBuildings.Count(world));
         Assert.Equal(PermissionRefusal.Use, world.ConstructionPermission(world.Lots.Rows.Resolve(lot), LotTable.Housing));
-        Assert.Equal(LotTable.Housing, world.LandPermissions.At(world.LotGround(world.Lots.Rows.Resolve(lots[3])).X, plan.Site.Y).Uses);
+        Assert.Equal(LotTable.Housing, world.LandPermissions.At(world.Lots.ParcelBounds(world.Lots.Rows.Resolve(lots[3])).X, plan.Site.Y).Uses);
     }
 
     [Fact]
@@ -88,11 +88,11 @@ public sealed class LocalLayoutReaderTests
         var (world, lots) = LocalLayoutTests.Fixture();
         int lot = world.Lots.Rows.Resolve(lots[1]);
         int before = DistrictWatershed.Field(world.Lots, world.BuildingsInCells).Sum();
-        Assert.Equal(PermissionRefusal.None, world.PaintUsePermissions(world.LotGround(lot), LotTable.Trade));
+        Assert.Equal(PermissionRefusal.None, world.PaintUsePermissions(world.Lots.ParcelBounds(lot), LotTable.Trade));
         Assert.Equal(before + 1, DistrictWatershed.Field(world.Lots, world.BuildingsInCells).Sum());
         world.RebuildDerived();
         Assert.Equal(before + 1, DistrictWatershed.Field(world.Lots, world.BuildingsInCells).Sum());
-        world.PaintUsePermissions(world.LotGround(lot), 0);
+        world.PaintUsePermissions(world.Lots.ParcelBounds(lot), 0);
         Assert.Equal(before, DistrictWatershed.Field(world.Lots, world.BuildingsInCells).Sum());
     }
 
@@ -109,6 +109,6 @@ public sealed class LocalLayoutReaderTests
     {
         for (int a = 0; a < world.Lots.Rows.SlotCount; a++)
             for (int b = a + 1; b < world.Lots.Rows.SlotCount; b++)
-                if (world.Lots.Rows.IsLive(a) && world.Lots.Rows.IsLive(b)) Assert.False(World.Overlaps(world.LotGround(a), world.LotGround(b)));
+                if (world.Lots.Rows.IsLive(a) && world.Lots.Rows.IsLive(b)) Assert.False(OrientedRectangle.FromBounds(world.Lots.ParcelBounds(a)).Overlaps(OrientedRectangle.FromBounds(world.Lots.ParcelBounds(b))));
     }
 }

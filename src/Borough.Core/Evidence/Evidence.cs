@@ -790,7 +790,7 @@ public static class Evidence
 
         return new LotEvidence(
             lot,
-            world.LotPermissions(slot),
+            world.LandPermissions.ParcelSummary(world.Lots.Parcel(slot)),
             ConstructionRefusal(world, slot),
             vacant,
             world.Lots.AddressOf(slot),

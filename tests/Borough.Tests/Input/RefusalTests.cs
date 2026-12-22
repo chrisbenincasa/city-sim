@@ -244,8 +244,8 @@ public sealed class RefusalTests
                 {
                     // Off the generated city: one straight Street and one curve to meet.
                     (World world, Simulation simulation) = City(Schooled);
-                    world.LayStreet(5_000, 5_000, 5_100, 5_000, 0);
-                    world.LayStreet(5_000, 5_500, 5_100, 5_500, 10 * Fixed.One);
+                    world.RoadEditor.LayStreet(5_000, 5_000, 5_100, 5_000, 0);
+                    world.RoadEditor.LayStreet(5_000, 5_500, 5_100, 5_500, 10 * Fixed.One);
 
                     return (simulation, Case(refusal, simulation, world));
                 }

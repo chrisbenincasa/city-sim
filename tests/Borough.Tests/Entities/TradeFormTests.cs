@@ -517,7 +517,7 @@ public sealed class TradeFormTests
                 continue;
             }
 
-            LandPermissionSummary ground = world.LandPermissions.Summary(world.LotGround(lot));
+            LandPermissionSummary ground = world.LandPermissions.Summary(world.Lots.ParcelBounds(lot));
             int band = ground.MixedIntensity ? 0 : ground.Band;
             BlockPattern[] tier = tierOfBand[band];
             Assert.True(tier.Contains(form), $"band {band} raised a {form} on Lot {lot}.");

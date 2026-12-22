@@ -176,7 +176,7 @@ public static class LotSubdivider
     {
         int column = ground.Column, row = ground.Row;
         ulong patch = ground.Patch;
-        LandPermissionSummary permission = Summary(world, proposal, world.BlockGroundRectangle(column, row));
+        LandPermissionSummary permission = Summary(world, proposal, world.Roads.Streets.BlockRectangle(column, row));
         byte band = permission.MixedIntensity ? (byte)0 : permission.Band;
         return tradeForm
             ? BlockPatterns.TradeForm(
@@ -191,7 +191,7 @@ public static class LotSubdivider
     {
         var plots = new List<Plot>();
         GatherBlock(world, null, column, row, plots);
-        GatherFreeSides(world, null, plots, world.BlockGroundRectangle(column, row));
+        GatherFreeSides(world, null, plots, world.Roads.Streets.BlockRectangle(column, row));
         return Settle(world, null, plots);
     }
 
@@ -208,7 +208,7 @@ public static class LotSubdivider
 
     private static void GatherBlock(World world, Proposal? proposal, int column, int row, List<Plot> into, bool tradeForm = false, BlockPattern? form = null)
     {
-        LandRectangle area = world.BlockGroundRectangle(column, row);
+        LandRectangle area = world.Roads.Streets.BlockRectangle(column, row);
         if (!area.IsValid || Summary(world, proposal, area).AnyUses == 0) { return; }
         Collect(world, proposal, column, row, into, tradeForm, form);
     }
@@ -505,7 +505,7 @@ public static class LotSubdivider
         return true;
 
         bool Takes(OrientedRectangle lot, Tiles east, Tiles north, StreetSide side) =>
-            World.Overlaps(candidate, lot) || (east == address.East && north == address.North && side == parcel.Side);
+            OrientedRectangle.FromBounds(candidate).Overlaps(lot) || (east == address.East && north == address.North && side == parcel.Side);
     }
 
     private static bool OnBlock(World world, int slot, int column, int row, out BlockFace face)
@@ -618,7 +618,7 @@ public static class LotSubdivider
     /// <summary>Explicit whole-vacant-block replat. Street edits do not invoke this operation.</summary>
     public static int RecarveBlock(World world, int column, int row)
     {
-        LandRectangle area = world.BlockGroundRectangle(column, row);
+        LandRectangle area = world.Roads.Streets.BlockRectangle(column, row);
         if (!area.IsValid || !PatternOn(world, column, row, out BlockPattern old)) { return 0; }
         Anchor(world, ref column, ref row);
         LandPermissionSummary permission = world.LandPermissions.Summary(area);

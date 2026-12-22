@@ -288,9 +288,15 @@ Differences from the spec below:
 ### Problem summary
 `World` spans 12,303 LOC across 6 partial files, mixing table storage with 8 full simulation mechanisms. `World.LandSale` runs `O(Lots)` scans + `O(H log H)` Household sorts + `O(H)` `Array.Copy` shifts on every departing Landowner. `World.RebuildDerived` uses `O(L²)` `InsertOrdered` in ascending-slot loops. `Simulation.Step` puts `BusinessTaxEngine` inside Phase 1 (`Wake`), packs 19 serial passes + 13 midnight sweeps into Phase 6, duplicates road-edit rebuilds in `ApplyConnect`, and mutates saved state *after* Phase 7 (`Commit`) via `TimeCutOffBuildings`.
 
-### Phase 5A — State-Hash-neutral implementation spec
+### Phase 5A — State-Hash-neutral implementation spec *(Complete on `sim-deepen-lane-5a` — zero golden hash movement)*
 
-Detailed slice-by-slice breakdown, caller inventories, open decisions, and multi-session progress tracking live in [sim-deepen-lane-5a.md](sim-deepen-lane-5a.md).
+Detailed slice-by-slice breakdown, caller inventories, resolved decisions, and multi-session progress tracking live in [sim-deepen-lane-5a.md](sim-deepen-lane-5a.md).
+
+**Outcome & departures:**
+- All 6 slices landed on `sim-deepen-lane-5a` with zero golden baseline changes (`tests/Borough.Tests/Golden/*.json` untouched; `GoldenFixtures.cs` updated only to route fixture setup through `World.SetLotLandowner` and `Lots.ParcelBounds`).
+- Rent pricing (`TenancyRent`, `HouseholdFloorOf`, `HouseholdFloorOnLot`, `HouseholdRent`, `ResidentRent`, `BusinessRent`) moved to `src/Borough.Core/Rules/RentPricing.cs` beside `RentEngine` and `RentAccounts`.
+- `World.Land.cs` kept as a narrowed partial (~90 LOC) after deleting the 4 pure pass-throughs (`LotGround`, `LotPermissions`, `BlockGroundRectangle`, `Overlaps`).
+- `RoadEditor.ApplyConnect` preserves `sealAttached: false` so lattice `Connect` hashes remain identical.
 
 1. **`Derived` `Landowner → Lots` intrusive list:**
    - Add `HouseholdTable.OwnedLotHead`/`OwnedLotTail` (`Rows.Derived<int>`) and `LotTable.OwnerNext` (`Rows.Derived<int>`).

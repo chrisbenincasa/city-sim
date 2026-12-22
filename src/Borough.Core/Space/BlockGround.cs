@@ -81,4 +81,7 @@ public readonly record struct BlockGround(
     /// <summary>How far the depth behind the face runs into the block, in Tiles.</summary>
     public int Across(BlockFace face) =>
         face is BlockFace.South or BlockFace.North ? Deep : Wide;
+
+    /// <summary>This block's ground as an axis-aligned rectangle in Tiles.</summary>
+    public LandRectangle ToRectangle() => new(East, North, Wide, Deep);
 }

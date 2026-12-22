@@ -46,19 +46,19 @@ public static class HousingConstruction
             }
             if (next == Rows.NoSlot) { break; }
             sources[sourceCount++] = world.Lots.Rows.At(next);
-            end = world.LotGround(next);
+            end = world.Lots.ParcelBounds(next);
         }
         var candidates = new LocalLayoutProposal?[rules.MaxCandidates];
         var weights = new int[rules.MaxCandidates];
         int count = 0, attempts = 0;
         for (int from = 0; from < sourceCount; from++)
         {
-            LandRectangle site = world.LotGround(world.Lots.Rows.Resolve(sources[from]));
+            LandRectangle site = world.Lots.ParcelBounds(world.Lots.Rows.Resolve(sources[from]));
             for (int length = 1; from + length <= sourceCount; length++)
             {
                 if (length > 1)
                 {
-                    LandRectangle added = world.LotGround(world.Lots.Rows.Resolve(sources[from + length - 1]));
+                    LandRectangle added = world.Lots.ParcelBounds(world.Lots.Rows.Resolve(sources[from + length - 1]));
                     site = horizontal ? site with { Width = site.Width + added.Width } : site with { Height = site.Height + added.Height };
                 }
                 foreach (HousingForm form in rules.Forms)
@@ -210,5 +210,6 @@ public static class HousingConstruction
         return false;
     }
 
-    private static bool Overlaps(LandRectangle a, LandRectangle b) => World.Overlaps(a, b);
+    private static bool Overlaps(LandRectangle a, LandRectangle b) =>
+        OrientedRectangle.FromBounds(a).Overlaps(OrientedRectangle.FromBounds(b));
 }

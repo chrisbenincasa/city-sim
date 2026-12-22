@@ -202,7 +202,7 @@ public sealed class RoadFacesTests
         {
             for (int row = 0; row < graph.Streets.Blocks; row++)
             {
-                LandRectangle ground = world.BlockGroundRectangle(column, row);
+                LandRectangle ground = world.Roads.Streets.BlockRectangle(column, row);
                 for (int quarter = 0; quarter < 9; quarter++)
                 {
                     int face = faces.Find(Q(ground.X) + (Q(ground.Width) * (1 + (quarter % 3)) / 4),

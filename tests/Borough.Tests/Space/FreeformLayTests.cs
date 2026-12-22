@@ -52,7 +52,7 @@ public sealed class FreeformLayTests
         Cells east = CellGrid.ToCellsClamped(new Tiles(1_050)), north = CellGrid.ToCellsClamped(new Tiles(1_000));
         int before = world.Layers.Sealing(east, north);
 
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
 
         int segment = Assert.Single(Live(world.Roads));
         Assert.Equal(100, world.Roads.Segments.LengthTiles[segment].Raw);
@@ -63,9 +63,9 @@ public sealed class FreeformLayTests
     public void A_crossing_splits_both_streets_at_one_shared_node()
     {
         World world = Fresh();
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
 
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_050, 950, 1_050, 1_050, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_050, 950, 1_050, 1_050, 0));
 
         Assert.Equal(4, Live(world.Roads).Count);
         Assert.Equal(4, Degree(world.Roads, 1_050, 1_000));
@@ -75,10 +75,10 @@ public sealed class FreeformLayTests
     public void An_end_on_a_street_splits_it_and_an_end_on_a_node_reuses_it()
     {
         World world = Fresh();
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
 
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_040, 1_000, 1_040, 1_060, 0));
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_100, 1_000, 1_150, 1_050, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_040, 1_000, 1_040, 1_060, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_100, 1_000, 1_150, 1_050, 0));
 
         Assert.Equal(4, Live(world.Roads).Count);
         Assert.Equal(3, Degree(world.Roads, 1_040, 1_000));
@@ -89,14 +89,14 @@ public sealed class FreeformLayTests
     public void A_curve_crossing_a_street_twice_cuts_it_in_three_and_moves_frontage_past_each_cut()
     {
         World world = Fresh();
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
         int street = Assert.Single(Live(world.Roads));
         int lot = world.Lots.Rows.Resolve(world.Lots.Create(new Tiles(1_090), new Tiles(1_000), LotTable.Housing, StreetSide.Left));
         world.Lots.Front(lot, world.Roads.Segments.Rows.At(street), new Tiles(90));
         world.Frontage.Add(world.Lots, street, lot);
         world.LotsInCells.Add(world.Lots, lot);
 
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 990, 1_100, 990, 20 * Fixed.One));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 990, 1_100, 990, 20 * Fixed.One));
 
         int fronting = world.Lots.FrontageOn(lot);
         Assert.NotEqual(street, fronting);
@@ -110,12 +110,12 @@ public sealed class FreeformLayTests
     public void A_split_moves_only_the_addresses_past_it_onto_the_created_segment()
     {
         World world = Fresh();
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
         int street = Assert.Single(Live(world.Roads));
         int trip = world.Trips.Rows.Resolve(world.Trips.Create(world.Roads.Segments, TripPurpose.Shopping,
             Address.On(street, new Tiles(20), StreetSide.Left), Address.On(street, new Tiles(80), StreetSide.Left)));
 
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_050, 950, 1_050, 1_050, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_050, 950, 1_050, 1_050, 0));
 
         Assert.Equal(street, world.Roads.Segments.Rows.Resolve(world.Trips.OriginSegment[trip]));
         Assert.Equal(20, world.Trips.OriginOffset[trip].Raw);
@@ -134,7 +134,7 @@ public sealed class FreeformLayTests
         world.LotsInCells.Add(world.Lots, left);
         world.LotsInCells.Add(world.Lots, right);
 
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
 
         int street = Assert.Single(Live(world.Roads));
         Assert.True(world.Lots.HasFrontage(left));
@@ -147,8 +147,8 @@ public sealed class FreeformLayTests
     public void A_world_with_split_freeform_streets_saves_and_reloads_to_the_same_state()
     {
         World world = Fresh();
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 990, 1_100, 990, 20 * Fixed.One));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 990, 1_100, 990, 20 * Fixed.One));
 
         var saved = new MemorySave();
         SaveFile.Write(world, 1, saved);
@@ -163,14 +163,14 @@ public sealed class FreeformLayTests
     public void A_route_over_a_split_street_crosses_both_halves_in_its_direction_of_travel()
     {
         World world = Fresh();
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
         int street = Assert.Single(Live(world.Roads));
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_100, 1_100, 1_100, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_100, 1_100, 1_100, 0));
         int beyond = Live(world.Roads).Single(s => s != street);
         int east = Route(world, (street, true), (beyond, true));
         int west = Route(world, (street, false));
 
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_050, 950, 1_050, 1_050, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_050, 950, 1_050, 1_050, 0));
 
         int created = Live(world.Roads).Single(s => s != street && s != beyond
             && End(world.Roads, world.Roads.Segments.NodeB[s]) == (1_100, 1_000));
@@ -182,7 +182,7 @@ public sealed class FreeformLayTests
     public void A_route_that_starts_or_ends_on_a_split_street_keeps_only_the_half_it_drives()
     {
         World world = Fresh();
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
         int street = Assert.Single(Live(world.Roads));
         Address near = Address.On(street, new Tiles(20), StreetSide.Left), far = Address.On(street, new Tiles(80), StreetSide.Left);
         int leavesEast = Route(world, far, Address.None, (street, true));
@@ -191,7 +191,7 @@ public sealed class FreeformLayTests
         int arrivesFromEast = Route(world, Address.None, far, (street, false));
         int along = Route(world, near, far, (street, true));
 
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_050, 950, 1_050, 1_050, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_050, 950, 1_050, 1_050, 0));
 
         int created = Live(world.Roads).Single(s => s != street
             && End(world.Roads, world.Roads.Segments.NodeB[s]) == (1_100, 1_000));
@@ -206,14 +206,14 @@ public sealed class FreeformLayTests
     public void A_vehicle_on_a_split_street_counts_on_the_half_its_hop_now_names()
     {
         World world = Fresh();
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
         int street = Assert.Single(Live(world.Roads));
         Address far = Address.On(street, new Tiles(80), StreetSide.Left);
         Drive(world, Route(world, (street, true)));
         Drive(world, Route(world, (street, false)));
         Drive(world, Route(world, Address.None, far, (street, false)));
 
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_050, 950, 1_050, 1_050, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_050, 950, 1_050, 1_050, 0));
 
         int created = Live(world.Roads).Single(s => s != street
             && End(world.Roads, world.Roads.Segments.NodeB[s]) == (1_100, 1_000));
@@ -268,10 +268,10 @@ public sealed class FreeformLayTests
     public void A_refused_lay_changes_nothing(int aE, int aN, int bE, int bN, int sagittaTiles, StreetLayRefusal expected)
     {
         World world = Fresh();
-        Assert.Equal(StreetLayRefusal.None, world.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
+        Assert.Equal(StreetLayRefusal.None, world.RoadEditor.LayStreet(1_000, 1_000, 1_100, 1_000, 0));
         int nodes = world.Roads.Nodes.Rows.SlotCount;
 
-        Assert.Equal(expected, world.LayStreet(aE, aN, bE, bN, sagittaTiles * Fixed.One));
+        Assert.Equal(expected, world.RoadEditor.LayStreet(aE, aN, bE, bN, sagittaTiles * Fixed.One));
 
         Assert.Single(Live(world.Roads));
         Assert.Equal(nodes, world.Roads.Nodes.Rows.SlotCount);

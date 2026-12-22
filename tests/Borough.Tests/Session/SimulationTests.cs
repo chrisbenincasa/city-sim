@@ -214,7 +214,7 @@ public sealed class SimulationTests
 
     private static int LotsInside(World world, int column, int row)
     {
-        var block = OrientedRectangle.FromBounds(world.BlockGroundRectangle(column, row));
+        var block = OrientedRectangle.FromBounds(world.Roads.Streets.BlockRectangle(column, row));
         return Enumerable.Range(0, world.Lots.Rows.SlotCount)
             .Count(lot => world.Lots.Rows.IsLive(lot) && block.Contains(world.Lots.Parcel(lot)));
     }
