@@ -639,9 +639,9 @@ public sealed class DerivedRebuildAuditTests
                 continue;
             }
 
-            int row = world.UtilityFlowOfPool(pool);
+            int row = world.UtilityNetwork.UtilityFlowOfPool(pool);
 
-            Assert.Equal(row, loaded.UtilityFlowOfPool(pool));
+            Assert.Equal(row, loaded.UtilityNetwork.UtilityFlowOfPool(pool));
 
             if (row != Rows.NoSlot)
             {

@@ -218,7 +218,7 @@ public static class SyntheticCity
 
         // The Bins, once the bodies exist -- FitDistrictPools' rule, and the constructor cannot do it
         // because a world under construction has no Water Bodies. milestone 24 task 6b, adr/0161.
-        world.FitWaterBins();
+        world.Hydrology.FitWaterBins();
     }
 
     /// <summary>

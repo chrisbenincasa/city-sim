@@ -429,7 +429,7 @@ public sealed class Simulation
         // has produced anything yet and a settle there would only write the zeroes a row opens at.
         if (tick.Raw % (ulong)Ticks.PerDay == 0 && tick.Raw > 0)
         {
-            _world.SettleUtilityNetworks();
+            _world.UtilityNetwork.SettleUtilityNetworks();
         }
 
         ApplyInput(input, tick);
@@ -1923,8 +1923,8 @@ public sealed class Simulation
             // IN, THEN OUT, and the order is hash-bearing rather than tidy. Draining first would let a
             // body shed the level it held yesterday and then take today's runoff on top, so a city
             // that paved a catchment would see the effect a Day late for ever. adr/0161, F17.
-            _world.RunoffIntoWater(tick);
-            _world.DrainWaterBodies(tick);
+            _world.Hydrology.RunoffIntoWater(tick);
+            _world.Hydrology.DrainWaterBodies(tick);
         }
     }
 

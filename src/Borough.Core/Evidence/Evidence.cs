@@ -195,7 +195,7 @@ public static class Evidence
     private static UtilityEvidence ReadUtility(
         World world, int instance, ResourceId utility, bool includeReserve = false)
     {
-        int flow = world.UtilityFlowOf(instance, utility);
+        int flow = world.UtilityNetwork.UtilityFlowOf(instance, utility);
         bool reserve = world.Rules.StorageOf(utility) == UtilityStorage.Reserve;
 
         int building = world.Buildings.Rows.Resolve(world.RuleInstances.Building[instance]);
@@ -218,7 +218,7 @@ public static class Evidence
         {
             int pool = world.DistrictPools.Rows.Resolve(world.UtilityFlows.Pool[flow]);
             int district = world.Districts.Rows.Resolve(world.DistrictPools.District[pool]);
-            (level, capacity) = world.ReadUtilityReserve(district, utility);
+            (level, capacity) = world.UtilityNetwork.ReadUtilityReserve(district, utility);
         }
 
         return new UtilityEvidence(

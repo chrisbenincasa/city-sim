@@ -17,8 +17,8 @@ Update this table at the end of each slice commit so the next session can resume
 |---|---|---|---|---|
 | **5A-1** | `O(N)` `RebuildDerived` & residency rebuilds | `done` | `55b1203c` | `scripts/test.sh --filter 'DerivedRebuild\|Factorio\|Replay'` |
 | **5A-2** | `Derived` `Landowner → Lots` intrusive list + canonical `SetLotLandowner` / `FreeLot` | `done` | `c435ae2b` | `scripts/test.sh --filter 'LandSale\|Rent\|LocalLayout\|DerivedRebuild\|Factorio\|Replay'` |
-| **5A-3** | Extract `Rules/LandMarket.cs` (delete `World.LandSale.cs`) | `done` | *(this commit)* | `scripts/test.sh --filter 'LandSale\|HousingConstruction\|LocalLayout\|ZoneRule\|Evidence\|Replay'` |
-| **5A-4** | Extract `Space/Hydrology.cs` & `Space/UtilityNetwork.cs` (delete `World.Utilities.cs`) | `pending` | — | `scripts/test.sh --filter 'Water\|Catchment\|Utility\|Power\|DerivedRebuild\|Factorio\|Replay'` |
+| **5A-3** | Extract `Rules/LandMarket.cs` (delete `World.LandSale.cs`) | `done` | `39a89921` | `scripts/test.sh --filter 'LandSale\|HousingConstruction\|LocalLayout\|ZoneRule\|Evidence\|Replay'` |
+| **5A-4** | Extract `Space/Hydrology.cs` & `Space/UtilityNetwork.cs` (delete `World.Utilities.cs`) | `done` | *(this commit)* | `scripts/test.sh --filter 'Water\|Catchment\|Utility\|Power\|DerivedRebuild\|Factorio\|Replay'` |
 | **5A-5** | Extract `Space/UnitLayout.cs` + `BlockPattern` descriptor table (delete `World.Units.cs`) | `pending` | — | `scripts/test.sh --filter 'Unit\|Commercial\|Rent\|Parking\|Placement\|Housing\|DerivedRebuild\|Factorio\|Replay'` |
 | **5A-6** | Unify `Space/RoadEditor.cs` (delete `World.Streets.cs`) & prune `World.Land.cs` pass-throughs | `pending` | — | `scripts/test.sh --filter 'Street\|Connect\|Freeform\|Road\|LandPermission\|LocalLayout\|Refusal\|Replay'`, then full `dotnet build && scripts/test.sh` |
 
@@ -37,13 +37,13 @@ Record answers inline here once decided so later sessions follow them consistent
 
 1. **Rent pricing home (needed before Slice 5A-5):** `TenancyRent`, `HouseholdFloorOf`, `HouseholdFloorOnLot`, `HouseholdRent`, `ResidentRent`, and `BusinessRent` currently live at lines 14–184 of `src/Borough.Core/Entities/World.Units.cs` and are called from 7 files (`RentEngine`, `HousingNeed`, `PlacementEngine`, `HousingSearchEvidence`, `Evidence`, etc.).
    - *Options:* Move to a dedicated `src/Borough.Core/Rules/RentPricing.cs` beside `RentEngine`/`RentAccounts` *(recommended)*, move onto `World.UnitLayout`, or leave on `World`.
-   - *Decision:* *(open)*
+   - *Decision:* Move to `src/Borough.Core/Rules/RentPricing.cs` beside `RentEngine`/`RentAccounts`.
 2. **Remaining `World.Land.cs` orchestration (needed before Slice 5A-6):** After removing the 4 pure pass-throughs (`LotGround`, `LotPermissions`, `BlockGroundRectangle`, `Overlaps`), ~90 LOC of real multi-subsystem orchestration remains (`Paint*` + `FinishPaint`/`RefreshPermissionSummaries`, `ConstructionPermission`, `TryZoneGround`).
    - *Options:* Keep the narrowed `World.Land.cs` partial *(recommended — avoids churning ~40 test call sites of `world.Paint*`)*, or extract to `src/Borough.Core/Space/Zoning.cs` (`World.Zoning`) and delete `World.Land.cs`.
-   - *Decision:* *(open)*
+   - *Decision:* Keep the narrowed `World.Land.cs` partial.
 3. **PR granularity:**
    - *Options:* One PR (`sim-deepen-lane-5a`) with 6 slice commits (matching Lanes 1A–4A & 6), or split into separate PRs.
-   - *Decision:* *(open)*
+   - *Decision:* Single PR on `sim-deepen-lane-5a` with 6 slice commits.
 
 ---
 
