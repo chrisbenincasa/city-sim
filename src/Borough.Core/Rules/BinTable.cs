@@ -98,9 +98,15 @@ public sealed class BinTable
         OwnerNext = _rows.SavedHandle("owner_next", _rows);
         Progress = _rows.Saved<int>("consumption_progress", Touch.PerTick);
         ExpiryRow = _rows.Derived<int>("expiry_row", Touch.PerTick);
+        LabourOwner = _rows.Derived<int>("labour_owner");
 
         _rows.Seal();
     }
+
+    /// <summary>
+    /// Plus-one encoded slot of the Business owning this Bin when it is a labour Bin, or zero.
+    /// </summary>
+    public Column<int> LabourOwner { get; }
 
     /// <summary>The slot allocator, the generation counters and the column list.</summary>
     public Rows<Bin> Rows => _rows;

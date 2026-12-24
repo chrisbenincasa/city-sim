@@ -125,8 +125,11 @@ public sealed class CitizenTable
 
         EarnedWage = _rows.Saved<long>("earned_wage");
         WageRemainder = _rows.Saved<long>("wage_remainder");
-        LabourRemainder = _rows.Saved<long>("labour_remainder");
+        ShiftAccruedAt = _rows.Saved<Ticks>("shift_accrued_at");
         IllnessSeverity = _rows.Saved<int>("illness_severity");
+        LabourCountedRate = _rows.Derived<long>("labour_counted_rate");
+        ShiftEdgeAt = _rows.Derived<Ticks>("shift_edge_at");
+        ShiftEdgeNext = _rows.Derived<int>("shift_edge_next");
         _rows.Seal();
     }
 
@@ -664,6 +667,21 @@ public sealed class CitizenTable
     public Column<long> EarnedWage { get; }
     public Column<long> WageRemainder { get; }
 
-    /// <summary>The fraction of a Tick's labour deposit too small to deposit yet, in Ticks.PerDay parts.</summary>
-    public Column<long> LabourRemainder { get; }
+    /// <summary>
+    /// Plus-one encoded Tick from which continuous attendance wages have not yet been settled, or
+    /// zero when this Citizen is not currently accruing wages.
+    /// </summary>
+    public Column<Ticks> ShiftAccruedAt { get; }
+
+    /// <summary>
+    /// The graded daily labour rate this Citizen currently contributes to their employer's
+    /// <see cref="BusinessTable.OnDutyLabourRate"/>, or zero when not currently on duty.
+    /// </summary>
+    public Column<long> LabourCountedRate { get; }
+
+    /// <summary>Next Tick at which this Citizen's shift-duty status flips, or zero when unarmed.</summary>
+    public Column<Ticks> ShiftEdgeAt { get; }
+
+    /// <summary>Intrusive link in <see cref="World.ShiftEdgeWheel"/>.</summary>
+    public Column<int> ShiftEdgeNext { get; }
 }

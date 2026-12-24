@@ -78,7 +78,7 @@ public sealed class CommuteEngine
     private const int TripLimit = 128;
     private readonly TravelRequest[] _requests = new TravelRequest[TripLimit];
     private int _requestCount;
-    private int[] _atWorkScratch = new int[64];
+    private int[] _lateReturnScratch = new int[16];
     private int _batchPrepared, _batchUsed, _batchFallback;
     public RouteBatchReading LastBatch => new(_batchPrepared, _batchUsed, _batchFallback);
     private readonly record struct TravelRequest(int Citizen, bool Homeward);
@@ -119,21 +119,9 @@ public sealed class CommuteEngine
             return;
         }
 
-        if (WorkSchedule.Runs(_world))
-        {
-            int atWorkCount = _world.AtWorkCitizens.CopyOrdered(ref _atWorkScratch);
-            for (int i = 0; i < atWorkCount; i++)
-            {
-                int who = _atWorkScratch[i];
-                if (_world.Citizens.Rows.IsLive(who)
-                    && (CitizenActivity)_world.Citizens.Activity[who] == CitizenActivity.AtWork
-                    && !WorkSchedule.AwayTime(_world, who, tick))
-                { QueueTravel(who, true, tick); }
-            }
-        }
-        Flush(tick);
         int phase = (int)(tick.Raw % Ticks.PerDay);
         CitizenTable citizens = _world.Citizens;
+        bool scheduled = ShiftSchedule.Runs(_world);
 
         // Outbound before homeward, and the order is arbitrary but must be fixed: both walk in slot
         // order and both create Trips, so swapping them renumbers every Trip id the State Hash folds
@@ -142,7 +130,7 @@ public sealed class CommuteEngine
         // exists to produce.
         foreach (int citizen in _world.Commutes.Departing(citizens, phase))
         {
-            if (!WorkSchedule.Runs(_world) || WorkSchedule.DepartsToday(_world, citizen, tick))
+            if (!scheduled || ShiftSchedule.DepartsToday(_world, citizen, tick))
             {
                 QueueTravel(citizen, homeward: false, tick);
             }
@@ -156,6 +144,32 @@ public sealed class CommuteEngine
         Flush(tick);
     }
 
+    /// <summary>
+    /// Starts homeward commutes for any Citizens whose outbound commute completed after their
+    /// scheduled shift window had already closed.
+    /// </summary>
+    public void ReturnLateArrivals(Ticks tick)
+    {
+        int count = _world.TakeLateWorkArrivals(ref _lateReturnScratch);
+        if (count == 0 || !_world.Rules.Jobs.Runs || !_world.Rules.Trips.Runs)
+        {
+            return;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            int who = _lateReturnScratch[i];
+            if (_world.Citizens.Rows.IsLive(who)
+                && (CitizenActivity)_world.Citizens.Activity[who] == CitizenActivity.AtWork
+                && !ShiftSchedule.AwayTime(_world, who, tick))
+            {
+                QueueTravel(who, homeward: true, tick);
+            }
+        }
+
+        Flush(tick);
+    }
+
     /// <summary>Starts one leg of one Citizen's commute, in whichever direction.</summary>
     /// <remarks>
     /// <b>One method for both directions rather than two loops that drifted.</b> The endpoints are the
@@ -165,7 +179,7 @@ public sealed class CommuteEngine
     /// </remarks>
     public void Resume(int citizen, Ticks tick)
     {
-        if (WorkSchedule.OnDuty(_world, citizen, tick)) { Travel(citizen, false, tick); }
+        if (ShiftSchedule.OnDuty(_world, citizen, tick)) { Travel(citizen, false, tick); }
     }
 
     private void QueueTravel(int citizen, bool homeward, Ticks tick)
