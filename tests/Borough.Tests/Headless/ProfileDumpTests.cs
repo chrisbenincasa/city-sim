@@ -274,14 +274,15 @@ public sealed class ProfileDumpTests
             var timing = root.GetProperty("payrollTiming");
             if (Borough.Core.Rules.WorkAccrual.PayrollAttributionEnabled && root.GetProperty("tick").GetUInt64() % 67 == 0)
             {
-                Assert.Equal(Pay("AtWork") - Pay("TooIll"), timing.GetProperty("ScheduleCalls").GetInt32());
-                Assert.Equal(Pay("OnDuty"), timing.GetProperty("WageCalls").GetInt32());
+                // Event-driven WorkAccrual performs no per-Tick AtWork schedule/wage scan in StepMove.
+                Assert.Equal(0, timing.GetProperty("ScheduleCalls").GetInt32());
+                Assert.Equal(0, timing.GetProperty("WageCalls").GetInt32());
                 double ReadMs(string name) => timing.GetProperty(name).GetDouble();
                 Assert.True(ReadMs("ScanResidualMs") >= 0);
                 Assert.Equal(ReadMs("TotalMs"), ReadMs("ScheduleMs") + ReadMs("WageMs") + ReadMs("ScanResidualMs"), 6);
                 var calibration = root.GetProperty("payrollCalibration");
-                Assert.Equal(timing.GetProperty("ScheduleCalls").GetInt32(), calibration.GetProperty("ScheduleCalls").GetInt32());
-                Assert.Equal(timing.GetProperty("WageCalls").GetInt32(), calibration.GetProperty("WageCalls").GetInt32());
+                Assert.Equal(0, calibration.GetProperty("ScheduleCalls").GetInt32());
+                Assert.Equal(0, calibration.GetProperty("WageCalls").GetInt32());
             }
             else { Assert.Equal(System.Text.Json.JsonValueKind.Null, timing.ValueKind); }
             var discovery = root.GetProperty("shoppingWork");

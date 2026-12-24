@@ -346,20 +346,11 @@ public sealed class CivicEngine : IComparer<int>
     {
         bool wasTooIll = TooIllToWork(_world, citizen);
         bool nowTooIll = Rules.Runs && severity >= Rules.SeriousSeverity;
+        _world.Citizens.IllnessSeverity[citizen] = severity;
 
-        if (!wasTooIll && nowTooIll)
+        if (wasTooIll != nowTooIll)
         {
-            WorkAccrual.OnCitizenIllnessThreshold(_world, citizen, nowTooIll: true);
-            _world.Citizens.IllnessSeverity[citizen] = severity;
-        }
-        else if (wasTooIll && !nowTooIll)
-        {
-            _world.Citizens.IllnessSeverity[citizen] = severity;
-            WorkAccrual.OnCitizenIllnessThreshold(_world, citizen, nowTooIll: false);
-        }
-        else
-        {
-            _world.Citizens.IllnessSeverity[citizen] = severity;
+            WorkAccrual.OnCitizenIllnessThreshold(_world, citizen, nowTooIll);
         }
 
         SyncActive(row, citizen);

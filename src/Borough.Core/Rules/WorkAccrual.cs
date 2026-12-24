@@ -153,64 +153,65 @@ public static class WorkAccrual
         Ticks nextTick = new(tick.Raw + 1);
         world.MarkMoveAccrued(tick);
 
-        if (world.Rules.Jobs.LabourPerDay <= 0) { return; }
-
 #if PAYROLL_ATTRIBUTION
         observe?.Invoke(PayrollStage.Begin);
 #endif
-        // 1. Drain Businesses whose labour Bin now has enough accrued labour to wake a sleeping Rule.
-        world.LabourWakeWheel.CascadeDue(
-            tick, world.Businesses.LabourWakeAt.Span, world.Businesses.LabourWakeNext.Span);
-        int wakeCount = world.DrainLabourWake(tick);
-
-        for (int i = 0; i < wakeCount; i++)
+        if (world.Rules.Jobs.LabourPerDay > 0)
         {
-            int business = world.LabourWakeScratch[i];
-            Ticks due = world.Businesses.LabourWakeAt[business];
-            world.Businesses.LabourWakeAt[business] = default;
+            // 1. Drain Businesses whose labour Bin now has enough accrued labour to wake a sleeping Rule.
+            world.LabourWakeWheel.CascadeDue(
+                tick, world.Businesses.LabourWakeAt.Span, world.Businesses.LabourWakeNext.Span);
+            int wakeCount = world.DrainLabourWake(tick);
 
-            if (!world.Businesses.Rows.IsLive(business)
-                || world.Businesses.OnDutyLabourRate[business] <= 0)
+            for (int i = 0; i < wakeCount; i++)
             {
-                continue;
+                int business = world.LabourWakeScratch[i];
+                Ticks due = world.Businesses.LabourWakeAt[business];
+                world.Businesses.LabourWakeAt[business] = default;
+
+                if (!world.Businesses.Rows.IsLive(business)
+                    || world.Businesses.OnDutyLabourRate[business] <= 0)
+                {
+                    continue;
+                }
+
+                if (due > tick)
+                {
+                    world.Businesses.LabourWakeAt[business] = due;
+                    world.LabourWakeWheel.ArmByDay(
+                        business, nextTick, due, world.Businesses.LabourWakeNext.Span);
+                    continue;
+                }
+
+                FlushBusinessLabour(world, business, nextTick, tick);
+                SyncLabourWake(world, business, nextTick);
             }
 
-            if (due > tick)
+            // 2. Drain Citizens whose OnDuty status flips between `tick` and `nextTick`.
+            // Cascade Day boundaries ahead of DrainDue so shifts starting/ending at Tick 0 of the
+            // next Day transition before Phase 6 and before the Save boundary at `nextTick`.
+            world.ShiftEdgeWheel.CascadeDue(
+                nextTick, world.Citizens.ShiftEdgeAt.Span, world.Citizens.ShiftEdgeNext.Span);
+            int edgeCount = world.DrainShiftEdges(nextTick);
+
+            for (int i = 0; i < edgeCount; i++)
             {
-                world.Businesses.LabourWakeAt[business] = due;
-                world.LabourWakeWheel.ArmByDay(
-                    business, nextTick, due, world.Businesses.LabourWakeNext.Span);
-                continue;
+                int citizen = world.ShiftEdgeScratch[i];
+                Ticks due = world.Citizens.ShiftEdgeAt[citizen];
+                world.Citizens.ShiftEdgeAt[citizen] = default;
+
+                if (!world.Citizens.Rows.IsLive(citizen)) { continue; }
+
+                if (due > nextTick)
+                {
+                    world.Citizens.ShiftEdgeAt[citizen] = due;
+                    world.ShiftEdgeWheel.ArmByDay(
+                        citizen, nextTick, due, world.Citizens.ShiftEdgeNext.Span);
+                    continue;
+                }
+
+                SyncCitizenLabour(world, citizen, nextTick, tick);
             }
-
-            FlushBusinessLabour(world, business, nextTick, tick);
-            SyncLabourWake(world, business, nextTick);
-        }
-
-        // 2. Drain Citizens whose OnDuty status flips between `tick` and `nextTick`.
-        // Cascade Day boundaries ahead of DrainDue so shifts starting/ending at Tick 0 of the
-        // next Day transition before Phase 6 and before the Save boundary at `nextTick`.
-        world.ShiftEdgeWheel.CascadeDue(
-            nextTick, world.Citizens.ShiftEdgeAt.Span, world.Citizens.ShiftEdgeNext.Span);
-        int edgeCount = world.DrainShiftEdges(nextTick);
-
-        for (int i = 0; i < edgeCount; i++)
-        {
-            int citizen = world.ShiftEdgeScratch[i];
-            Ticks due = world.Citizens.ShiftEdgeAt[citizen];
-            world.Citizens.ShiftEdgeAt[citizen] = default;
-
-            if (!world.Citizens.Rows.IsLive(citizen)) { continue; }
-
-            if (due > nextTick)
-            {
-                world.Citizens.ShiftEdgeAt[citizen] = due;
-                world.ShiftEdgeWheel.ArmByDay(
-                    citizen, nextTick, due, world.Citizens.ShiftEdgeNext.Span);
-                continue;
-            }
-
-            SyncCitizenLabour(world, citizen, nextTick, tick);
         }
 #if PAYROLL_ATTRIBUTION
         observe?.Invoke(PayrollStage.End);
