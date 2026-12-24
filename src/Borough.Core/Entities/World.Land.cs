@@ -7,17 +7,6 @@ namespace Borough.Core.Entities;
 
 public sealed partial class World
 {
-    public LandRectangle LotGround(int lot) => Lots.Rows.IsLive(lot)
-        ? Lots.ParcelBounds(lot)
-        : default;
-
-    public LandRectangle BlockGroundRectangle(int column, int row)
-    {
-        if (column < 0 || row < 0 || column >= Roads.Streets.Blocks || row >= Roads.Streets.Blocks) { return default; }
-        BlockGround g = Roads.Streets.Block(column, row);
-        return new(g.East, g.North, g.Wide, g.Deep);
-    }
-
     public PermissionRefusal ConstructionPermission(int lot, ushort uses)
     {
         int form = Lots.Pattern[lot] == 0 ? 0 : Lots.Pattern[lot] - 1;
@@ -39,11 +28,6 @@ public sealed partial class World
 
     public PermissionRefusal PaintUsePermissions(ZoneGround area, ushort uses) =>
         FinishPaint(area.Bounds, LandPermissions.PaintUses(area, uses, Rules.PermissionRecordLimit));
-
-    /// <summary>The paint on a live Lot's own Tiles.</summary>
-    public LandPermissionSummary LotPermissions(int lot) => Lots.Rows.IsLive(lot)
-        ? LandPermissions.ParcelSummary(Lots.Parcel(lot))
-        : default;
 
     /// <summary>
     /// The ground a <c>Zone</c> command at this Tile paints: the smallest closed face holding the
@@ -114,10 +98,11 @@ public sealed partial class World
         }
         else
         {
+            OrientedRectangle changedOriented = OrientedRectangle.FromBounds(changed);
             foreach (int row in LotsInCells.Near(Lots, changed.X, changed.Y,
                 (long)changed.X + changed.Width, (long)changed.Y + changed.Height))
             {
-                if (Overlaps(changed, Lots.Parcel(row)))
+                if (changedOriented.Overlaps(Lots.Parcel(row)))
                 {
                     Lots.Zone[row] = LandPermissions.ParcelSummary(Lots.Parcel(row)).CommonUses;
                     Changes?.Lot(row);
@@ -126,10 +111,4 @@ public sealed partial class World
         }
         LotsAdmitting.Invalidate();
     }
-
-    internal static bool Overlaps(LandRectangle a, LandRectangle b) => a.IsValid && b.IsValid
-        && OrientedRectangle.FromBounds(a).Overlaps(OrientedRectangle.FromBounds(b));
-
-    internal static bool Overlaps(LandRectangle a, OrientedRectangle b) => a.IsValid
-        && OrientedRectangle.FromBounds(a).Overlaps(b);
 }

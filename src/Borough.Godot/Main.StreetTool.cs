@@ -885,7 +885,7 @@ public partial class Main
     /// </remarks>
     private StreetRemoval Removal((Tiles East, Tiles North) at)
     {
-        int segment = _world.StreetAt(at.East, at.North);
+        int segment = _world.RoadEditor.StreetAt(at.East, at.North);
         var (asked, tick, world) = _removalAsked;
         if (asked.Segment == segment && tick == _world.Tick.Raw && ReferenceEquals(world, _world))
         {

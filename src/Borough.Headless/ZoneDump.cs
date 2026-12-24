@@ -178,7 +178,7 @@ internal static class ZoneDump
                 }
 
                 int building = lots.BuildingOn(slot);
-                LandPermissionSummary permission = world.LotPermissions(slot);
+                LandPermissionSummary permission = world.LandPermissions.ParcelSummary(lots.Parcel(slot));
 
                 output.WriteLine(string.Create(
                     CultureInfo.InvariantCulture,

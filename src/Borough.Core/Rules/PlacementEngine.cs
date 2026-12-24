@@ -622,7 +622,7 @@ public sealed class PlacementEngine
         // dwelling, which is a real thing that happens to somebody who cannot afford what they saw.
         // The figure is this tenancy's, so one kind can be affordable on cheap ground and not on
         // dear ground.
-        Money rent = _world.HouseholdRent(building);
+        Money rent = RentPricing.HouseholdRent(_world, building);
 
         return rent.Raw > 0 && purse.Raw < rent.Raw ? Rows.NoSlot : building;
     }
@@ -876,7 +876,7 @@ public sealed class PlacementEngine
             // An estimate from the ground's own carve geometry, priced at the kind's rate and the
             // land value here. The housing form a Zone Rule raises on the Lot can measure
             // differently, so the dwelling that arrives may charge more or less than this.
-            Money rent = _world.TenancyRent(kind, lot, _world.HouseholdFloorOnLot(lot));
+            Money rent = RentPricing.TenancyRent(_world, kind, lot, RentPricing.HouseholdFloorOnLot(_world, lot));
 
             if (rent.Raw > 0 && prospect.Purse.Raw < rent.Raw)
             {
@@ -1004,7 +1004,7 @@ public sealed class PlacementEngine
             _world.Rules.Placement,
             Distance(lot),
             weight,
-            _world.HouseholdRent(building),
+            RentPricing.HouseholdRent(_world, building),
             rentWeightPercent);
 
     /// <summary>
@@ -1499,7 +1499,7 @@ public sealed class PlacementEngine
             }
 
             int buildingSlot = _world.Buildings.Rows.Resolve(_world.Households.Dwelling[slot]);
-            Money rent = _world.HouseholdRent(buildingSlot);
+            Money rent = RentPricing.HouseholdRent(_world, buildingSlot);
 
             Handle<Household> household = _world.Households.Rows.At(slot);
             bool pricedOut = rent.Raw > 0 && _world.BalanceOf(household).Raw < rent.Raw;

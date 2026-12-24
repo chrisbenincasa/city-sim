@@ -124,13 +124,13 @@ public sealed class TradeFormTests
 
         for (int building = 0; building < world.Buildings.Rows.SlotCount; building++)
         {
-            if (world.IsTradeCentre(building))
+            if (world.UnitLayout.IsTradeCentre(building))
             {
                 centres++;
                 continue;
             }
 
-            if (!world.IsShopHouse(building))
+            if (!world.UnitLayout.IsShopHouse(building))
             {
                 continue;
             }
@@ -178,7 +178,7 @@ public sealed class TradeFormTests
 
         for (int building = 0; building < world.Buildings.Rows.SlotCount; building++)
         {
-            if (world.IsSupermarket(building))
+            if (world.UnitLayout.IsSupermarket(building))
             {
                 AssertSupermarket(world, building, ref surface, ref decked);
             }
@@ -242,7 +242,7 @@ public sealed class TradeFormTests
 
         for (int building = 0; building < world.Buildings.Rows.SlotCount; building++)
         {
-            if (!world.IsPadSite(building))
+            if (!world.UnitLayout.IsPadSite(building))
             {
                 continue;
             }
@@ -322,7 +322,7 @@ public sealed class TradeFormTests
 
         for (int building = 0; building < world.Buildings.Rows.SlotCount; building++)
         {
-            if (!world.IsPrecinct(building))
+            if (!world.UnitLayout.IsPrecinct(building))
             {
                 continue;
             }
@@ -395,7 +395,7 @@ public sealed class TradeFormTests
 
         for (int building = 0; building < world.Buildings.Rows.SlotCount; building++)
         {
-            if (!world.IsMarketHall(building))
+            if (!world.UnitLayout.IsMarketHall(building))
             {
                 continue;
             }
@@ -447,7 +447,7 @@ public sealed class TradeFormTests
 
         for (int building = 0; building < world.Buildings.Rows.SlotCount; building++)
         {
-            if (!world.IsSalesYard(building))
+            if (!world.UnitLayout.IsSalesYard(building))
             {
                 continue;
             }
@@ -469,7 +469,7 @@ public sealed class TradeFormTests
             Assert.True(world.TryDeclaredHousing(world.Buildings.Kind[building], building, out int homes));
             Assert.Equal(0, homes);
 
-            (Parcel parcel, BlockGround ground) = world.ParcelGround(lot);
+            (Parcel parcel, BlockGround ground) = world.UnitLayout.ParcelGround(lot);
             Assert.True(world.TryDeclaredParking(world.Buildings.Kind[building], building, out int spaces));
             Assert.Equal(SalesYard.Stalls(parcel, ground, world.Rules.Lots.StreetHalfWidthTiles,
                 world.Rules.Parking.Stalls).Stalls, spaces);
@@ -517,7 +517,7 @@ public sealed class TradeFormTests
                 continue;
             }
 
-            LandPermissionSummary ground = world.LandPermissions.Summary(world.LotGround(lot));
+            LandPermissionSummary ground = world.LandPermissions.Summary(world.Lots.ParcelBounds(lot));
             int band = ground.MixedIntensity ? 0 : ground.Band;
             BlockPattern[] tier = tierOfBand[band];
             Assert.True(tier.Contains(form), $"band {band} raised a {form} on Lot {lot}.");
@@ -550,14 +550,14 @@ public sealed class TradeFormTests
                 continue;
             }
 
-            if (world.IsShopHouse(building))
+            if (world.UnitLayout.IsShopHouse(building))
             {
-                Assert.False(world.IsDepartmentStore(building));
+                Assert.False(world.UnitLayout.IsDepartmentStore(building));
                 shopHouses++;
                 continue;
             }
 
-            Assert.True(world.IsDepartmentStore(building), $"high-street Building {building} is neither form.");
+            Assert.True(world.UnitLayout.IsDepartmentStore(building), $"high-street Building {building} is neither form.");
             AssertDepartmentStore(world, building, lot);
             stores++;
         }

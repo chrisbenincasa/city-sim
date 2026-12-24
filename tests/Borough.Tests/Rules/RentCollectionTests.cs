@@ -165,8 +165,8 @@ public sealed class RentCollectionTests
         Handle<Lot> own = Ground(world, new Tiles(128));
         Handle<Household> owner = world.CreateHousehold(Raise(world, own), lifeStage: 0);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(own)] = owner;
-        world.Lots.Landowner[lot] = owner;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(own), owner);
+        world.SetLotLandowner(lot, owner);
 
         return world.Households.Rows.Resolve(owner);
     }
@@ -180,7 +180,7 @@ public sealed class RentCollectionTests
         (World world, Simulation simulation, int lot, int tenant) = Tenancy(endowment: 10 * Daily);
 
         Assert.True(world.Lots.IsCityHeld(lot));
-        Assert.Equal(Daily, world.ResidentRent(tenant).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, tenant).Raw);
 
         // Tick zero is a Day boundary, so three boundaries have passed by the start of Day 3.
         RunToDay(world, simulation, 3);
@@ -221,10 +221,10 @@ public sealed class RentCollectionTests
         int neighbour = world.Households.Rows.Resolve(next);
 
         world.Endow(next, new Money(10 * Daily));
-        world.Lots.Landowner[lot] = world.Households.Rows.At(owner);
+        world.SetLotLandowner(lot, world.Households.Rows.At(owner));
 
-        Assert.Equal(0, world.ResidentRent(owner).Raw);
-        Assert.Equal(Daily, world.ResidentRent(neighbour).Raw);
+        Assert.Equal(0, RentPricing.ResidentRent(world, owner).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, neighbour).Raw);
 
         RunToDay(world, simulation, 2);
 
@@ -418,7 +418,7 @@ public sealed class RentCollectionTests
         Handle<Lot> rented = Ground(world, new Tiles(128));
         Handle<Household> tenant = world.CreateHousehold(Raise(world, rented), lifeStage: 0);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(rented)] = owner;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(rented), owner);
 
         int ownerSlot = world.Households.Rows.Resolve(owner);
         int tenantSlot = world.Households.Rows.Resolve(tenant);
@@ -487,13 +487,13 @@ public sealed class RentCollectionTests
         Handle<Lot> rented = Ground(world, new Tiles(128));
         Handle<Building> shopfront = world.CreateBuilding(rented, 2, Ticks.Zero, Key);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(rented)] = owner;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(rented), owner);
 
         int ownerSlot = world.Households.Rows.Resolve(owner);
         int shop = Trader(world, world.Buildings.Rows.Resolve(shopfront));
 
-        Assert.Equal(Daily, world.BusinessRent(shop).Raw);
-        Assert.Equal(Daily, world.ResidentRent(ownerSlot).Raw);
+        Assert.Equal(Daily, RentPricing.BusinessRent(world, shop).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, ownerSlot).Raw);
 
         RunToDay(world, simulation, Deadline);
 
@@ -538,7 +538,7 @@ public sealed class RentCollectionTests
 
         // The shop holds a Unit of the same floor as a tenancy, so it is charged the same figure --
         // and it opened with no grant, so it has nothing to pay it with.
-        Assert.Equal(Daily, world.BusinessRent(trade).Raw);
+        Assert.Equal(Daily, RentPricing.BusinessRent(world, trade).Raw);
         Assert.Equal(0, world.Bins.LevelAt(world.Bins.Rows.Resolve(world.Businesses.Balance[trade])));
 
         RunToDay(world, simulation, Deadline);

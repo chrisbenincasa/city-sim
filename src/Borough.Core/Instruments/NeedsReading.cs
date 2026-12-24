@@ -67,7 +67,7 @@ public static class NeedsReading
                 continue;
             }
 
-            Money rent = world.HouseholdRent(building);
+            Money rent = RentPricing.HouseholdRent(world, building);
 
             if (vacant == 0 || rent.Raw < cheapest.Raw)
             {

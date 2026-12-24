@@ -82,7 +82,7 @@ public sealed class FreeformStreetsAcceptanceTests
         World world = simulation.World;
         Assert.True(StreetArc.TryCreate(Closure.East.Raw, Closure.North.Raw, Closure.EndEast.Raw, Closure.EndNorth.Raw,
             0, out StreetArc closure));
-        var crossed = world.LotsUnder(closure).Select(world.Lots.Rows.IdAt).ToHashSet();
+        var crossed = world.RoadEditor.LotsUnder(closure).Select(world.Lots.Rows.IdAt).ToHashSet();
         var before = Snapshot(world);
         Assert.Contains(Enumerable.Range(0, world.Lots.Rows.SlotCount), s => world.Lots.Rows.IsLive(s)
             && world.Lots.FrontageOn(s) >= 0 && !world.Roads.Segments.Centerline[world.Lots.FrontageOn(s)].IsStraight);

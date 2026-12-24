@@ -162,7 +162,7 @@ public sealed class BuildingResidency
         {
             if (buildings.Rows.IsLive(slot) && Cell(buildings, lots, slot, out int cell))
             {
-                list.InsertOrdered(cell, slot);
+                list.Append(cell, slot);
                 _count[cell]++;
             }
         }

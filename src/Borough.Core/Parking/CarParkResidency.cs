@@ -79,7 +79,7 @@ public sealed class CarParkResidency
             if (carParks.Rows.IsLive(slot)
                 && segments.Rows.TryResolve(carParks.WhereSegment[slot], out int segment))
             {
-                list.InsertOrdered(segment, slot);
+                list.Append(segment, slot);
             }
         }
     }
@@ -101,7 +101,8 @@ public sealed class CarParkResidency
     /// <summary>Lists a newly created Car Park against the Segment its Address names.</summary>
     /// <remarks>
     /// <b>The door half of the rebuild above, and the two must agree by construction rather than by
-    /// inspection</b> — both go through <see cref="IndexList.InsertOrdered"/>, so a list accumulated
+    /// inspection</b> — <see cref="Rebuild"/> walks ascending slots with <see cref="IndexList.Append"/>
+    /// and this call uses <see cref="IndexList.InsertOrdered"/>, so a list accumulated
     /// across a run and a list rebuilt from the same rows come out in the same order whatever order
     /// the rows arrived in. That equality is what <c>DerivedRebuildAuditTests</c> asserts, and it is
     /// the reason this is not simply a whole rebuild triggered on supply change: a rebuild is

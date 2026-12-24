@@ -54,7 +54,7 @@ public partial class Main
 
         for (int slot = 0; slot < rows.SlotCount; slot++)
         {
-            if (_world.IsTradeCentre(slot))
+            if (_world.UnitLayout.IsTradeCentre(slot))
             {
                 yield return (rows.IdAt(slot), _world.Lots.Rows.Resolve(_world.Buildings.Lot[slot]));
             }
@@ -134,7 +134,7 @@ public partial class Main
 
         for (int slot = 0; slot < rows.SlotCount; slot++)
         {
-            if (!_world.IsTradeCentre(slot))
+            if (!_world.UnitLayout.IsTradeCentre(slot))
             {
                 continue;
             }

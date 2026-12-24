@@ -115,7 +115,7 @@ public sealed class ProspectAdmissionTests
         int candidates = world.HousingBuildings.Count(world);
         Assert.True(candidates > 0);
         for (int i = 0; i < candidates; i++)
-            world.PaintUsePermissions(world.LotGround(world.HousingBuildings.Nth(world, i)), 0);
+            world.PaintUsePermissions(world.Lots.ParcelBounds(world.HousingBuildings.Nth(world, i)), 0);
         Assert.Equal(before, simulation.Placement.Compare(prospect, handle, Ticks.Zero));
         Assert.Equal(legacy, simulation.Placement.ProspectCrosses(gate, 1, Ticks.Zero));
         Assert.Equal(candidates, world.HousingBuildings.Count(world));

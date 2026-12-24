@@ -99,13 +99,6 @@ public sealed partial class World
     private uint _judgedRoadVersion;
     private bool _accessStale;
 
-    // The Day's water outflow, one entry per Water Body slot. A scratch buffer rather than a column:
-    // it holds a single pass's intermediate and is meaningless between Ticks, so a column would put
-    // it in the State Hash and in every save. Grown on demand and never shrunk, which is bounded by
-    // the body count -- 14 to 64 on a measured world -- rather than by anything that accumulates.
-    // milestone 24 task 6b.
-    private long[] _waterOutflow = [];
-
     /// <param name="citizens">Initial Citizen capacity. Every other table is sized from it.</param>
     /// <remarks>
     /// <b>Sizing is a derivation, not a constant.</b> Every row count S4 task 2 derived is linear in
@@ -557,6 +550,11 @@ public sealed partial class World
         // a tenancy hold a World and not each other -- BusinessAccounts' position, one door along.
         Arrears = new RentAccounts(this);
         Settlement = new MoneySettlement(this);
+        LandMarket = new LandMarket(this);
+        Hydrology = new Space.Hydrology(this);
+        UtilityNetwork = new Space.UtilityNetwork(this);
+        UnitLayout = new Space.UnitLayout(this);
+        RoadEditor = new Space.RoadEditor(this);
 
         WorldInvariants.RegisterAll(Invariants);
 
@@ -1517,7 +1515,7 @@ public sealed partial class World
     }
 
     /// <summary>The one conserved Resource a Ruleset declares, or none.</summary>
-    private static ResourceId MoneyResourceOf(Ruleset rules)
+    internal static ResourceId MoneyResourceOf(Ruleset rules)
     {
         for (int raw = 1; raw <= rules.ResourceCount; raw++)
         {
@@ -1708,7 +1706,7 @@ public sealed partial class World
         // delivering and opens what it starts delivering. A Utility that loses link_per_crossing
         // loses its networks and the Pool rows addressing them, and a re-delivered one opens a new
         // network at nothing delivered.
-        RetireUndeliveredNetworks();
+        UtilityNetwork.RetireUndeliveredNetworks();
 
         // The Pools, for the same reason one rung down: a Ruleset that adds a Good must reach the
         // Districts that already exist, and the watershed is the only other thing that fits them --
@@ -1722,7 +1720,7 @@ public sealed partial class World
         // And the Water Bodies, for the same reason again: a file that starts stating a water Bin has
         // to reach the bodies the generator already laid, and nothing else fits them -- the generator
         // runs once, at world creation, and never again (adr/0021). milestone 24 task 6b.
-        FitWaterBins();
+        Hydrology.FitWaterBins();
 
         // And the actors, for the same reason on the same trigger: a file that adds money has to reach
         // every Household standing, not only the ones built after the swap. O(actors) rather than
@@ -2005,6 +2003,21 @@ public sealed partial class World
     /// <summary>Every movement of Money, and the flow accounting the instruments read.</summary>
     public MoneySettlement Settlement { get; }
 
+    /// <summary>Land pricing, construction financing, departure sales, and periodic city Lot sales.</summary>
+    public LandMarket LandMarket { get; }
+
+    /// <summary>Water-body hydrology: daily runoff, two-phase drainage, and water Bin capacities.</summary>
+    public Space.Hydrology Hydrology { get; }
+
+    /// <summary>Delivered-Utility network settlement, max-flow transmission, reserves, and imports.</summary>
+    public Space.UtilityNetwork UtilityNetwork { get; }
+
+    /// <summary>Commercial building form dispatch, Unit raising/reshaping, and Unit tenancy lifecycle.</summary>
+    public Space.UnitLayout UnitLayout { get; }
+
+    /// <summary>Unified Street-edit coordinator for lattice Connect and freeform Street edits.</summary>
+    public Space.RoadEditor RoadEditor { get; }
+
     /// <summary>
     /// The State Hash: every saved column of every table, folded through slice 2's <c>mix</c>.
     /// </summary>
@@ -2262,7 +2275,7 @@ public sealed partial class World
         if (premised)
         {
             BuildingBusinesses.InsertOrdered(buildingSlot, slot);
-            LetUnit(buildingSlot, slot);
+            UnitLayout.LetUnit(buildingSlot, slot);
         }
 
         return handle;
@@ -2510,7 +2523,7 @@ public sealed partial class World
     {
         return Rules.Lots.DemolitionPricePerTile.Raw == 0 || Displaced(buildingSlot) == 0
             || !Lots.Rows.TryResolve(Buildings.Lot[buildingSlot], out int lot)
-            ? Money.Zero : LandPrice(lot);
+            ? Money.Zero : LandMarket.LandPrice(lot);
     }
 
     /// <summary>
@@ -4317,7 +4330,7 @@ public sealed partial class World
     private void Emigrate(Handle<Household> household, int slot, MapEdge destination)
     {
         // The sale proceeds land in the balance, so they leave the city with it.
-        SellOnDeparture(slot, Tick);
+        LandMarket.SellOnDeparture(slot, Tick);
 
         // Before DestroyHousehold, because that frees the Bin -- and reading the level afterwards
         // would read a freed row. The supply is written here rather than inside DestroyHousehold on
@@ -4466,7 +4479,7 @@ public sealed partial class World
         UnfitBusiness(business);
         BumpSellerTopology();
 
-        VacateUnit(slot);
+        UnitLayout.VacateUnit(slot);
         Businesses.Building[slot] = default;
 
         // The tenancy ends, so the rent debt ends with it -- Unplace's own line and its reason, one
@@ -4545,7 +4558,7 @@ public sealed partial class World
 
         Businesses.Building[slot] = premises;
         BuildingBusinesses.InsertOrdered(buildingSlot, slot);
-        LetUnit(buildingSlot, slot);
+        UnitLayout.LetUnit(buildingSlot, slot);
 
         // Its Bins and its Rules, which live exactly as long as this tenancy (adr/0166). After the
         // handle is written, because FitBusiness reads it to find the kind that declares the
@@ -4662,7 +4675,7 @@ public sealed partial class World
             BuildingBusinesses.Remove(buildingSlot, slot);
         }
 
-        VacateUnit(slot);
+        UnitLayout.VacateUnit(slot);
 
         // ⚠ THE STAFF COME OFF THE LIST AND THEIR HANDLES ARE LEFT TO GO STALE, which is the split
         // that matters. The list is (derived AND rebuilt) and threads Citizens.WorkerNext through the
@@ -4967,6 +4980,13 @@ public sealed partial class World
             owned = next;
         }
 
+        // Drain derived ownership links on any unsold Lots still pointing at this Household.
+        // Saved Lots.Landowner handles are Reference.Severable and stay untouched so retirement
+        // never writes a saved column on the Lot table.
+        while (OwnedLots.PopFront(slot) != Rows.NoSlot)
+        {
+        }
+
         Households.Rows.Free(household);
     }
 
@@ -5189,16 +5209,19 @@ public sealed partial class World
         Businesses.PoolSlot.Span.Clear();
         Households.MemberHead.Span.Clear();
         Households.MemberTail.Span.Clear();
+        Households.OwnedLotHead.Span.Clear();
+        Households.OwnedLotTail.Span.Clear();
         Citizens.MemberNext.Span.Clear();
         Bins.BinNext.Span.Clear();
         RuleInstances.RuleNext.Span.Clear();
         Lots.BuildingSlot.Span.Clear();
+        Lots.OwnerNext.Span.Clear();
         Bins.ClearCapacities();
 
         // Before anything below that reads a Lot's floor.
         Lots.RebuildPodiums(Rules.Lots, Key);
 
-        RebuildUnits();
+        UnitLayout.RebuildUnits();
 
         // Rebuild the derived composition lookup and per-edge lists from saved live rows.
         HinterlandPopulation.RebuildIndexes(Hinterlands);
@@ -5288,7 +5311,17 @@ public sealed partial class World
             if (Households.Rows.IsLive(slot)
                 && Buildings.Rows.TryResolve(Households.Dwelling[slot], out int buildingSlot))
             {
-                occupants.InsertOrdered(buildingSlot, slot);
+                occupants.Append(buildingSlot, slot);
+            }
+        }
+
+        IndexList ownedLots = OwnedLots;
+        for (int slot = 0; slot < Lots.Rows.SlotCount; slot++)
+        {
+            if (Lots.Rows.IsLive(slot)
+                && Households.Rows.TryResolve(Lots.Landowner[slot], out int ownerSlot))
+            {
+                ownedLots.Append(ownerSlot, slot);
             }
         }
 
@@ -5298,7 +5331,7 @@ public sealed partial class World
             if (Citizens.Rows.IsLive(slot)
                 && Households.Rows.TryResolve(Citizens.HouseholdOf[slot], out int householdSlot))
             {
-                members.InsertOrdered(householdSlot, slot);
+                members.Append(householdSlot, slot);
             }
         }
 
@@ -5313,7 +5346,7 @@ public sealed partial class World
             if (Citizens.Rows.IsLive(slot)
                 && Businesses.Rows.TryResolve(Citizens.Workplace[slot], out int workplaceSlot))
             {
-                workers.InsertOrdered(workplaceSlot, slot);
+                workers.Append(workplaceSlot, slot);
             }
         }
 
@@ -5328,7 +5361,7 @@ public sealed partial class World
             if (Businesses.Rows.IsLive(slot)
                 && Buildings.Rows.TryResolve(Businesses.Building[slot], out int premisesSlot))
             {
-                businesses.InsertOrdered(premisesSlot, slot);
+                businesses.Append(premisesSlot, slot);
             }
         }
 
@@ -5338,7 +5371,7 @@ public sealed partial class World
             if (ServiceContracts.Rows.IsLive(slot)
                 && Businesses.Rows.TryResolve(ServiceContracts.Buyer[slot], out int buyerSlot))
             {
-                contracts.InsertOrdered(buyerSlot, slot);
+                contracts.Append(buyerSlot, slot);
             }
         }
 
@@ -5368,13 +5401,13 @@ public sealed partial class World
                 case BinOwnerKind.Building:
                     if (Buildings.Rows.TryResolve(Bins.Owner[slot], out int buildingSlot))
                     {
-                        buildingBins.InsertOrdered(buildingSlot, slot);
+                        buildingBins.Append(buildingSlot, slot);
                     }
 
                     break;
 
                 case BinOwnerKind.Treasury:
-                    treasuryBins.InsertOrdered(TreasuryTable.Slot, slot);
+                    treasuryBins.Append(TreasuryTable.Slot, slot);
                     break;
 
                 case BinOwnerKind.District:
@@ -5474,7 +5507,7 @@ public sealed partial class World
 
         // The Pool-to-network index, from the flow rows' own saved handles. The flow columns are all
         // saved, so there is nothing here a rebuild could recompute wrongly -- only the address.
-        RebuildUtilityFlows();
+        UtilityNetwork.RebuildUtilityFlows();
         UtilityBills.Rebuild(Buildings);
 
         // Not rebuilt here, invalidated. It reads Businesses, Buildings, Lots and the Cell index --
@@ -5489,7 +5522,7 @@ public sealed partial class World
             if (RuleInstances.Rows.IsLive(slot)
                 && Buildings.Rows.TryResolve(RuleInstances.Building[slot], out int buildingSlot))
             {
-                buildingRules.InsertOrdered(buildingSlot, slot);
+                buildingRules.Append(buildingSlot, slot);
             }
         }
 
@@ -5689,7 +5722,7 @@ public sealed partial class World
     /// <returns>Whether the square is on the lattice and the paint was accepted.</returns>
     public bool ZoneBlock(int column, int row, ushort zone)
     {
-        LandRectangle area = BlockGroundRectangle(column, row);
+        LandRectangle area = Roads.Streets.BlockRectangle(column, row);
         return area.IsValid && PaintUsePermissions(area, zone) == PermissionRefusal.None;
     }
 
@@ -5697,14 +5730,16 @@ public sealed partial class World
     /// <returns>Whether the square is on the lattice and the paint was accepted.</returns>
     public bool BandBlock(int column, int row, byte band)
     {
-        LandRectangle area = BlockGroundRectangle(column, row);
+        LandRectangle area = Roads.Streets.BlockRectangle(column, row);
         return area.IsValid && PaintBandPermissions(area, band) == PermissionRefusal.None;
     }
 
     /// <summary>Returns admission for a uniform geographic intensity band, or zero for mixed bands.</summary>
     public ushort BandAdmitting(int lot)
     {
-        LandPermissionSummary summary = LotPermissions(lot);
+        LandPermissionSummary summary = Lots.Rows.IsLive(lot)
+            ? LandPermissions.ParcelSummary(Lots.Parcel(lot))
+            : default;
         return summary.MixedIntensity ? (ushort)0 : Rules.Band(summary.Band).Admits;
     }
 
@@ -5722,6 +5757,53 @@ public sealed partial class World
     /// <inheritdoc cref="Occupants"/>
     public IndexList Members =>
         new(Households.MemberHead, Households.MemberTail, Citizens.MemberNext);
+
+    /// <summary>The Lots each Household owns, in ascending Lot slot order.</summary>
+    /// <inheritdoc cref="Occupants"/>
+    public IndexList OwnedLots =>
+        new(Households.OwnedLotHead, Households.OwnedLotTail, Lots.OwnerNext);
+
+    /// <summary>
+    /// Assigns <paramref name="owner"/> as the Landowner of <paramref name="lotSlot"/> (or clears
+    /// ownership to city-held when unset), keeping the derived <see cref="OwnedLots"/> list in sync.
+    /// </summary>
+    public void SetLotLandowner(int lotSlot, Handle<Household> owner)
+    {
+        int previous = Lots.LandownerOn(lotSlot);
+        if (previous != Rows.NoSlot)
+        {
+            OwnedLots.Remove(previous, lotSlot);
+        }
+
+        Lots.Landowner[lotSlot] = owner;
+
+        if (Households.Rows.TryResolve(owner, out int next))
+        {
+            OwnedLots.InsertOrdered(next, lotSlot);
+        }
+    }
+
+    /// <summary>
+    /// Unlinks a Lot from frontage, spatial residency, and landowner indices, then frees its row.
+    /// </summary>
+    public void FreeLot(int lotSlot)
+    {
+        int segment = Lots.FrontageOn(lotSlot);
+        if (segment != Rows.NoSlot)
+        {
+            Frontage.Remove(Lots, segment, lotSlot);
+        }
+
+        LotsInCells.Remove(lotSlot);
+
+        int owner = Lots.LandownerOn(lotSlot);
+        if (owner != Rows.NoSlot)
+        {
+            OwnedLots.Remove(owner, lotSlot);
+        }
+
+        Lots.Rows.Free(Lots.Rows.At(lotSlot));
+    }
 
     /// <summary>The Citizens who work in each Building.</summary>
     /// <inheritdoc cref="Occupants"/>
@@ -6006,7 +6088,7 @@ public sealed partial class World
         // the Tick that starts the age.
         Buildings.MarkRaised(Buildings.Rows.Resolve(building), now);
 
-        RaiseUnits(Buildings.Rows.Resolve(building));
+        UnitLayout.RaiseUnits(Buildings.Rows.Resolve(building));
         Fit(building, kind, now, key, constructing: true, zoned);
         BumpSellerTopology();
         CivicOccupancy.InvalidateHealthBuildings();
@@ -6416,7 +6498,7 @@ public sealed partial class World
     /// </para>
     /// </remarks>
     /// <returns>How many Rule Instances were armed.</returns>
-    private int FitBusiness(Handle<Business> business)
+    internal int FitBusiness(Handle<Business> business)
     {
         int slot = Businesses.Rows.Resolve(business);
         Handle<Building> premises = Businesses.Building[slot];
@@ -6868,259 +6950,6 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// Gives every live Water Body the one Bin it holds, if the Ruleset states one.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>adr/0161</c>, <c>CONTEXT.md</c> → Water Body, milestone 24 task 6b. <b>Exactly one Bin and
-    /// exactly one Resource</b>, whose family is <c>Utility</c>: a Water Body moves its contents along
-    /// an edge of the water graph, and a Good doing that would move with no Vehicle.
-    /// </para>
-    /// <para>
-    /// <b>Capacity is the body's size times <c>[water] capacity_per_cell</c></b>, which is what makes
-    /// <c>CONTEXT.md</c>'s debt-versus-rent a <em>gradient</em> rather than two categories — a small
-    /// body accumulates permanently, a large one tracks throughput. ⚠ <b>It is set here AND rederived
-    /// in <see cref="RebuildCapacities"/></b>, because <c>bin.capacity</c> is a derived column and a
-    /// load must reproduce it.
-    /// </para>
-    /// <para>
-    /// <b>It adds and never removes</b>, on <see cref="FitDistrictPools"/>'s rule: a Ruleset that
-    /// stops stating a water Bin must not destroy the level standing in one.
-    /// </para>
-    /// </remarks>
-
-    /// <summary>
-    /// Sheds what the paved city drains into the water below it. <b>Once a Day, before the outflow.</b>
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>CONTEXT.md</c> → Water Body gives a Bin two inflows, <em>"dumping, runoff"</em>. <b>This is
-    /// runoff, and it is the half whose input already existed</b>: the catchment (<c>plans/0042</c>
-    /// <b>F14</b>) says which body a dry Cell drains to, and Sealing says how much of that Cell is
-    /// paved. ⚠ <b>Dumping is NOT built</b> — it needs a <see cref="Rules.Scope"/> that reaches a Water
-    /// Body, and a Bin can <em>fail</em> where a Map Layer cell cannot, which is a design question and
-    /// not a copy of <see cref="Rules.Scope.Map"/>.
-    /// </para>
-    /// <para>
-    /// <b>Sealing is the driver, and that is the hydrology as well as the game.</b> Impervious surface
-    /// is what makes runoff run rather than soak, so ***the more of a catchment a player paves, the
-    /// more it fouls the body it drains into*** — and because the catchment crosses no ownership
-    /// boundary and the water graph runs downhill, the consequence lands **downstream of whoever
-    /// caused it**. That is the asymmetry <c>CONTEXT.md</c> calls the only one in the design, reached
-    /// without a single new verb.
-    /// </para>
-    /// <para>
-    /// ⚠ <b>Shedding does not deplete anything, and Sealing is not consumed by it.</b> Runoff is not a
-    /// transfer of a stock — pavement does not run out — so nothing here decrements a Cell. ***The
-    /// quantity that IS bounded is the receiving Bin***, which is why capacity exists and why the
-    /// deposit is capped rather than asserted.
-    /// </para>
-    /// <para>
-    /// <b>It walks the SEALED Cells and not the map.</b> <see cref="Space.LayerCellTable"/> is sparse
-    /// and holds a row only where something happened, so this is proportional to the built city rather
-    /// than to <see cref="Space.CellGrid.WorldCellCount"/> — the one whole-map sweep this milestone
-    /// did not have to take.
-    /// </para>
-    /// <para>
-    /// <b>Index order is hash-bearing</b>, because two Cells shedding into a body that is nearly full
-    /// are separated by which one is met first.
-    /// </para>
-    /// </remarks>
-    internal void RunoffIntoWater(Ticks now)
-    {
-        if (!Rules.Water.HasBin || Rules.Water.RunoffPerSealedCellPerDay <= 0)
-        {
-            return;
-        }
-
-        Rows<Space.LayerCell> cells = Layers.Cells.Rows;
-
-        for (int slot = 0; slot < cells.SlotCount; slot++)
-        {
-            if (!cells.IsLive(slot))
-            {
-                continue;
-            }
-
-            int sealed_ = Layers.Cells.Sealing[slot];
-
-            if (sealed_ <= 0)
-            {
-                continue;
-            }
-
-            Handle<Space.WaterBody> body =
-                Catchment.At(Layers.Cells.East[slot], Layers.Cells.North[slot]);
-
-            if (!Water.Rows.TryResolve(body, out int into)
-                || !Bins.Rows.TryResolve(Water.Bin[into], out int bin))
-            {
-                continue;
-            }
-
-            // Scaled by how much of the Cell is paved, so the authored number is a FULLY sealed Cell's
-            // shedding and a Cell half built on sheds half of it. FloorDiv rather than a raw divide --
-            // BOR0203 -- and it floors to zero below a thirty-second of a Cell, which is a Cell with
-            // almost nothing on it and is the right answer.
-            long amount = IntegerMath.FloorDiv(
-                (long)sealed_ * Rules.Water.RunoffPerSealedCellPerDay, Space.CellGrid.TilesInCell);
-
-            long space = Bins.SpaceAt(bin);
-            amount = amount < space ? amount : space;
-
-            if (amount > 0)
-            {
-                Deposit(Bins.Rows.At(bin), amount, now);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Moves every Water Body's contents one step down the water graph. <b>Once a Day.</b>
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <c>CONTEXT.md</c> → Water Body, <c>adr/0161</c>, milestone 24 task 6b. <b>A body sheds
-    /// <c>exits × [water] outflow_per_exit_per_day</c></b>, and the three behaviours that entry
-    /// describes fall out with no taxonomy: <em>a pond has no outflow and fills</em> (zero exits), a
-    /// body touching the map's edge sheds along its whole boundary, and a landlocked lake spills
-    /// through the single rim Cell it overtops.
-    /// </para>
-    /// <para>
-    /// ⚠ <b>TWO PHASES, and the second one is why.</b> Withdrawing and depositing in one walk lets
-    /// water cross two graph edges in a single Day whenever the chain happens to run in ascending slot
-    /// order — ***a body's drainage speed would depend on the order the generator happened to find
-    /// it***, which is a determinism-preserving bug rather than a determinism bug and therefore the
-    /// worse kind. Every body's outflow is measured against the level it started the Day with.
-    /// </para>
-    /// <para>
-    /// ⚠ <b>A full downstream backs the water up, and that is the model rather than a guard.</b> The
-    /// amount is capped by the receiving Bin's headroom, so what cannot leave stays where it is —
-    /// which is what makes <c>CONTEXT.md</c>'s <em>"nothing is an infinite sink"</em> true of a
-    /// <em>chain</em> and not only of one body.
-    /// </para>
-    /// <para>
-    /// 🔴 <b>Nothing puts anything in, so every level is zero and this pass moves nothing on every
-    /// shipped world.</b> No <c>Scope</c> reaches a Water Body — <c>adr/0161</c> names that as
-    /// <c>adr/0070</c>'s *unbuilt* — so the mechanism is exercised by tests and by no Ruleset.
-    /// </para>
-    /// </remarks>
-    internal void DrainWaterBodies(Ticks now)
-    {
-        if (!Rules.Water.HasBin)
-        {
-            return;
-        }
-
-        int slots = Water.Rows.SlotCount;
-
-        if (_waterOutflow.Length < slots)
-        {
-            _waterOutflow = new long[slots];
-        }
-
-        for (int body = 0; body < slots; body++)
-        {
-            _waterOutflow[body] = 0;
-
-            if (!Water.Rows.IsLive(body)
-                || Water.Exits[body] == 0
-                || !Bins.Rows.TryResolve(Water.Bin[body], out int bin))
-            {
-                continue;
-            }
-
-            long rate = (long)Water.Exits[body] * Rules.Water.OutflowPerExitPerDay;
-            long level = Bins.LevelAt(bin);
-            long leaving = level < rate ? level : rate;
-
-            // Capped by where it is going, so a full body downstream backs the water up rather than
-            // destroying it. A body draining off the map has no receiver and no cap.
-            if (Water.Rows.TryResolve(Water.Downstream[body], out int into)
-                && Bins.Rows.TryResolve(Water.Bin[into], out int receiving))
-            {
-                long space = Bins.SpaceAt(receiving);
-                leaving = leaving < space ? leaving : space;
-            }
-
-            _waterOutflow[body] = leaving < 0 ? 0 : leaving;
-        }
-
-        for (int body = 0; body < slots; body++)
-        {
-            long leaving = _waterOutflow[body];
-
-            if (leaving == 0 || !Bins.Rows.TryResolve(Water.Bin[body], out int bin))
-            {
-                continue;
-            }
-
-            Withdraw(Bins.Rows.At(bin), leaving, now);
-
-            if (Water.Rows.TryResolve(Water.Downstream[body], out int into)
-                && Bins.Rows.TryResolve(Water.Bin[into], out int receiving))
-            {
-                Deposit(Bins.Rows.At(receiving), leaving, now);
-            }
-        }
-    }
-
-    internal void FitWaterBins()
-    {
-        if (!Rules.Water.HasBin)
-        {
-            return;
-        }
-
-        for (int slot = 0; slot < Water.Rows.SlotCount; slot++)
-        {
-            if (!Water.Rows.IsLive(slot) || !Water.Bin[slot].IsNone)
-            {
-                continue;
-            }
-
-            Water.Bin[slot] = Bins.Create(
-                BinOwnerKind.WaterBody,
-                Rules.Water.Carries,
-                WaterCapacity(Water.CellCount[slot]));
-        }
-    }
-
-    /// <summary>
-    /// What a Water Body of this many Cells holds. <b>Saturating rather than wrapping.</b>
-    /// </summary>
-    /// <remarks>
-    /// ⚠ <b>The product is taken in <c>long</c> because it overflows <c>int</c> on a real world.</b>
-    /// The largest body measured on <c>coastal.toml</c> is <b>33,435</b> Cells, so any
-    /// <c>capacity_per_cell</c> above about 64,000 would wrap — and the loader's ceiling on that key is
-    /// well above it, deliberately, because a capacity is a quantity of a Resource and the Resource's
-    /// units are the Ruleset's own.
-    /// </remarks>
-    private long WaterCapacity(int cells) => (long)cells * Rules.Water.CapacityPerCell;
-
-    /// <summary>The ceiling on a Bin known to be a Water Body's, found from the body that owns it.</summary>
-    /// <remarks>
-    /// ⚠ <b>It searches the bodies rather than reading the Bin, because a Bin cannot name a Water
-    /// Body</b> — <see cref="BinTable.Owner"/> is bound to the Building table, which is
-    /// <see cref="BinOwnerKind.District"/>'s constraint arriving at a seventh owner. The table is 14
-    /// to 64 rows on a measured world, so the walk is not worth an index.
-    /// </remarks>
-    internal long WaterCapacityOf(int binSlot)
-    {
-        for (int body = 0; body < Water.Rows.SlotCount; body++)
-        {
-            if (Water.Rows.IsLive(body)
-                && Bins.Rows.TryResolve(Water.Bin[body], out int owned)
-                && owned == binSlot)
-            {
-                return WaterCapacity(Water.CellCount[body]);
-            }
-        }
-
-        return 0;
-    }
-
-    /// <summary>
     /// Gives every live District one Pool Bin per traded Resource and per delivered Utility the
     /// Ruleset in force declares.
     /// </summary>
@@ -7182,7 +7011,7 @@ public sealed partial class World
         // After the Pool rows, because a network names one. A delivered Utility gets a row here on
         // the same terms a Good does -- the Resource declares `link_per_crossing`, so it flows along
         // the District adjacency graph and every District is a node of it.
-        FitUtilityFlows();
+        UtilityNetwork.FitUtilityFlows();
         for (int row = 0; row < UtilityBills.Rows.SlotCount; row++)
         {
             if (!UtilityBills.Rows.IsLive(row)) { continue; }
@@ -7298,7 +7127,7 @@ public sealed partial class World
 
             // A delivered Utility's network dies with its Pool row. Nothing is handed to the heir:
             // there is no stock in this slice, and what the row holds is one Day's flow.
-            RetireUtilityFlow(row);
+            UtilityNetwork.RetireUtilityFlow(row);
 
             DistrictPools.Rows.Free(DistrictPools.Rows.At(row));
         }
@@ -7857,7 +7686,7 @@ public sealed partial class World
             // 6b.
             if (Bins.OwnerKind[slot] == BinOwnerKind.WaterBody)
             {
-                Bins.SetCapacity(slot, WaterCapacityOf(slot));
+                Bins.SetCapacity(slot, Hydrology.WaterCapacityOf(slot));
                 continue;
             }
 
@@ -8038,12 +7867,7 @@ public sealed partial class World
         KindDefinition declaration = Rules.Kind(kind);
 
         occupants = !(declaration.Houses || declaration.Premises) ? 0
-            : IsTradeCentre(buildingSlot) ? CentreUnitCount(buildingSlot)
-            : IsShopHouse(buildingSlot) ? 1 + ShopHouseHomes(buildingSlot)
-            : IsSupermarket(buildingSlot) || IsPadSite(buildingSlot) || IsSalesYard(buildingSlot) ? 1
-            : IsDepartmentStore(buildingSlot) ? DepartmentStoreUnitCount(buildingSlot)
-            : IsPrecinct(buildingSlot) ? PrecinctUnitCount(buildingSlot)
-            : IsMarketHall(buildingSlot) ? MarketHallUnitCount(buildingSlot)
+            : UnitLayout.TryCommercialOccupancy(buildingSlot, out int commercial) ? commercial
             : CapacityRuleset.Holds(FloorTilesOf(buildingSlot), Rules.Capacity.FloorTilesPerOccupant);
 
         return true;
@@ -8383,15 +8207,15 @@ public sealed partial class World
         // F1). Before the split this could not arise -- a ceiling above zero implied `tenanted`,
         // which implied housing -- and anything sizing a city off this would now count an office
         // block's tenancies as homes and build too few of the real ones.
-        if (!Rules.Kind(kind).Houses || IsShopOnly(buildingSlot))
+        if (!Rules.Kind(kind).Houses || UnitLayout.IsShopOnly(buildingSlot))
         {
             households = 0;
             return true;
         }
 
-        if (IsShopHouse(buildingSlot))
+        if (UnitLayout.IsShopHouse(buildingSlot))
         {
-            households = ShopHouseHomes(buildingSlot);
+            households = UnitLayout.ShopHouseHomes(buildingSlot);
             return true;
         }
 
@@ -8507,9 +8331,9 @@ public sealed partial class World
     public bool HasRoomForHousehold(int buildingSlot) =>
         Rules.Declares(Buildings.Kind[buildingSlot])
         && Rules.Kind(Buildings.Kind[buildingSlot]).Houses
-        && !IsShopOnly(buildingSlot)
+        && !UnitLayout.IsShopOnly(buildingSlot)
         && HasRoom(buildingSlot)
-        && (!IsShopHouse(buildingSlot) || Occupants.Length(buildingSlot) < ShopHouseHomes(buildingSlot));
+        && (!UnitLayout.IsShopHouse(buildingSlot) || Occupants.Length(buildingSlot) < UnitLayout.ShopHouseHomes(buildingSlot));
 
     /// <summary>
     /// Whether a <b>Business</b> may take premises in <paramref name="buildingSlot"/> right now.
@@ -8523,7 +8347,7 @@ public sealed partial class World
         Rules.Declares(Buildings.Kind[buildingSlot])
         && Rules.Kind(Buildings.Kind[buildingSlot]).Premises
         && HasRoom(buildingSlot)
-        && HasVacantUnit(buildingSlot);
+        && UnitLayout.HasVacantUnit(buildingSlot);
 
     /// <summary>
     /// How many tenants of <em>any</em> kind <paramref name="buildingSlot"/> holds — Households and
@@ -8647,7 +8471,7 @@ public sealed partial class World
 
         }
 
-        ReshapeUnits();
+        UnitLayout.ReshapeUnits();
 
         // 🔴 THE JOBS CEILING MOVED OUT OF THE BUILDING LOOP, and it had to. It used to sit inside it,
         // passing Buildings.Kind[slot] to TryDeclaredJobs and indexing Workers by a Building slot --
@@ -8803,7 +8627,7 @@ public sealed partial class World
 
         // The floor of the Unit the Business holds, so a bigger Unit employs more. An unpremised
         // Business holds no Unit and so has no posts: nobody works somewhere that does not exist yet.
-        int floor = UnitFloorOf(businessSlot);
+        int floor = UnitLayout.UnitFloorOf(businessSlot);
 
         jobs = floor <= 0 ? 0 : CapacityRuleset.Holds(floor, Rules.Capacity.FloorTilesPerJob);
 
@@ -8833,12 +8657,8 @@ public sealed partial class World
         // is DERELICT and keeps its cars -- dereliction must not evict a city's cars any more than
         // it may sack a District -- and a kind that says `parked = false` is EXEMPT, which is
         // adr/0009's "a tower may not [carry a driveway]" and is the half a rate alone cannot say.
-        spaces = IsTradeCentre(buildingSlot) ? CentreStalls(buildingSlot)
-            : IsSupermarket(buildingSlot) ? SupermarketStalls(buildingSlot)
-            : IsPadSite(buildingSlot) ? PadStalls(buildingSlot)
-            : IsSalesYard(buildingSlot) ? SalesYardStalls(buildingSlot)
-            : IsPrecinct(buildingSlot) ? PrecinctStalls(buildingSlot)
-            : IsMarketHall(buildingSlot) ? 0
+        spaces = UnitLayout.TryCommercialParking(buildingSlot, out int commercialSpaces)
+            ? commercialSpaces
             : Rules.Kind(kind).Parked
                 ? CapacityRuleset.Holds(
                     FloorTilesOf(buildingSlot), Rules.Capacity.FloorTilesPerParkingSpace)
@@ -9919,7 +9739,7 @@ public sealed partial class World
         int slot = Buildings.Rows.Resolve(building);
 
         EmptyPremises(slot, tick);
-        FreeUnits(slot);
+        UnitLayout.FreeUnits(slot);
 
         // The Car Park, and it goes with the Building because the parking a garage provides stops
         // existing when the garage does. The cars in it are NOT unparked here, and that is deliberate
@@ -9968,8 +9788,7 @@ public sealed partial class World
             // invariant true continuously rather than only immediately after an edit.
             if (HasStreets && !Lots.HasFrontage(lotSlot))
             {
-                LotsInCells.Remove(lotSlot);
-                Lots.Rows.Free(Lots.Rows.At(lotSlot));
+                FreeLot(lotSlot);
 
                 // The Lot set shrank, so the zoned draw space is out of date.
                 LotsAdmitting.Invalidate();
@@ -10478,7 +10297,7 @@ public sealed partial class World
     }
 
     /// <summary>Empties both of a Bin's wait lists, for a Bin that is about to stop existing.</summary>
-    private void WakeAll(int binSlot, Ticks tick)
+    internal void WakeAll(int binSlot, Ticks tick)
     {
         WakeAll(SupplyWaiters, binSlot, tick);
         WakeAll(SpaceWaiters, binSlot, tick);

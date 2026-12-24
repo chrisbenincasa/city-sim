@@ -194,8 +194,8 @@ public sealed class OpeningGrantTests
         var world = new World(1_000, Parse(Fixture()), Key);
         int slot = world.Buildings.Rows.Resolve(Raise(world, zoned: true));
 
-        Assert.True(world.HasVacantUnit(slot), "the shopfront has no second Unit to reopen");
-        Assert.True(world.OpenInVacantUnit(slot, granted: true));
+        Assert.True(world.UnitLayout.HasVacantUnit(slot), "the shopfront has no second Unit to reopen");
+        Assert.True(world.UnitLayout.OpenInVacantUnit(slot, granted: true));
 
         Assert.Equal(2, CountBusinesses(world));
         Assert.Equal(new Money(Opening - 2 * Grant), world.TreasuryBalance());
@@ -209,8 +209,8 @@ public sealed class OpeningGrantTests
         var world = new World(1_000, WithTreasury(Grant), Key);
         int slot = world.Buildings.Rows.Resolve(Raise(world, zoned: true));
 
-        Assert.True(world.HasVacantUnit(slot), "the shopfront has no second Unit to reopen");
-        Assert.False(world.OpenInVacantUnit(slot, granted: true));
+        Assert.True(world.UnitLayout.HasVacantUnit(slot), "the shopfront has no second Unit to reopen");
+        Assert.False(world.UnitLayout.OpenInVacantUnit(slot, granted: true));
 
         Assert.Equal(1, CountBusinesses(world));
         Assert.Equal(Money.Zero, world.TreasuryBalance());

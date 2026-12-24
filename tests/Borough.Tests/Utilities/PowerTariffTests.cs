@@ -289,7 +289,7 @@ public sealed class PowerTariffTests
 
     private static Ratio Delivered(World world)
     {
-        int row = world.UtilityFlowOfPool(world.Markets.Row(world, 0, Power));
+        int row = world.UtilityNetwork.UtilityFlowOfPool(world.Markets.Row(world, 0, Power));
 
         Assert.NotEqual(Rows.NoSlot, row);
 

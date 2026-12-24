@@ -50,7 +50,7 @@ public sealed class FreeformZoneTests
         int[] inside = Enumerable.Range(0, world.Lots.Rows.SlotCount)
             .Where(lot => world.Lots.Rows.IsLive(lot) && Within(ground, world.Lots.Parcel(lot))).ToArray();
         Assert.Contains(inside, lot => world.Lots.AxisNorthQ16[lot] != 0);
-        Assert.All(inside, lot => Assert.Equal(LotTable.Housing, world.LotPermissions(lot).CommonUses));
+        Assert.All(inside, lot => Assert.Equal(LotTable.Housing, world.LandPermissions.ParcelSummary(world.Lots.Parcel(lot)).CommonUses));
         Assert.All(inside, lot => Assert.Equal(LotTable.Housing, world.Lots.Zone[lot]));
     }
 
@@ -75,7 +75,7 @@ public sealed class FreeformZoneTests
         Assert.Equal(expected, lots.Length);
         foreach (int lot in lots)
         {
-            Assert.Equal(LotTable.Housing, world.LotPermissions(lot).CommonUses);
+            Assert.Equal(LotTable.Housing, world.LandPermissions.ParcelSummary(world.Lots.Parcel(lot)).CommonUses);
             OrientedRectangle parcel = world.Lots.Parcel(lot);
             int own = world.Lots.FrontageOn(lot);
             for (int segment = 0; segment < world.Roads.Segments.Rows.SlotCount; segment++)
@@ -119,7 +119,7 @@ public sealed class FreeformZoneTests
         Assert.NotEmpty(lots);
         Assert.All(lots, lot => Assert.Equal((byte)StreetSide.Left, world.Lots.Side[lot]));
         Assert.All(lots, lot => Assert.True(Within(ground, world.Lots.Parcel(lot)), $"Lot {lot} reaches past the painted side."));
-        Assert.All(lots, lot => Assert.Equal(LotTable.Housing, world.LotPermissions(lot).CommonUses));
+        Assert.All(lots, lot => Assert.Equal(LotTable.Housing, world.LandPermissions.ParcelSummary(world.Lots.Parcel(lot)).CommonUses));
     }
 
     [Fact]

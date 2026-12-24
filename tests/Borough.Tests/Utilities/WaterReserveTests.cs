@@ -295,7 +295,7 @@ public sealed class WaterReserveTests
     /// <summary>The network row for one District's Water, which every world here has.</summary>
     private static int Flow(World world, int districtSlot)
     {
-        int row = world.UtilityFlowOfPool(world.Markets.Row(world, districtSlot, Water));
+        int row = world.UtilityNetwork.UtilityFlowOfPool(world.Markets.Row(world, districtSlot, Water));
 
         Assert.NotEqual(Rows.NoSlot, row);
 

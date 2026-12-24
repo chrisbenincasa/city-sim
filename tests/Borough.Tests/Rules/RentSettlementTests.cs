@@ -234,7 +234,7 @@ public sealed class RentSettlementTests
         }
 
         Assert.NotEqual(Rows.NoSlot, trade);
-        Assert.Equal(Daily, world.BusinessRent(trade).Raw);
+        Assert.Equal(Daily, RentPricing.BusinessRent(world, trade).Raw);
 
         RunPast(world, simulation, Ticks.PerDay);
 
@@ -392,7 +392,7 @@ public sealed class RentSettlementTests
         Handle<Household> tenant = world.CreateHousehold(Raise(world, rented), lifeStage: 0);
         Handle<Household> landlord = world.CreateHousehold(Raise(world, owned), lifeStage: 0);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(rented)] = landlord;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(rented), landlord);
 
         int tenantSlot = world.Households.Rows.Resolve(tenant);
         int landlordSlot = world.Households.Rows.Resolve(landlord);
@@ -400,8 +400,8 @@ public sealed class RentSettlementTests
         // The tenant can always pay; the Landowner never can out of its own pocket.
         world.Endow(tenant, new Money(100 * Daily));
 
-        Assert.Equal(Daily, world.ResidentRent(tenantSlot).Raw);
-        Assert.Equal(Daily, world.ResidentRent(landlordSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, tenantSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, landlordSlot).Raw);
 
         RunPast(world, simulation, Deadline * Ticks.PerDay);
 
@@ -454,8 +454,8 @@ public sealed class RentSettlementTests
         Handle<Household> tenant = world.CreateHousehold(Raise(world, rented), lifeStage: 0);
         Handle<Household> landlord = world.CreateHousehold(Raise(world, owned), lifeStage: 0);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(rented)] = landlord;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(owned)] = landlord;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(rented), landlord);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(owned), landlord);
 
         int tenantSlot = world.Households.Rows.Resolve(tenant);
         int landlordSlot = world.Households.Rows.Resolve(landlord);
@@ -503,7 +503,7 @@ public sealed class RentSettlementTests
         Handle<Building> premises = Raise(world, owned);
         Handle<Household> landlord = world.CreateHousehold(premises, lifeStage: 0);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(owned)] = landlord;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(owned), landlord);
 
         int landlordSlot = world.Households.Rows.Resolve(landlord);
         int shop = Rows.NoSlot;
@@ -515,7 +515,7 @@ public sealed class RentSettlementTests
         }
 
         Assert.NotEqual(Rows.NoSlot, shop);
-        Assert.Equal(Daily, world.BusinessRent(shop).Raw);
+        Assert.Equal(Daily, RentPricing.BusinessRent(world, shop).Raw);
 
         RunPast(world, simulation, Ticks.PerDay / 2);
 
@@ -557,7 +557,7 @@ public sealed class RentSettlementTests
 
         int slot = world.Households.Rows.Resolve(owner);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(lot)] = owner;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(lot), owner);
         world.Endow(owner, new Money(10 * Daily));
 
         // A debt carried in from before it held the Lot.

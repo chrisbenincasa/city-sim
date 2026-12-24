@@ -429,7 +429,7 @@ public sealed class Simulation
         // has produced anything yet and a settle there would only write the zeroes a row opens at.
         if (tick.Raw % (ulong)Ticks.PerDay == 0 && tick.Raw > 0)
         {
-            _world.SettleUtilityNetworks();
+            _world.UtilityNetwork.SettleUtilityNetworks();
         }
 
         ApplyInput(input, tick);
@@ -998,7 +998,7 @@ public sealed class Simulation
 
         StreetArc.TryCreate(command.East.Raw, command.North.Raw, command.EndEast.Raw, command.EndNorth.Raw,
             command.Sagitta.Raw, out StreetArc line);
-        cleared = _world.LotsUnder(line);
+        cleared = _world.RoadEditor.LotsUnder(line);
 
         long total = 0;
         foreach (int lot in cleared)
@@ -1057,15 +1057,12 @@ public sealed class Simulation
 
             if (_world.Lots.Rows.IsLive(lot))
             {
-                int seg = _world.Lots.FrontageOn(lot);
-                if (seg != Rows.NoSlot) { _world.Frontage.Remove(_world.Lots, seg, lot); }
-                _world.LotsInCells.Remove(lot);
-                _world.Lots.Rows.Free(_world.Lots.Rows.At(lot));
+                _world.FreeLot(lot);
             }
         }
 
         _world.LotsAdmitting.Invalidate();
-        _world.LayStreet(command.East.Raw, command.North.Raw, command.EndEast.Raw, command.EndNorth.Raw, command.Sagitta.Raw);
+        _world.RoadEditor.LayStreet(command.East.Raw, command.North.Raw, command.EndEast.Raw, command.EndNorth.Raw, command.Sagitta.Raw);
     }
 
     /// <inheritdoc cref="ApplyDemolish"/>
@@ -1078,7 +1075,7 @@ public sealed class Simulation
         switch ((DemolishTarget)command.Zone)
         {
             case DemolishTarget.Street:
-                street = _world.StreetAt(command.East, command.North);
+                street = _world.RoadEditor.StreetAt(command.East, command.North);
                 return street < 0 ? Refusal.DemolishNoStreetThere : Refusal.None;
 
             case DemolishTarget.Building:
@@ -1248,54 +1245,8 @@ public sealed class Simulation
     /// keep — only a <em>refused</em> absence is evidence a later sitting may reason from.
     /// </para>
     /// </remarks>
-    private void ApplyConnect(Command command, ConnectPayload payload)
-    {
-        int column = _world.Roads.Streets.Lattice.LineAt(command.East.Raw);
-        int row = _world.Roads.Streets.Lattice.LineAt(command.North.Raw);
-
-        // The Segments this lay created or bulldozed, which is the only ground it may front or sever.
-        Span<int> laid = stackalloc int[payload.Segments];
-        Span<int> bulldozed = stackalloc int[payload.Segments];
-        int created = 0;
-        int removed = 0;
-        bool changed = false;
-
-        for (int i = 0; i < payload.Segments; i++)
-        {
-            (int c, int r) = payload.Axis == StreetAxis.East ? (column + i, row) : (column, row + i);
-
-            if (payload.Action != ConnectAction.Lay)
-            {
-                int seg = _world.Roads.Streets.SegmentOn(c, r, payload.Axis);
-                if (_world.Roads.BulldozeStreet(c, r, payload.Axis))
-                {
-                    if (seg != Rows.NoSlot) { bulldozed[removed++] = seg; }
-                    changed = true;
-                }
-                continue;
-            }
-
-            if (!_world.Roads.LayStreet(c, r, payload.Axis))
-            {
-                continue;
-            }
-
-            laid[created++] = _world.Roads.Streets.SegmentOn(c, r, payload.Axis);
-            changed = true;
-        }
-
-        if (!changed)
-        {
-            return;
-        }
-
-        _world.Frontage.Sever(_world.Lots, bulldozed[..removed]);
-        _world.Frontage.AttachTo(_world.Lots, _world.LotsInCells, _world.Roads, laid[..created]);
-
-        _world.CarParksOnSegments.Rebuild(_world.CarParks, _world.Roads.Segments);
-
-        LotSubdivider.Resubdivide(_world);
-    }
+    private void ApplyConnect(Command command, ConnectPayload payload) =>
+        _world.RoadEditor.ApplyConnect(command, payload);
 
     /// <summary>
     /// <c>adr/0080</c>'s verb: put one Citizen on the road between two Buildings the operator names.
@@ -1446,7 +1397,7 @@ public sealed class Simulation
     {
         if (street >= 0)
         {
-            _world.RemoveStreet(street);
+            _world.RoadEditor.RemoveStreet(street);
             return;
         }
 
@@ -1859,7 +1810,7 @@ public sealed class Simulation
         _lastRent = _rent.Sweep(tick);
 
         // Behind rent, so the Day's rent on a Lot reaches the city before the Lot is sold.
-        _world.SellCityLots(tick);
+        _world.LandMarket.SellCityLots(tick);
 
         // Behind the subsidies, so a treasury short of both pays its people before its roads.
         if (tick.Raw % (ulong)Ticks.PerDay == 0)
@@ -1926,8 +1877,8 @@ public sealed class Simulation
             // IN, THEN OUT, and the order is hash-bearing rather than tidy. Draining first would let a
             // body shed the level it held yesterday and then take today's runoff on top, so a city
             // that paved a catchment would see the effect a Day late for ever. adr/0161, F17.
-            _world.RunoffIntoWater(tick);
-            _world.DrainWaterBodies(tick);
+            _world.Hydrology.RunoffIntoWater(tick);
+            _world.Hydrology.DrainWaterBodies(tick);
         }
     }
 

@@ -99,12 +99,12 @@ public partial class Main
 
         for (int slot = 0; slot < rows.SlotCount; slot++)
         {
-            if (_world.IsSupermarket(slot))
+            if (_world.UnitLayout.IsSupermarket(slot))
             {
                 int lot = _world.Lots.Rows.Resolve(_world.Buildings.Lot[slot]);
                 yield return new(rows.IdAt(slot), lot, TownSupermarket.Levels(_world.Lots.PatternOf(lot)), Store: true);
             }
-            else if (_world.IsPrecinct(slot))
+            else if (_world.UnitLayout.IsPrecinct(slot))
             {
                 int lot = _world.Lots.Rows.Resolve(_world.Buildings.Lot[slot]);
                 yield return new(rows.IdAt(slot), lot, TownSupermarket.DeckLevels, Store: false);

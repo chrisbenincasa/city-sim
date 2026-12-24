@@ -112,8 +112,8 @@ public sealed class RentChainTests
         (Handle<Lot> first, Handle<Household> a) = Resident(world, 0);
         (Handle<Lot> second, Handle<Household> b) = Resident(world, 128);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(first)] = b;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(second)] = a;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(first), b);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(second), a);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);
@@ -155,8 +155,8 @@ public sealed class RentChainTests
         (Handle<Lot> middle, Handle<Household> b) = Resident(world, 128);
         (Handle<Lot> top, Handle<Household> a) = Resident(world, 256);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(middle)] = c;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(top)] = b;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(middle), c);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(top), b);
 
         world.Endow(a, new Money(Daily));
 
@@ -165,9 +165,9 @@ public sealed class RentChainTests
         int aSlot = world.Households.Rows.Resolve(a);
 
         Assert.True(world.Lots.IsCityHeld(world.Lots.Rows.Resolve(ground)));
-        Assert.Equal(Daily, world.ResidentRent(aSlot).Raw);
-        Assert.Equal(Daily, world.ResidentRent(bSlot).Raw);
-        Assert.Equal(Daily, world.ResidentRent(cSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, aSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, bSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, cSlot).Raw);
 
         // One Tick, which is Day 0's boundary and the only charge in this test.
         simulation.Step(TickInput.Empty);
@@ -212,9 +212,9 @@ public sealed class RentChainTests
         (Handle<Lot> second, Handle<Household> b) = Resident(world, 256);
         (Handle<Lot> top, Handle<Household> a) = Resident(world, 384);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(third)] = d;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(second)] = c;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(top)] = b;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(third), d);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(second), c);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(top), b);
 
         world.Endow(a, new Money(Daily));
 
@@ -370,9 +370,9 @@ public sealed class RentChainTests
         (Handle<Lot> ofB, Handle<Household> b) = Resident(world, 128);
         (Handle<Lot> ofC, Handle<Household> c) = Resident(world, 256);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofA)] = b;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofB)] = c;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofC)] = a;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofA), b);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofB), c);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofC), a);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);
@@ -483,9 +483,9 @@ public sealed class RentChainTests
         (Handle<Lot> ofB, Handle<Household> b) = Resident(world, 128);
         (Handle<Lot> ofC, Handle<Household> c) = Resident(world, 256);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofA)] = b;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofB)] = c;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(ofC)] = a;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofA), b);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofB), c);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(ofC), a);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);
@@ -494,7 +494,7 @@ public sealed class RentChainTests
         // One Day's rent for one of them is all the money in the city.
         world.Endow(a, new Money(daily));
 
-        Assert.Equal(daily, world.ResidentRent(aSlot).Raw);
+        Assert.Equal(daily, RentPricing.ResidentRent(world, aSlot).Raw);
 
         simulation.Step(TickInput.Empty);
 
@@ -607,8 +607,8 @@ public sealed class RentChainTests
         (Handle<Lot> first, Handle<Household> a) = Resident(world, 0);
         (Handle<Lot> second, Handle<Household> b) = Resident(world, 128);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(first)] = b;
-        world.Lots.Landowner[world.Lots.Rows.Resolve(second)] = a;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(first), b);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(second), a);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);
@@ -618,8 +618,8 @@ public sealed class RentChainTests
         world.Households.RentDebt[aSlot] = new Money(100);
         world.Households.RentDebt[bSlot] = new Money(100);
 
-        Assert.Equal(Daily, world.ResidentRent(aSlot).Raw);
-        Assert.Equal(Daily, world.ResidentRent(bSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, aSlot).Raw);
+        Assert.Equal(Daily, RentPricing.ResidentRent(world, bSlot).Raw);
 
         long cash = Purse(world, aSlot) + Purse(world, bSlot) + Treasury(world);
 
@@ -663,7 +663,7 @@ public sealed class RentChainTests
         (Handle<Lot> ground, Handle<Household> b) = Resident(world, 0);
         (Handle<Lot> top, Handle<Household> a) = Resident(world, 128);
 
-        world.Lots.Landowner[world.Lots.Rows.Resolve(top)] = b;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(top), b);
 
         int aSlot = world.Households.Rows.Resolve(a);
         int bSlot = world.Households.Rows.Resolve(b);

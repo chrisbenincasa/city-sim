@@ -121,7 +121,7 @@ public static class HousingNeedAssessment
             // The proposal's own floor over its own tenancy count, which is the share a Household
             // would hold in it. Nothing stands here yet, so there is no Building to price.
             int floor = Arithmetic.IntegerMath.FloorDiv(proposal.FloorTiles, proposal.Occupancy);
-            Money rent = _world.TenancyRent(proposal.Building.Kind, lot, floor);
+            Money rent = RentPricing.TenancyRent(_world, proposal.Building.Kind, lot, floor);
 
             return HousingUtility.Suitable(_world, _key, _positions[seeker], lot, rent, true);
         }
@@ -135,7 +135,7 @@ public static class HousingNeedAssessment
             {
                 if (_visited[home]) { continue; }
                 int building = _homes[home];
-                if (!HousingUtility.Affordable(_world, _positions[seeker], _world.HouseholdRent(building))) { continue; }
+                if (!HousingUtility.Affordable(_world, _positions[seeker], RentPricing.HouseholdRent(_world, building))) { continue; }
                 _visited[home] = true;
                 int used = 0;
                 for (int other = 0; other < _assigned.Length; other++) { if (_assigned[other] == home) { used++; } }

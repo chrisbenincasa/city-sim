@@ -15,7 +15,7 @@
 | **2** | Budgeted, cached, parallel-ready Routing seam | Strong | **2A implemented (branch `sim-deepen-lane-2a`); 2B ready** | Single `Routing` module; `RoadGraph`-cached `UnitBound`; `maxCost` cutoff; mode-aware `Exact` `RouteCache`; single parallel batch pool (`Commute`, `Employment`, `Service` + sibling dedupe); lazy `RoutingPartition`/`TravelTimeMatrix`; geometric `CarParkResidency.Grow` | `TripFate.Stranded` on bulldozed Segments (closes `TrafficIsConserved` hole) |
 | **3** | Bin Rule evaluation vs. settlement & parallel `Decide` | Strong | **Phase 3A complete (`sim-deepen-lane-3a`)**; Phase 3B ready | Pre-`Decide` barrier; parallel `Decide` → `RulePlan` → fast `Settle` (per-Bin/market touched stamp); 5 internal term adapters; `ServiceAllowance` & non-empty seller indexing | Decouple `ShoppingEngine.IsReplenishment` off `EventWheel`; fix 3 `RuleEngine`/wake bugs; bounded market wake budgets (`adr/0139`) |
 | **4** | Canonical money settlement & treasury flow accounting | Strong | **4A implemented (branch `sim-deepen-lane-4a`); 4B ready** | Single `MoneySettlement` module (sole `MoneySupply.Issued` writer); non-destructive per-channel flow counters; `BinTable.DrawCost` `MulDivFloor` + `Capacity` encapsulation | Unconditional L16 rent-arrears settlement on export/land-sale/demolition credits; `BinTable._cost` drawdown on spoilage & consumption |
-| **5** | Narrow `World`, Land Market, Road Edit & staggered Day sweeps | Worth exploring | **Ready (spec complete)** | `Landowner → Lots` intrusive list; `RebuildDerived` `O(1)` `Append`; unified `RoadEditor` (`ApplyConnect` + `World.Streets`); extract `LandMarket`, `UtilityNetwork`, `Hydrology`; delete `World.Land.cs` pass-throughs; `BlockPattern` descriptor table | `O(1)` log2-wealth land-buyer buckets + uniform draw (`adr/0178`); move `TimeCutOffBuildings` before `Commit`; move `BusinessTaxEngine` out of `Wake`; stagger independent Day sweeps off midnight |
+| **5** | Narrow `World`, Land Market, Road Edit & staggered Day sweeps | Worth exploring | **Phase 5A planned ([execution plan](sim-deepen-lane-5a.md))** | `Landowner → Lots` intrusive list; `RebuildDerived` `O(1)` `Append`; unified `RoadEditor` (`ApplyConnect` + `World.Streets`); extract `LandMarket`, `UtilityNetwork`, `Hydrology`; delete `World.Land.cs` pass-throughs; `BlockPattern` descriptor table | `O(1)` log2-wealth land-buyer buckets + uniform draw (`adr/0178`); move `TimeCutOffBuildings` before `Commit`; move `BusinessTaxEngine` out of `Wake`; stagger independent Day sweeps off midnight |
 | **6** | Spatial indices, `Evidence` alignment & `Ruleset` factoring | Worth exploring | **Done (hash-neutral)** | `CellSlotMap<T>`; `Frontage` `Segment → Lots` + explicit `LotResidency`; `DistrictWatershed` zero-alloc + `MapLayers` dirty-Chunk pollution; `Evidence.OfBuilding` Business Bin/pressure fixes + shared predicates; `Ruleset` `sealed record` + `ResourceDefinition[]` + `O(1)` lookups | *(None — 100% hash-neutral)* |
 
 ---
@@ -288,7 +288,16 @@ Differences from the spec below:
 ### Problem summary
 `World` spans 12,303 LOC across 6 partial files, mixing table storage with 8 full simulation mechanisms. `World.LandSale` runs `O(Lots)` scans + `O(H log H)` Household sorts + `O(H)` `Array.Copy` shifts on every departing Landowner. `World.RebuildDerived` uses `O(L²)` `InsertOrdered` in ascending-slot loops. `Simulation.Step` puts `BusinessTaxEngine` inside Phase 1 (`Wake`), packs 19 serial passes + 13 midnight sweeps into Phase 6, duplicates road-edit rebuilds in `ApplyConnect`, and mutates saved state *after* Phase 7 (`Commit`) via `TimeCutOffBuildings`.
 
-### Phase 5A — State-Hash-neutral implementation spec
+### Phase 5A — State-Hash-neutral implementation spec *(Complete on `sim-deepen-lane-5a` — zero golden hash movement)*
+
+Detailed slice-by-slice breakdown, caller inventories, resolved decisions, and multi-session progress tracking live in [sim-deepen-lane-5a.md](sim-deepen-lane-5a.md).
+
+**Outcome & departures:**
+- All 6 slices landed on `sim-deepen-lane-5a` with zero golden baseline changes (`tests/Borough.Tests/Golden/*.json` untouched; `GoldenFixtures.cs` updated only to route fixture setup through `World.SetLotLandowner` and `Lots.ParcelBounds`).
+- Rent pricing (`TenancyRent`, `HouseholdFloorOf`, `HouseholdFloorOnLot`, `HouseholdRent`, `ResidentRent`, `BusinessRent`) moved to `src/Borough.Core/Rules/RentPricing.cs` beside `RentEngine` and `RentAccounts`.
+- `World.Land.cs` kept as a narrowed partial (~90 LOC) after deleting the 4 pure pass-throughs (`LotGround`, `LotPermissions`, `BlockGroundRectangle`, `Overlaps`).
+- `RoadEditor.ApplyConnect` preserves `sealAttached: false` so lattice `Connect` hashes remain identical.
+
 1. **`Derived` `Landowner → Lots` intrusive list:**
    - Add `HouseholdTable.OwnedLotHead`/`OwnedLotTail` (`Rows.Derived<int>`) and `LotTable.OwnerNext` (`Rows.Derived<int>`).
    - Maintain on `Lots.Landowner` assignment (land sale, creation, lot free, household departure); rebuild via `Append` in `World.RebuildDerived()`.

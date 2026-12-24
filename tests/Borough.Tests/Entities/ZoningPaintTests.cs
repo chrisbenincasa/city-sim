@@ -81,7 +81,7 @@ public sealed class ZoningPaintTests
         StreetGrid streets = world.Roads.Streets;
         (int column, int row) = Enumerable.Range(0, streets.Blocks * streets.Blocks)
             .Select(i => (i % streets.Blocks, i / streets.Blocks))
-            .First(b => world.LandPermissions.Summary(world.BlockGroundRectangle(b.Item1, b.Item2)).AnyUses == 0);
+            .First(b => world.LandPermissions.Summary(world.Roads.Streets.BlockRectangle(b.Item1, b.Item2)).AnyUses == 0);
         var south = streets.IntersectionTile(column, row);
         var north = streets.IntersectionTile(column + 1, row + 1);
         Assert.True(world.Roads.BulldozeStreet(column, row, StreetAxis.East));
@@ -92,7 +92,7 @@ public sealed class ZoningPaintTests
         LotSubdivider.Resubdivide(world);
 
         Assert.Equal(StreetLayRefusal.None,
-            world.LayStreet(south.East.Raw, south.North.Raw, north.East.Raw, north.North.Raw, 0));
+            world.RoadEditor.LayStreet(south.East.Raw, south.North.Raw, north.East.Raw, north.North.Raw, 0));
         int[] diagonal = Enumerable.Range(0, world.Roads.Segments.Rows.SlotCount)
             .Where(s => world.Roads.Segments.Rows.IsLive(s) && (RoadKind)world.Roads.Segments.Kind[s] == RoadKind.Street
                 && world.Roads.Segments.Centerline[s].A.East != world.Roads.Segments.Centerline[s].B.East

@@ -160,6 +160,18 @@ public sealed class DerivedRebuildAuditTests
         return world;
     }
 
+    private static World OwnedMultipleLots()
+    {
+        var world = new World(16, GoldenFixtures.Rules());
+        Handle<Lot> first = world.Lots.Create(new Tiles(1), new Tiles(2), zone: 1);
+        Handle<Lot> second = world.Lots.Create(new Tiles(4), new Tiles(2), zone: 1);
+        Handle<Building> home = world.Buildings.Create(world.Lots, first, kind: 1);
+        Handle<Household> owner = world.CreateHousehold(home, 0);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(first), owner);
+        world.SetLotLandowner(world.Lots.Rows.Resolve(second), owner);
+        return world;
+    }
+
     private static World PendingMovement()
     {
         var world = new World(16, GoldenFixtures.Rules());
@@ -391,6 +403,7 @@ public sealed class DerivedRebuildAuditTests
             Run(PendingMovement()),
             Run(PendingCivicAndShopping()),
             Run(CivicState()),
+            Run(OwnedMultipleLots()),
         ];
 
         string[] all = audits[0].Derived;
@@ -529,9 +542,10 @@ public sealed class DerivedRebuildAuditTests
         // 63 -> 72 adds citizen.civic_row, household.family_care_row, household.shopping_row,
         // civic.retire_prev/next, family_care.retire_prev/next, and shopping.retire_prev/next (Lane 1A-3).
         // 72 -> 76 adds civic.progress_next, civic.routine_next, and care_history.fifo_prev/next (Lane 1A-4).
+        // 76 -> 79 adds household.owned_lot_head, household.owned_lot_tail and lot.owner_next (Lane 5A-2).
         // Active rosters (AtWorkCitizens, LiveTravellers, ShoppingActive, CivicActive, UnregisteredCivic)
         // live in DerivedSlotBitset instances audited explicitly below.
-        Assert.Equal(76, all.Length);
+        Assert.Equal(79, all.Length);
         Assert.Single(ScratchColumns(Stepped(0)));
     }
 
@@ -625,9 +639,9 @@ public sealed class DerivedRebuildAuditTests
                 continue;
             }
 
-            int row = world.UtilityFlowOfPool(pool);
+            int row = world.UtilityNetwork.UtilityFlowOfPool(pool);
 
-            Assert.Equal(row, loaded.UtilityFlowOfPool(pool));
+            Assert.Equal(row, loaded.UtilityNetwork.UtilityFlowOfPool(pool));
 
             if (row != Rows.NoSlot)
             {

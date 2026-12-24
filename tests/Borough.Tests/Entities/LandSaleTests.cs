@@ -38,7 +38,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         var (world, lots) = LocalLayoutTests.Fixture(extra: Zone + "\n" + Currency + "\n" + extra,
             edit: text => text.Replace("[lots]", "[lots]\ndemolition_price_per_tile = 3\n" + keys, StringComparison.Ordinal));
         foreach (var lot in lots)
-        { world.PaintFormPermissions(world.LotGround(world.Lots.Rows.Resolve(lot)), false, 0); }
+        { world.PaintFormPermissions(world.Lots.ParcelBounds(world.Lots.Rows.Resolve(lot)), false, 0); }
         return (world, lots);
     }
 
@@ -72,8 +72,8 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         for (int i = 1; i <= 3; i++)
         {
             int row = world.Lots.Rows.Resolve(lots[i]);
-            land += world.LandPrice(row).Raw;
-            charge += world.ConstructionCharge(world.Lots.FloorTiles(row)).Raw;
+            land += world.LandMarket.LandPrice(row).Raw;
+            charge += world.LandMarket.ConstructionCharge(world.Lots.FloorTiles(row)).Raw;
         }
         var zoning = new ZoneRuleEngine(world, Key);
         for (ulong tick = 0; tick < 32; tick++) { zoning.Sweep(new Ticks(tick)); }
@@ -115,13 +115,13 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         var (world, lots) = City();
         world.Unplace(Household(world, lots[0], 0));
         int unzoned = world.Lots.Rows.Resolve(lots[1]);
-        world.PaintPermissions(world.LotGround(unzoned), default);
+        world.PaintPermissions(world.Lots.ParcelBounds(unzoned), default);
         var reason = Core.Evidence.Evidence.OfLot(world, lots[1]).Reason;
         Assert.True(reason.HasFlag(VacancyReason.NotZoned));
         Assert.False(reason.HasFlag(VacancyReason.NoCapital));
         var unfronted = world.Lots.Create(new Tiles(1000), new Tiles(1000), LotTable.Housing);
         int row = world.Lots.Rows.Resolve(unfronted);
-        Assert.Equal(PermissionRefusal.None, world.PaintPermissions(world.LotGround(row), new(LotTable.Housing, 0)));
+        Assert.Equal(PermissionRefusal.None, world.PaintPermissions(world.Lots.ParcelBounds(row), new(LotTable.Housing, 0)));
         Assert.Equal(PermissionRefusal.None, world.ConstructionPermission(row, LotTable.Housing));
         reason = Core.Evidence.Evidence.OfLot(world, unfronted).Reason;
         Assert.False(reason.HasFlag(VacancyReason.NotZoned));
@@ -144,7 +144,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var (world, lots) = City();
         var owner = Household(world, lots[0], 0);
-        world.Lots.Landowner[world.Lots.Rows.Resolve(lots[1])] = owner;
+        world.SetLotLandowner(world.Lots.Rows.Resolve(lots[1]), owner);
         ulong before = world.HashState();
         foreach (var evidence in Core.Evidence.Evidence.OfLots(world))
         {
@@ -159,9 +159,9 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
-    private static Array CapitalIndex(World world) => (Array)typeof(World)
+    private static Array CapitalIndex(World world) => (Array)typeof(LandMarket)
         .GetField("_landCapital", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-        .GetValue(world)!;
+        .GetValue(world.LandMarket)!;
 
     [Fact]
     public void Finance_preflight_and_demand_trigger_without_purchases_do_not_build_the_sorted_index()
@@ -179,10 +179,10 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         Household(world, lots[0], 100_000);
         int lot = world.Lots.Rows.Resolve(lots[1]);
         ulong before = world.HashState();
-        world.BeginLandSaleSweep();
-        Assert.True(world.CanFinanceConstruction(lot, world.Lots.FloorTiles(lot)));
+        world.LandMarket.BeginSweep();
+        Assert.True(world.LandMarket.CanFinanceConstruction(lot, world.Lots.FloorTiles(lot)));
         Assert.Empty(CapitalIndex(world));
-        world.EndLandSaleSweep();
+        world.LandMarket.EndSweep();
         new ZoneRuleEngine(world, Key).Sweep(Ticks.Zero);
         Assert.Empty(CapitalIndex(world));
         Assert.Equal(before, world.HashState());
@@ -204,7 +204,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         var marketFor = typeof(ZoneRuleEngine).GetMethod("MarketFor", flags)!;
         int lot = Enumerable.Range(0, world.Lots.Rows.SlotCount).First(row => world.Lots.Rows.IsLive(row)
             && world.Lots.IsVacant(row) && (int)marketFor.Invoke(zoning, [definition.Kind, row])! >= 0);
-        world.PaintUsePermissions(world.LotGround(lot), definition.Admits);
+        world.PaintUsePermissions(world.Lots.ParcelBounds(lot), definition.Admits);
         Assert.Equal(PermissionRefusal.None, world.ConstructionPermission(lot, definition.Admits));
         int market = (int)marketFor.Invoke(zoning, [definition.Kind, lot])!;
         var demand = (long[])typeof(ZoneRuleEngine).GetField("_demand", flags)!.GetValue(zoning)!;
@@ -215,13 +215,13 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         world.DistrictPools.LastRaised[market] = Ticks.Zero;
         var create = typeof(ZoneRuleEngine).GetMethod("Create", flags)!;
         var at = new Ticks(4 * Ticks.PerDay);
-        Assert.False(world.CanFinanceConstruction(lot, world.Lots.FloorTiles(lot)));
+        Assert.False(world.LandMarket.CanFinanceConstruction(lot, world.Lots.FloorTiles(lot)));
         create.Invoke(zoning, [definition, lot, at]);
         Assert.True(world.Lots.IsVacant(lot));
         Assert.Equal(0, claimed[market]);
         Assert.Equal(Ticks.Zero, world.DistrictPools.LastRaised[market]);
         int buyer = Enumerable.Range(0, world.Households.Rows.SlotCount).First(world.Households.Rows.IsLive);
-        world.Endow(world.Households.Rows.At(buyer), world.LandPrice(lot) + world.ConstructionCharge(world.Lots.FloorTiles(lot)));
+        world.Endow(world.Households.Rows.At(buyer), world.LandMarket.LandPrice(lot) + world.LandMarket.ConstructionCharge(world.Lots.FloorTiles(lot)));
         create.Invoke(zoning, [definition, lot, at]);
         Assert.False(world.Lots.IsVacant(lot));
         Assert.Equal(threshold, claimed[market]);
@@ -234,16 +234,16 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var (world, lots) = City();
         int first = world.Lots.Rows.Resolve(lots[1]);
-        long charge = world.ConstructionCharge(world.Lots.FloorTiles(first)).Raw;
+        long charge = world.LandMarket.ConstructionCharge(world.Lots.FloorTiles(first)).Raw;
         var owner = Household(world, lots[0], charge + 20);
         var buyer = Household(world, lots[0], charge + 10);
-        world.Lots.Landowner[first] = owner;
-        world.BeginLandSaleSweep();
-        Assert.Equal(world.Households.Rows.Resolve(owner), world.MaximumCapitalHousehold());
-        Assert.True(world.FinanceConstruction(first, world.Lots.FloorTiles(first), world.Tick));
+        world.SetLotLandowner(first, owner);
+        world.LandMarket.BeginSweep();
+        Assert.Equal(world.Households.Rows.Resolve(owner), world.LandMarket.MaximumCapitalHousehold());
+        Assert.True(world.LandMarket.FinanceConstruction(first, world.Lots.FloorTiles(first), world.Tick));
         Assert.Empty(CapitalIndex(world));
-        Assert.Equal(world.Households.Rows.Resolve(buyer), world.MaximumCapitalHousehold());
-        world.EndLandSaleSweep();
+        Assert.Equal(world.Households.Rows.Resolve(buyer), world.LandMarket.MaximumCapitalHousehold());
+        world.LandMarket.EndSweep();
         Conserved(world);
     }
 
@@ -254,13 +254,13 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         var buyer = Household(world, lots[0], 100_000);
         int lot = world.Lots.Rows.Resolve(lots[1]);
         int household = world.Households.Rows.Resolve(buyer);
-        world.BeginLandSaleSweep();
-        Assert.Equal(household, world.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true));
+        world.LandMarket.BeginSweep();
+        Assert.Equal(household, world.LandMarket.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true));
         world.Endow(buyer, new Money(1));
-        world.PayConstruction(household, Rows.NoSlot, new Money(100), new Money(100), world.Tick);
-        Assert.True(world.CanFinanceConstruction(lot, world.Lots.FloorTiles(lot)));
-        Assert.True(world.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
-        world.EndLandSaleSweep();
+        world.LandMarket.PayConstruction(household, Rows.NoSlot, new Money(100), new Money(100), world.Tick);
+        Assert.True(world.LandMarket.CanFinanceConstruction(lot, world.Lots.FloorTiles(lot)));
+        Assert.True(world.LandMarket.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
+        world.LandMarket.EndSweep();
         Assert.Equal(buyer, world.Lots.Landowner[lot]);
         Conserved(world);
     }
@@ -270,14 +270,14 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var (world, lots) = City();
         int vacant = world.Lots.Rows.Resolve(lots[1]);
-        Assert.True(world.LandPrice(vacant).Raw > 0);
-        Assert.Equal(world.LandPrice(vacant), world.LotPrice(vacant));
+        Assert.True(world.LandMarket.LandPrice(vacant).Raw > 0);
+        Assert.Equal(world.LandMarket.LandPrice(vacant), world.LandMarket.LotPrice(vacant));
         var building = world.CreateBuilding(lots[1], 1, Ticks.Zero, Key);
         int row = world.Buildings.Rows.Resolve(building);
         Assert.Equal(Money.Zero, world.DemolitionPrice(row));
-        Assert.Equal(world.LandPrice(vacant) + world.ConstructionCharge(world.FloorTilesOf(row)), world.LotPrice(vacant));
+        Assert.Equal(world.LandMarket.LandPrice(vacant) + world.LandMarket.ConstructionCharge(world.FloorTilesOf(row)), world.LandMarket.LotPrice(vacant));
         Household(world, lots[1], 0);
-        Assert.Equal(world.LandPrice(vacant), world.DemolitionPrice(row));
+        Assert.Equal(world.LandMarket.LandPrice(vacant), world.DemolitionPrice(row));
     }
 
     [Fact]
@@ -285,11 +285,11 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var (world, lots) = City();
         int lot = world.Lots.Rows.Resolve(lots[1]);
-        long charge = world.ConstructionCharge(world.Lots.FloorTiles(lot)).Raw;
+        long charge = world.LandMarket.ConstructionCharge(world.Lots.FloorTiles(lot)).Raw;
         var owner = Household(world, lots[0], charge + 20, members: 2);
-        world.Lots.Landowner[lot] = owner;
+        world.SetLotLandowner(lot, owner);
         long treasury = world.TreasuryBalance()!.Value.Raw;
-        Assert.True(world.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
+        Assert.True(world.LandMarket.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
         Assert.Equal(owner, world.Lots.Landowner[lot]);
         Assert.Equal(20, Balance(world, owner));
         Assert.Equal(treasury, world.TreasuryBalance()!.Value.Raw);
@@ -301,13 +301,13 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var (world, lots) = City();
         int lot = world.Lots.Rows.Resolve(lots[1]);
-        long charge = world.ConstructionCharge(world.Lots.FloorTiles(lot)).Raw;
-        long land = world.LandPrice(lot).Raw;
+        long charge = world.LandMarket.ConstructionCharge(world.Lots.FloorTiles(lot)).Raw;
+        long land = world.LandMarket.LandPrice(lot).Raw;
         var owner = Household(world, lots[0], charge + 19, members: 2);
         var buyer = Household(world, lots[0], land + charge + 10);
-        world.Lots.Landowner[lot] = owner;
+        world.SetLotLandowner(lot, owner);
         long treasury = world.TreasuryBalance()!.Value.Raw;
-        Assert.True(world.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
+        Assert.True(world.LandMarket.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
         Assert.Equal(buyer, world.Lots.Landowner[lot]);
         Assert.Equal(charge + 19 + land, Balance(world, owner));
         Assert.Equal(10, Balance(world, buyer));
@@ -338,7 +338,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         var buyer = Household(world, lots[0], 100_000);
         int row = world.Lots.Rows.Resolve(lots[1]);
         Assert.True(world.Rules.Lots.LandSales);
-        Assert.True(world.FinanceConstruction(row, world.Lots.FloorTiles(row), world.Tick));
+        Assert.True(world.LandMarket.FinanceConstruction(row, world.Lots.FloorTiles(row), world.Tick));
         Assert.Equal(buyer, world.Lots.Landowner[row]);
         Conserved(world);
     }
@@ -355,7 +355,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         for (int i = 0; i < 128; i++)
         {
             var lot = world.Lots.Create(new Tiles(i), new Tiles(128), LotTable.Housing);
-            int picked = world.ConstructionBuyer(world.Lots.Rows.Resolve(lot), Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true);
+            int picked = world.LandMarket.ConstructionBuyer(world.Lots.Rows.Resolve(lot), Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true);
             Assert.True(picked == aRow || picked == bRow);
             if (picked == aRow) { pickedA++; } else { pickedB++; }
         }
@@ -373,8 +373,8 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         SaveFile.Write(world, 17, file);
         World loaded = SaveFile.Read(file, world.Rules, out _);
         int lot = world.Lots.Rows.Resolve(lots[1]);
-        Assert.True(world.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
-        Assert.True(loaded.FinanceConstruction(lot, loaded.Lots.FloorTiles(lot), loaded.Tick));
+        Assert.True(world.LandMarket.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
+        Assert.True(loaded.LandMarket.FinanceConstruction(lot, loaded.Lots.FloorTiles(lot), loaded.Tick));
         Assert.Equal(world.HashState(), loaded.HashState());
     }
 
@@ -385,9 +385,9 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         Household(world, lots[0], 100_000);
         Household(world, lots[0], 100_000);
         int lot = world.Lots.Rows.Resolve(lots[1]);
-        long charge = world.ConstructionCharge(world.Lots.FloorTiles(lot)).Raw;
-        Assert.True(world.LandPrice(lot).Raw > 0);
-        Assert.True(world.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
+        long charge = world.LandMarket.ConstructionCharge(world.Lots.FloorTiles(lot)).Raw;
+        Assert.True(world.LandMarket.LandPrice(lot).Raw > 0);
+        Assert.True(world.LandMarket.FinanceConstruction(lot, world.Lots.FloorTiles(lot), world.Tick));
         var originalBuilding = world.CreateBuilding(lots[1], 1, world.Tick, Key);
         var owner = world.Lots.Landowner[lot];
         long treasury = world.TreasuryBalance()!.Value.Raw;
@@ -402,7 +402,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         long issued = world.MoneySupply.Issued[MoneySupplyTable.Slot].Raw;
         foreach (World city in new[] { world, loaded })
         {
-            Assert.True(city.FinanceConstruction(lot, city.Lots.FloorTiles(lot), city.Tick));
+            Assert.True(city.LandMarket.FinanceConstruction(lot, city.Lots.FloorTiles(lot), city.Tick));
             city.CreateBuilding(lots[1], 1, city.Tick, Key);
             Assert.Equal(owner, city.Lots.Landowner[lot]);
             Assert.Equal(treasury, city.TreasuryBalance()!.Value.Raw);
@@ -482,8 +482,8 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         var (world, lots) = City();
         var a = Household(world, lots[0], 100_000);
         var b = Household(world, lots[0], 100_000);
-        world.Lots.Landowner[world.Lots.Rows.Resolve(lots[1])] = a;
-        if (twoOwners) { world.Lots.Landowner[world.Lots.Rows.Resolve(lots[2])] = b; }
+        world.SetLotLandowner(world.Lots.Rows.Resolve(lots[1]), a);
+        if (twoOwners) { world.SetLotLandowner(world.Lots.Rows.Resolve(lots[2]), b); }
         var proposal = LocalLayoutTests.Evaluate(world, [lots[1], lots[2]], BlockPattern.Courtyard);
         ulong before = world.HashState();
         Assert.Equal(LocalLayoutRefusal.MixedOwnership, LocalLayoutCommit.Apply(world, proposal, Key, out _, zoned: true).Refusal);
@@ -495,7 +495,7 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var (world, lots) = City();
         var owner = Household(world, lots[0], 100_000);
-        foreach (int i in new[] { 1, 2 }) { world.Lots.Landowner[world.Lots.Rows.Resolve(lots[i])] = owner; }
+        foreach (int i in new[] { 1, 2 }) { world.SetLotLandowner(world.Lots.Rows.Resolve(lots[i]), owner); }
         var proposal = LocalLayoutTests.Evaluate(world, [lots[1], lots[2]], BlockPattern.Courtyard);
         Assert.True(LocalLayoutCommit.Apply(world, proposal, Key, out var building, zoned: true).Accepted);
         int row = world.Lots.Rows.Resolve(world.Buildings.Lot[world.Buildings.Rows.Resolve(building)]);
@@ -557,10 +557,10 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         { Assert.Equal(Core.Evidence.Evidence.OfLot(world, evidence.Lot), evidence); }
         var footprint = proposal.Building.Footprint;
         var door = proposal.Sources[0];
-        Money land = world.LandPrice(new Tiles(door.East), new Tiles(door.North), (long)footprint.Width * footprint.Height);
-        Money charge = world.ConstructionCharge(proposal.FloorTiles);
+        Money land = world.LandMarket.LandPrice(new Tiles(door.East), new Tiles(door.North), (long)footprint.Width * footprint.Height);
+        Money charge = world.LandMarket.ConstructionCharge(proposal.FloorTiles);
         world.Endow(buyer, land + charge + new Money(10));
-        Assert.False(world.CanFinanceConstruction(world.Lots.Rows.Resolve(lots[1]), world.Lots.FloorTiles(world.Lots.Rows.Resolve(lots[1]))));
+        Assert.False(world.LandMarket.CanFinanceConstruction(world.Lots.Rows.Resolve(lots[1]), world.Lots.FloorTiles(world.Lots.Rows.Resolve(lots[1]))));
         Assert.False(Core.Evidence.Evidence.OfLot(world, lots[1]).Reason.HasFlag(VacancyReason.NoCapital));
         int buildings = world.Buildings.Rows.LiveCount;
         var zoning = new ZoneRuleEngine(world, world.Key);
@@ -580,21 +580,21 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var (world, lots) = City();
         int first = world.Lots.Rows.Resolve(lots[1]), second = world.Lots.Rows.Resolve(lots[2]);
-        long charge = world.ConstructionCharge(world.Lots.FloorTiles(first)).Raw;
-        long land = world.LandPrice(first).Raw;
+        long charge = world.LandMarket.ConstructionCharge(world.Lots.FloorTiles(first)).Raw;
+        long land = world.LandMarket.LandPrice(first).Raw;
         var buyer = Household(world, lots[0], land + charge + 10);
-        world.BeginLandSaleSweep();
-        Assert.True(world.CanFinanceConstruction(first, world.Lots.FloorTiles(first)));
-        Assert.True(world.FinanceConstruction(first, world.Lots.FloorTiles(first), world.Tick));
-        Assert.False(world.CanFinanceConstruction(second, world.Lots.FloorTiles(second)));
-        Assert.False(world.FinanceConstruction(second, world.Lots.FloorTiles(second), world.Tick));
-        world.EndLandSaleSweep();
+        world.LandMarket.BeginSweep();
+        Assert.True(world.LandMarket.CanFinanceConstruction(first, world.Lots.FloorTiles(first)));
+        Assert.True(world.LandMarket.FinanceConstruction(first, world.Lots.FloorTiles(first), world.Tick));
+        Assert.False(world.LandMarket.CanFinanceConstruction(second, world.Lots.FloorTiles(second)));
+        Assert.False(world.LandMarket.FinanceConstruction(second, world.Lots.FloorTiles(second), world.Tick));
+        world.LandMarket.EndSweep();
         Assert.Equal(10, Balance(world, buyer));
         world.Endow(buyer, new Money(100_000));
-        world.BeginLandSaleSweep();
-        Assert.True(world.CanFinanceConstruction(second, world.Lots.FloorTiles(second)));
-        Assert.True(world.FinanceConstruction(second, world.Lots.FloorTiles(second), world.Tick));
-        world.EndLandSaleSweep();
+        world.LandMarket.BeginSweep();
+        Assert.True(world.LandMarket.CanFinanceConstruction(second, world.Lots.FloorTiles(second)));
+        Assert.True(world.LandMarket.FinanceConstruction(second, world.Lots.FloorTiles(second), world.Tick));
+        world.LandMarket.EndSweep();
         Conserved(world);
     }
 
@@ -603,17 +603,17 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var (world, lots) = City();
         int first = world.Lots.Rows.Resolve(lots[1]), second = world.Lots.Rows.Resolve(lots[2]);
-        long charge = world.ConstructionCharge(world.Lots.FloorTiles(first)).Raw;
-        long land = world.LandPrice(first).Raw;
+        long charge = world.LandMarket.ConstructionCharge(world.Lots.FloorTiles(first)).Raw;
+        long land = world.LandMarket.LandPrice(first).Raw;
         var seller = Household(world, lots[0], charge + 9);
         var buyer = Household(world, lots[0], land + charge + 10);
-        world.Lots.Landowner[first] = seller;
+        world.SetLotLandowner(first, seller);
         world.Lots.FootprintWide[second] = new Tiles(1);
         world.Lots.FootprintDeep[second] = new Tiles(1);
-        world.BeginLandSaleSweep();
-        Assert.True(world.FinanceConstruction(first, world.Lots.FloorTiles(first), world.Tick));
-        Assert.True(world.FinanceConstruction(second, world.Lots.FloorTiles(second), world.Tick));
-        world.EndLandSaleSweep();
+        world.LandMarket.BeginSweep();
+        Assert.True(world.LandMarket.FinanceConstruction(first, world.Lots.FloorTiles(first), world.Tick));
+        Assert.True(world.LandMarket.FinanceConstruction(second, world.Lots.FloorTiles(second), world.Tick));
+        world.LandMarket.EndSweep();
         Assert.Equal(buyer, world.Lots.Landowner[first]);
         Assert.Equal(seller, world.Lots.Landowner[second]);
         Conserved(world);
@@ -703,37 +703,37 @@ public sealed class LandSaleTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         Assert.Empty(CapitalIndex(world));
         Assert.Empty(CapitalIndex(baseline));
-        for (int i = 0; i < 32; i++) { world.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true); }
+        for (int i = 0; i < 32; i++) { world.LandMarket.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true); }
         var gate = Stopwatch.StartNew();
-        world.BeginLandSaleSweep();
+        world.LandMarket.BeginSweep();
         for (int i = 0; i < 1000; i++)
-        { Assert.True(world.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: false) != Rows.NoSlot); }
-        world.EndLandSaleSweep();
+        { Assert.True(world.LandMarket.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: false) != Rows.NoSlot); }
+        world.LandMarket.EndSweep();
         gate.Stop();
-        world.BeginLandSaleSweep();
+        world.LandMarket.BeginSweep();
         var singleGate = Stopwatch.StartNew();
-        Assert.True(world.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: false) != Rows.NoSlot);
+        Assert.True(world.LandMarket.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: false) != Rows.NoSlot);
         singleGate.Stop();
         var singleDraw = Stopwatch.StartNew();
-        int triggerBuyer = world.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true);
-        world.PayConstruction(triggerBuyer, Rows.NoSlot, new Money(100), new Money(100), world.Tick);
+        int triggerBuyer = world.LandMarket.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true);
+        world.LandMarket.PayConstruction(triggerBuyer, Rows.NoSlot, new Money(100), new Money(100), world.Tick);
         singleDraw.Stop();
-        world.EndLandSaleSweep();
+        world.LandMarket.EndSweep();
         const int attempts = 1000;
-        world.BeginLandSaleSweep();
+        world.LandMarket.BeginSweep();
         var watch = Stopwatch.StartNew();
-        for (int i = 0; i < attempts; i++) { world.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true); }
+        for (int i = 0; i < attempts; i++) { world.LandMarket.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true); }
         watch.Stop();
-        world.EndLandSaleSweep();
-        world.BeginLandSaleSweep();
+        world.LandMarket.EndSweep();
+        world.LandMarket.BeginSweep();
         var payments = Stopwatch.StartNew();
         for (int i = 0; i < attempts; i++)
         {
-            int buyer = world.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true);
-            world.PayConstruction(buyer, Rows.NoSlot, new Money(100), new Money(100), world.Tick);
+            int buyer = world.LandMarket.ConstructionBuyer(lot, Rows.NoSlot, new Money(100), new Money(100), world.Tick, draw: true);
+            world.LandMarket.PayConstruction(buyer, Rows.NoSlot, new Money(100), new Money(100), world.Tick);
         }
         payments.Stop();
-        world.EndLandSaleSweep();
+        world.LandMarket.EndSweep();
         Conserved(world);
         for (int row = 0; row < world.Households.Rows.SlotCount; row++)
         {

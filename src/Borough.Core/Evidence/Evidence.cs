@@ -195,7 +195,7 @@ public static class Evidence
     private static UtilityEvidence ReadUtility(
         World world, int instance, ResourceId utility, bool includeReserve = false)
     {
-        int flow = world.UtilityFlowOf(instance, utility);
+        int flow = world.UtilityNetwork.UtilityFlowOf(instance, utility);
         bool reserve = world.Rules.StorageOf(utility) == UtilityStorage.Reserve;
 
         int building = world.Buildings.Rows.Resolve(world.RuleInstances.Building[instance]);
@@ -218,7 +218,7 @@ public static class Evidence
         {
             int pool = world.DistrictPools.Rows.Resolve(world.UtilityFlows.Pool[flow]);
             int district = world.Districts.Rows.Resolve(world.DistrictPools.District[pool]);
-            (level, capacity) = world.ReadUtilityReserve(district, utility);
+            (level, capacity) = world.UtilityNetwork.ReadUtilityReserve(district, utility);
         }
 
         return new UtilityEvidence(
@@ -739,7 +739,7 @@ public static class Evidence
     public static LotEvidence[] OfLots(World world)
     {
         ArgumentNullException.ThrowIfNull(world);
-        int richest = world.Rules.Lots.LandSales ? world.MaximumCapitalHousehold() : Rows.NoSlot;
+        int richest = world.Rules.Lots.LandSales ? world.LandMarket.MaximumCapitalHousehold() : Rows.NoSlot;
         var evidence = new LotEvidence[world.Lots.Rows.LiveCount];
         int count = 0;
         for (int lot = 0; lot < world.Lots.Rows.SlotCount; lot++)
@@ -790,7 +790,7 @@ public static class Evidence
 
         return new LotEvidence(
             lot,
-            world.LotPermissions(slot),
+            world.LandPermissions.ParcelSummary(world.Lots.Parcel(slot)),
             ConstructionRefusal(world, slot),
             vacant,
             world.Lots.AddressOf(slot),
@@ -829,7 +829,7 @@ public static class Evidence
 
         return world.Rules.Rent.Collects
             ? new RentEvidence(
-                world.ResidentRent(slot),
+                RentPricing.ResidentRent(world, slot),
                 world.Households.RentDebt[slot],
                 world.Households.RentDebtSinceDay[slot])
             : null;
@@ -846,7 +846,7 @@ public static class Evidence
 
         return world.Rules.Rent.Collects
             ? new RentEvidence(
-                world.BusinessRent(slot),
+                RentPricing.BusinessRent(world, slot),
                 world.Businesses.RentDebt[slot],
                 world.Businesses.RentDebtSinceDay[slot])
             : null;

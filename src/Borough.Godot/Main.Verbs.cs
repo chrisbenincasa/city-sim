@@ -607,7 +607,7 @@ public partial class Main
     /// </remarks>
     private void RemoveStreet((Tiles East, Tiles North) at)
     {
-        int segment = _world.StreetAt(at.East, at.North);
+        int segment = _world.RoadEditor.StreetAt(at.East, at.North);
         _pressedStreet = segment >= 0 ? _world.Roads.Segments.Rows.IdAt(segment) : null;
         Send(Command.Demolish(at.East, at.North, DemolishTarget.Street));
     }
@@ -672,7 +672,7 @@ public partial class Main
         {
             var tile = (East: new Tiles(from.East.Raw + (east * step / Math.Max(steps, 1))),
                 North: new Tiles(from.North.Raw + (north * step / Math.Max(steps, 1))));
-            int segment = _world.StreetAt(tile.East, tile.North);
+            int segment = _world.RoadEditor.StreetAt(tile.East, tile.North);
             if (segment >= 0 && !NearEnd(segment, tile) && removed.Add(_world.Roads.Segments.Rows.IdAt(segment)))
             {
                 Send(Command.Demolish(tile.East, tile.North, DemolishTarget.Street));

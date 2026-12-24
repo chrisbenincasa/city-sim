@@ -85,10 +85,10 @@ public partial class Main
                 PlacedBody bodyPlacement = bodied ? _placedBodies[id] : default;
                 BodyShape? shape = bodied ? bodyPlacement.NearShape : null;
                 bool detailedFar = bodyPlacement.FarShape is not null;
-                bool modules = _world.IsSupermarket(slot) || _world.IsDepartmentStore(slot) || _world.IsPadSite(slot)
-                    || _world.IsSalesYard(slot) || _world.IsPrecinct(slot) || _world.IsMarketHall(slot);
+                bool modules = _world.UnitLayout.IsSupermarket(slot) || _world.UnitLayout.IsDepartmentStore(slot) || _world.UnitLayout.IsPadSite(slot)
+                    || _world.UnitLayout.IsSalesYard(slot) || _world.UnitLayout.IsPrecinct(slot) || _world.UnitLayout.IsMarketHall(slot);
                 if (modules) _moduleDrawnIds.Add(id); else _moduleDrawnIds.Remove(id);
-                fronts |= modules || _world.IsTradeCentre(slot);
+                fronts |= modules || _world.UnitLayout.IsTradeCentre(slot);
                 foreach (Massing each in modules || detailedFar ? [] : Buildings(slot))
                 {
                     Massing one = bodied ? FarMassing(each, shape!.Body) : each;

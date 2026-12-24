@@ -13,7 +13,7 @@ internal static class UtilityDelivery
     /// <summary>Records a delivered Utility this firing draws, and lowers the fraction the Rule will run at.</summary>
     internal static void Draw(World world, RuleEvalScratch scratch, int instance, in Term term)
     {
-        int network = world.UtilityFlowOf(instance, term.Bin.Resource);
+        int network = world.UtilityNetwork.UtilityFlowOf(instance, term.Bin.Resource);
 
         if (network == Rows.NoSlot)
         {
@@ -34,7 +34,7 @@ internal static class UtilityDelivery
     /// <summary>Records a delivered Utility this firing feeds into its District's network.</summary>
     internal static void Feed(World world, RuleEvalScratch scratch, int instance, in Term term)
     {
-        int network = world.UtilityFlowOf(instance, term.Bin.Resource);
+        int network = world.UtilityNetwork.UtilityFlowOf(instance, term.Bin.Resource);
 
         if (network == Rows.NoSlot)
         {

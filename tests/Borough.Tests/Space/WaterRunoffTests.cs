@@ -90,7 +90,7 @@ public sealed class WaterRunoffTests
 
         Assert.Equal(0, TotalLevel(world));
 
-        world.RunoffIntoWater(Ticks.Zero);
+        world.Hydrology.RunoffIntoWater(Ticks.Zero);
 
         Assert.True(
             TotalLevel(world) > 0,
@@ -113,10 +113,10 @@ public sealed class WaterRunoffTests
     {
         World world = Generated(Key);
 
-        world.RunoffIntoWater(Ticks.Zero);
+        world.Hydrology.RunoffIntoWater(Ticks.Zero);
         long once = TotalLevel(world);
 
-        world.RunoffIntoWater(Ticks.Zero);
+        world.Hydrology.RunoffIntoWater(Ticks.Zero);
         long twice = TotalLevel(world);
 
         // Two identical Days shed the same amount, because Sealing is not consumed by shedding --
@@ -134,7 +134,7 @@ public sealed class WaterRunoffTests
     {
         World world = Generated(Key, "minimal.toml");
 
-        world.RunoffIntoWater(Ticks.Zero);
+        world.Hydrology.RunoffIntoWater(Ticks.Zero);
 
         Assert.Equal(0, TotalLevel(world));
     }
@@ -155,7 +155,7 @@ public sealed class WaterRunoffTests
 
         for (int day = 0; day < 64; day++)
         {
-            world.RunoffIntoWater(Ticks.Zero);
+            world.Hydrology.RunoffIntoWater(Ticks.Zero);
         }
 
         for (int slot = 0; slot < world.Water.Rows.SlotCount; slot++)
@@ -185,7 +185,7 @@ public sealed class WaterRunoffTests
     {
         World world = Generated(Key);
 
-        world.RunoffIntoWater(Ticks.Zero);
+        world.Hydrology.RunoffIntoWater(Ticks.Zero);
 
         for (int slot = 0; slot < world.Water.Rows.SlotCount; slot++)
         {

@@ -600,8 +600,8 @@ public partial class Main
     private bool PlaceFrontYard(int building)
     {
         ulong id = _world.Buildings.Rows.IdAt(building);
-        bool modules = _world.IsSupermarket(building) || _world.IsDepartmentStore(building) || _world.IsPadSite(building)
-            || _world.IsSalesYard(building) || _world.IsPrecinct(building) || _world.IsMarketHall(building);
+        bool modules = _world.UnitLayout.IsSupermarket(building) || _world.UnitLayout.IsDepartmentStore(building) || _world.UnitLayout.IsPadSite(building)
+            || _world.UnitLayout.IsSalesYard(building) || _world.UnitLayout.IsPrecinct(building) || _world.UnitLayout.IsMarketHall(building);
         if (!modules && !_shelled.Contains(id) && !_exactBodies.ContainsKey(id))
         {
             foreach (Massing one in Buildings(building))

@@ -73,7 +73,7 @@ public partial class Main
 
         for (int slot = 0; slot < rows.SlotCount; slot++)
         {
-            if (_world.IsDepartmentStore(slot))
+            if (_world.UnitLayout.IsDepartmentStore(slot))
             {
                 int lot = lots.Rows.Resolve(_world.Buildings.Lot[slot]);
                 LandRectangle foot = FootprintFrame(lot, trade: true);

@@ -145,7 +145,7 @@ public sealed class CarParkCentreBuildingTests
         int business = Assert.Single(businesses);
 
         Assert.True(world.TryDeclaredJobs(Trade, business, out int posts));
-        Assert.Equal(world.UnitFloorOf(business), posts);
+        Assert.Equal(world.UnitLayout.UnitFloorOf(business), posts);
         Assert.True(posts > 0);
     }
 
@@ -165,7 +165,7 @@ public sealed class CarParkCentreBuildingTests
 
         int units = UnitsOf(world, building).Count;
 
-        Assert.Equal(units - 1, world.FillUnits(building));
+        Assert.Equal(units - 1, world.UnitLayout.FillUnits(building));
         Assert.All(UnitsOf(world, building), unit => Assert.False(world.Units.IsVacant(unit)));
 
         foreach (int business in world.BuildingBusinesses.Walk(building))
@@ -173,7 +173,7 @@ public sealed class CarParkCentreBuildingTests
             Assert.Equal(world.Buildings.Rows.At(building), world.Businesses.Origin[business]);
         }
 
-        Assert.Equal(0, world.FillUnits(building));
+        Assert.Equal(0, world.UnitLayout.FillUnits(building));
     }
 
     [Fact]

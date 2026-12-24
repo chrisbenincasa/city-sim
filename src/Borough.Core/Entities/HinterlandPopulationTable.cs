@@ -283,7 +283,7 @@ public sealed class HinterlandPopulationTable
         {
             if (_rows.IsLive(slot))
             {
-                groups.InsertOrdered(HinterlandTable.SlotOf((MapEdge)Edge[slot]), slot);
+                groups.Append(HinterlandTable.SlotOf((MapEdge)Edge[slot]), slot);
             }
         }
     }

@@ -1,14 +1,20 @@
 using Borough.Core.Arithmetic;
+using Borough.Core.Entities;
 using Borough.Core.Invariants;
 using Borough.Core.Quantities;
 using Borough.Core.Rules;
-using Borough.Core.Space;
 using Borough.Core.Tables;
 
-namespace Borough.Core.Entities;
+namespace Borough.Core.Space;
 
-public sealed partial class World
+/// <summary>
+/// Delivered-Utility network settlement, max-flow transmission across District links, reserve tower
+/// drain/refill, Outside Connection imports, and the Pool-to-network index.
+/// </summary>
+public sealed class UtilityNetwork
 {
+    private readonly World _world;
+
     // Which UtilityFlowTable row belongs to each District Pool row, slot-plus-one encoded so a
     // zeroed entry reads as absent. Derived, and outside the table for BOR0901's reason: it is
     // indexed by another table's slot rather than by its own row. Rebuilt whole by
@@ -82,6 +88,12 @@ public sealed partial class World
     private int[] _utilityParent = [];
     private int[] _utilityQueue = [];
 
+    public UtilityNetwork(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        _world = world;
+    }
+
     /// <summary>
     /// The <see cref="UtilityFlowTable"/> row for a Pool row, or <see cref="Rows.NoSlot"/>.
     /// </summary>
@@ -94,7 +106,7 @@ public sealed partial class World
     /// </summary>
     public int UtilityFlowOf(int instanceSlot, ResourceId utility)
     {
-        int pool = RuleEngine.MarketRow(this, instanceSlot, utility);
+        int pool = RuleEngine.MarketRow(_world, instanceSlot, utility);
 
         return pool == Rows.NoSlot ? Rows.NoSlot : UtilityFlowOfPool(pool);
     }
@@ -105,7 +117,7 @@ public sealed partial class World
     /// </summary>
     public Ratio DeliveredIn(int districtSlot, ResourceId utility)
     {
-        int pool = Markets.Row(this, districtSlot, utility);
+        int pool = _world.Markets.Row(_world, districtSlot, utility);
 
         if (pool == DistrictMarkets.NoRow)
         {
@@ -114,7 +126,7 @@ public sealed partial class World
 
         int flow = UtilityFlowOfPool(pool);
 
-        return flow == Rows.NoSlot ? Ratio.Zero : UtilityFlows.Delivered[flow];
+        return flow == Rows.NoSlot ? Ratio.Zero : _world.UtilityFlows.Delivered[flow];
     }
 
     /// <summary>Totals a District's current reserve from Building-owned Bins without changing it.</summary>
@@ -124,7 +136,7 @@ public sealed partial class World
         long level = 0;
         long capacity = 0;
 
-        for (int bin = 0; bin < Bins.Rows.SlotCount; bin++)
+        for (int bin = 0; bin < _world.Bins.Rows.SlotCount; bin++)
         {
             int district = TowerDistrictOf(bin, utility);
 
@@ -133,8 +145,8 @@ public sealed partial class World
                 continue;
             }
 
-            level = UtilityFlowTable.Total(level, Bins.LevelAt(bin), 1);
-            capacity = UtilityFlowTable.Total(capacity, Bins.CapacityAt(bin), 1);
+            level = UtilityFlowTable.Total(level, _world.Bins.LevelAt(bin), 1);
+            capacity = UtilityFlowTable.Total(capacity, _world.Bins.CapacityAt(bin), 1);
         }
 
         return (level, capacity);
@@ -151,16 +163,16 @@ public sealed partial class World
     /// <see cref="ReadUtilityReserve"/>, so what a panel reads is what the settle moved.
     /// </remarks>
     private int TowerDistrictOf(int bin, ResourceId utility) =>
-        Bins.Rows.IsLive(bin)
-        && Bins.Resource[bin] == utility
-        && Bins.OwnerKind[bin] == BinOwnerKind.Building
-        && Buildings.Rows.TryResolve(Bins.Owner[bin], out int building)
-        && Lots.Rows.TryResolve(Buildings.Lot[building], out int lot)
-        && Districts.Rows.TryResolve(
-            DistrictsInCells.Of(
-                DistrictCells,
-                CellGrid.ToCells(Lots.East[lot]),
-                CellGrid.ToCells(Lots.North[lot])),
+        _world.Bins.Rows.IsLive(bin)
+        && _world.Bins.Resource[bin] == utility
+        && _world.Bins.OwnerKind[bin] == BinOwnerKind.Building
+        && _world.Buildings.Rows.TryResolve(_world.Bins.Owner[bin], out int building)
+        && _world.Lots.Rows.TryResolve(_world.Buildings.Lot[building], out int lot)
+        && _world.Districts.Rows.TryResolve(
+            _world.DistrictsInCells.Of(
+                _world.DistrictCells,
+                CellGrid.ToCells(_world.Lots.East[lot]),
+                CellGrid.ToCells(_world.Lots.North[lot])),
             out int district)
             ? district
             : Rows.NoSlot;
@@ -168,13 +180,13 @@ public sealed partial class World
     /// <summary>Rebuilds the Pool-to-network index from the rows' own saved handles.</summary>
     internal void RebuildUtilityFlows()
     {
-        Grow(ref _flowOfPool, DistrictPools.Rows.SlotCount);
+        Grow(ref _flowOfPool, _world.DistrictPools.Rows.SlotCount);
         Array.Clear(_flowOfPool);
 
-        for (int slot = 0; slot < UtilityFlows.Rows.SlotCount; slot++)
+        for (int slot = 0; slot < _world.UtilityFlows.Rows.SlotCount; slot++)
         {
-            if (UtilityFlows.Rows.IsLive(slot)
-                && DistrictPools.Rows.TryResolve(UtilityFlows.Pool[slot], out int pool))
+            if (_world.UtilityFlows.Rows.IsLive(slot)
+                && _world.DistrictPools.Rows.TryResolve(_world.UtilityFlows.Pool[slot], out int pool))
             {
                 _flowOfPool[pool] = slot + 1;
             }
@@ -185,30 +197,30 @@ public sealed partial class World
     /// Gives every delivered-Utility Pool row the network row it needs and does not already have.
     /// </summary>
     /// <remarks>
-    /// Called from <see cref="FitDistrictPools"/>, after it has opened the Pool rows themselves, and
+    /// Called from <c>World.FitDistrictPools</c>, after it has opened the Pool rows themselves, and
     /// it adds and never removes on that method's rule. A network closes when its District does, in
-    /// <see cref="RetirePool"/>.
+    /// <c>World.RetirePool</c>.
     /// </remarks>
     internal void FitUtilityFlows()
     {
         RebuildUtilityFlows();
 
-        for (int pool = 0; pool < DistrictPools.Rows.SlotCount; pool++)
+        for (int pool = 0; pool < _world.DistrictPools.Rows.SlotCount; pool++)
         {
             if (IsDeliveredUtilityPool(pool) && UtilityFlowOfPool(pool) == Rows.NoSlot)
             {
-                Handle<UtilityFlow> opened = UtilityFlows.Create(DistrictPools.Rows.At(pool));
+                Handle<UtilityFlow> opened = _world.UtilityFlows.Create(_world.DistrictPools.Rows.At(pool));
 
-                _flowOfPool[pool] = UtilityFlows.Rows.Resolve(opened) + 1;
+                _flowOfPool[pool] = _world.UtilityFlows.Rows.Resolve(opened) + 1;
             }
         }
     }
 
     /// <summary>Whether a Pool row holds a delivered Utility rather than a traded Resource.</summary>
     internal bool IsDeliveredUtilityPool(int poolSlot) =>
-        DistrictPools.Rows.IsLive(poolSlot)
-        && Bins.Rows.TryResolve(DistrictPools.Bin[poolSlot], out int bin)
-        && Rules.IsDeliveredUtility(Bins.Resource[bin]);
+        _world.DistrictPools.Rows.IsLive(poolSlot)
+        && _world.Bins.Rows.TryResolve(_world.DistrictPools.Bin[poolSlot], out int bin)
+        && _world.Rules.IsDeliveredUtility(_world.Bins.Resource[bin]);
 
     /// <summary>
     /// Closes the networks of a Utility the Ruleset in force no longer delivers, and the Pool rows
@@ -217,19 +229,19 @@ public sealed partial class World
     /// <remarks>
     /// <para>
     /// <b>A reload is the only thing that can un-deliver a Utility</b>, so this runs from
-    /// <see cref="Adopt"/> and nowhere else. The rows have to go rather than merely stop being read,
+    /// <c>World.Adopt</c> and nowhere else. The rows have to go rather than merely stop being read,
     /// because <see cref="SettleUtilityNetworks"/> walks the delivered Resources — a retired
     /// Utility's counters and its delivered fraction stand still for as long as the edit lasts and
     /// then serve a Day of production that predates it. ***A re-delivered Utility is a new network
     /// and opens at nothing delivered.***
     /// </para>
     /// <para>
-    /// <b>The Pool row goes with it, which is the one place <see cref="FitDistrictPools"/>' "adds and
+    /// <b>The Pool row goes with it, which is the one place <c>FitDistrictPools</c>' "adds and
     /// never removes" does not hold.</b> That rule protects the stock standing in a Good's Pool, and
     /// a delivered Utility's Pool holds none — <c>adr/0139</c> makes a Pool a market rather than a
     /// store, and a reserve Utility's carry-over stands in Building Bins, which this does not touch.
     /// Left behind, the row is an undelivered Resource that
-    /// <see cref="RepriceDistrictPools"/> no longer skips, so it reprices against a zero import
+    /// <c>RepriceDistrictPools</c> no longer skips, so it reprices against a zero import
     /// ceiling and runs away from below, which is what <c>adr/0050</c> names.
     /// </para>
     /// </remarks>
@@ -239,7 +251,7 @@ public sealed partial class World
 
         bool retired = false;
 
-        for (int pool = DistrictPools.Rows.SlotCount - 1; pool >= 0; pool--)
+        for (int pool = _world.DistrictPools.Rows.SlotCount - 1; pool >= 0; pool--)
         {
             if (UtilityFlowOfPool(pool) == Rows.NoSlot || IsDeliveredUtilityPool(pool))
             {
@@ -248,22 +260,22 @@ public sealed partial class World
 
             RetireUtilityFlow(pool);
 
-            if (Bins.Rows.TryResolve(DistrictPools.Bin[pool], out int bin))
+            if (_world.Bins.Rows.TryResolve(_world.DistrictPools.Bin[pool], out int bin))
             {
                 // Before the Free, on RetirePool's order, because a waiter left on a freed Bin is a
                 // Rule Instance pointing at a recycled row.
-                WakeAll(bin, Tick);
-                Expiries.Close(Bins, bin);
-                Bins.Rows.Free(Bins.Rows.At(bin));
+                _world.WakeAll(bin, _world.Tick);
+                _world.Expiries.Close(_world.Bins, bin);
+                _world.Bins.Rows.Free(_world.Bins.Rows.At(bin));
             }
 
-            DistrictPools.Rows.Free(DistrictPools.Rows.At(pool));
+            _world.DistrictPools.Rows.Free(_world.DistrictPools.Rows.At(pool));
             retired = true;
         }
 
         if (retired)
         {
-            Markets.Invalidate();
+            _world.Markets.Invalidate();
         }
     }
 
@@ -282,7 +294,7 @@ public sealed partial class World
             return;
         }
 
-        UtilityFlows.Rows.Free(UtilityFlows.Rows.At(flow));
+        _world.UtilityFlows.Rows.Free(_world.UtilityFlows.Rows.At(flow));
         _flowOfPool[poolSlot] = 0;
     }
 
@@ -292,7 +304,7 @@ public sealed partial class World
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Once a Day, at the head of the Tick beside <see cref="RollPopulationDayFlows"/>, so a Day's
+    /// Once a Day, at the head of the Tick beside <c>World.RollPopulationDayFlows</c>, so a Day's
     /// firings all run against one fraction. Per District: the loss its road length incurs is added
     /// to what its consumers asked for, local production covers that total first, and then an
     /// integer max-flow carries the remaining surplus to the remaining shortfalls over the District
@@ -316,8 +328,8 @@ public sealed partial class World
     /// <c>RuleEngine.Check</c> serves it short instead — so no Rule Instance is ever asleep on one of
     /// these rows, and a Rule that fired at zero applications re-armed on its own rate. ⚠ <b>A tower
     /// Bin is an ordinary Bin and its wait lists are drained</b>, because a Rule may hold a
-    /// <c>local</c> term on a reserve Utility; <see cref="Deposit"/> and <see cref="Withdraw"/> are
-    /// what the reserve moves through.
+    /// <c>local</c> term on a reserve Utility; <see cref="World.Deposit"/> and
+    /// <see cref="World.Withdraw"/> are what the reserve moves through.
     /// </para>
     /// <para>
     /// Supply no reserve absorbs is lost and the fraction is recomputed from scratch, so a Day that
@@ -333,20 +345,20 @@ public sealed partial class World
     /// <returns>What the treasury paid the Outside for imported units.</returns>
     internal Money SettleUtilityNetworks()
     {
-        if (UtilityFlows.Rows.LiveCount == 0)
+        if (_world.UtilityFlows.Rows.LiveCount == 0)
         {
             return Money.Zero;
         }
 
-        _utilityAdjacency.Compute(this);
+        _utilityAdjacency.Compute(_world);
 
         long paid = 0;
 
-        for (int raw = 1; raw <= Rules.ResourceCount; raw++)
+        for (int raw = 1; raw <= _world.Rules.ResourceCount; raw++)
         {
             var resource = new ResourceId((ushort)raw);
 
-            if (Rules.IsDeliveredUtility(resource))
+            if (_world.Rules.IsDeliveredUtility(resource))
             {
                 paid += SettleUtility(resource).Raw;
             }
@@ -357,7 +369,7 @@ public sealed partial class World
 
     private Money SettleUtility(ResourceId utility)
     {
-        int districts = Districts.Rows.SlotCount;
+        int districts = _world.Districts.Rows.SlotCount;
 
         Grow(ref _flowOfDistrict, districts);
         Grow(ref _utilityOwed, districts);
@@ -368,14 +380,14 @@ public sealed partial class World
         Grow(ref _utilityImportPaid, districts);
         Grow(ref _utilityShort, districts);
 
-        bool reserve = Rules.HasReserve(utility);
+        bool reserve = _world.Rules.HasReserve(utility);
 
         if (reserve)
         {
             CollectReserves(utility, districts);
         }
 
-        long loss = Rules.LossPerRoadTile(utility);
+        long loss = _world.Rules.LossPerRoadTile(utility);
         bool anySurplus = false;
         bool anyDeficit = false;
 
@@ -389,12 +401,12 @@ public sealed partial class World
             _utilityImported[district] = 0;
             _utilityImportPaid[district] = 0;
 
-            if (!Districts.Rows.IsLive(district))
+            if (!_world.Districts.Rows.IsLive(district))
             {
                 continue;
             }
 
-            int pool = Markets.Row(this, district, utility);
+            int pool = _world.Markets.Row(_world, district, utility);
             int flow = pool == DistrictMarkets.NoRow ? Rows.NoSlot : UtilityFlowOfPool(pool);
 
             if (flow == Rows.NoSlot)
@@ -406,8 +418,8 @@ public sealed partial class World
 
             _flowOfDistrict[district] = flow;
 
-            long demanded = UtilityFlows.Demanded[flow];
-            long produced = UtilityFlows.Produced[flow];
+            long demanded = _world.UtilityFlows.Demanded[flow];
+            long produced = _world.UtilityFlows.Produced[flow];
 
             // A District with neither a consumer nor a plant runs no network, so its roads lose
             // nothing out of the city's supply. One with either owes its whole road length, and owes
@@ -471,7 +483,7 @@ public sealed partial class World
                 continue;
             }
 
-            long demanded = UtilityFlows.Demanded[flow];
+            long demanded = _world.UtilityFlows.Demanded[flow];
 
             // What the consumers get is what the network covered less what the roads took, and the
             // roads are paid first — so a District covered to a tenth of its loss delivers nothing
@@ -485,26 +497,26 @@ public sealed partial class World
 
             // A District nobody draws in is fully supplied: there is no shortfall to report, and a
             // fraction of zero there would read as an outage on every consumer raised in it.
-            UtilityFlows.Delivered[flow] = demanded <= 0
+            _world.UtilityFlows.Delivered[flow] = demanded <= 0
                 ? Ratio.One
                 : Share(served, demanded);
 
-            UtilityFlows.Supplied[flow] = UtilityFlows.Produced[flow];
-            UtilityFlows.Asked[flow] = demanded;
-            UtilityFlows.Received[flow] = served;
-            UtilityFlows.Imported[flow] = _utilityImported[district];
-            UtilityFlows.ImportPaid[flow] = new Money(_utilityImportPaid[district]);
+            _world.UtilityFlows.Supplied[flow] = _world.UtilityFlows.Produced[flow];
+            _world.UtilityFlows.Asked[flow] = demanded;
+            _world.UtilityFlows.Received[flow] = served;
+            _world.UtilityFlows.Imported[flow] = _utilityImported[district];
+            _world.UtilityFlows.ImportPaid[flow] = new Money(_utilityImportPaid[district]);
 
             // Written on every settle rather than only on a reserve Utility's, so a reload that drops
             // the storage mode leaves no figure standing from the Rules that are gone.
-            UtilityFlows.FromReserve[flow] = reserve
+            _world.UtilityFlows.FromReserve[flow] = reserve
                 ? UtilityFlowTable.Total(0, _utilityFromReserve[district], 1)
                 : 0;
-            UtilityFlows.ToReserve[flow] = reserve
+            _world.UtilityFlows.ToReserve[flow] = reserve
                 ? UtilityFlowTable.Total(0, _utilityFilled[district], 1)
                 : 0;
-            UtilityFlows.Produced[flow] = 0;
-            UtilityFlows.Demanded[flow] = 0;
+            _world.UtilityFlows.Produced[flow] = 0;
+            _world.UtilityFlows.Demanded[flow] = 0;
         }
 
         return new Money(paid);
@@ -572,7 +584,7 @@ public sealed partial class World
         // The whole indexed region, because a previous settle may have used a different stride.
         Array.Clear(_utilityResidual, 0, nodes * nodes);
 
-        long perCrossing = Rules.LinkPerCrossing(utility);
+        long perCrossing = _world.Rules.LinkPerCrossing(utility);
 
         foreach (DistrictAdjacency.Link link in _utilityAdjacency.Links)
         {
@@ -821,7 +833,7 @@ public sealed partial class World
 
         _reserveBinCount = 0;
 
-        for (int bin = 0; bin < Bins.Rows.SlotCount; bin++)
+        for (int bin = 0; bin < _world.Bins.Rows.SlotCount; bin++)
         {
             int district = TowerDistrictOf(bin, utility);
 
@@ -838,9 +850,9 @@ public sealed partial class World
             _reserveBinCount++;
 
             _utilityReserveLevel[district] = UtilityFlowTable.Total(
-                _utilityReserveLevel[district], Bins.LevelAt(bin), 1);
+                _utilityReserveLevel[district], _world.Bins.LevelAt(bin), 1);
             _utilityReserveCapacity[district] = UtilityFlowTable.Total(
-                _utilityReserveCapacity[district], Bins.CapacityAt(bin), 1);
+                _utilityReserveCapacity[district], _world.Bins.CapacityAt(bin), 1);
         }
     }
 
@@ -898,7 +910,7 @@ public sealed partial class World
     /// division that takes it.
     /// </para>
     /// <para>
-    /// <b>Through <see cref="Withdraw"/> and <see cref="Deposit"/> rather than into the level</b>,
+    /// <b>Through <see cref="World.Withdraw"/> and <see cref="World.Deposit"/> rather than into the level</b>,
     /// which is what keeps <see cref="Invariant.BinLevelIsWithinCapacity"/> checked at the write and
     /// drains the Bin's wait list. A Rule may hold a <c>local</c> term on a reserve Utility, so
     /// neither list is provably empty.
@@ -963,7 +975,7 @@ public sealed partial class World
 
         for (int district = 0; district < districts; district++)
         {
-            Invariants.Require(
+            _world.Invariants.Require(
                 _towerLeftToPlace[district] == 0,
                 Invariant.UtilityReserveIsConserved,
                 district,
@@ -976,11 +988,11 @@ public sealed partial class World
     {
         if (draining)
         {
-            Withdraw(Bins.Rows.At(bin), share, Tick);
+            _world.Withdraw(_world.Bins.Rows.At(bin), share, _world.Tick);
         }
         else
         {
-            Deposit(Bins.Rows.At(bin), share, Tick);
+            _world.Deposit(_world.Bins.Rows.At(bin), share, _world.Tick);
         }
     }
 
@@ -993,10 +1005,10 @@ public sealed partial class World
     {
         if (draining)
         {
-            return Bins.LevelAt(bin);
+            return _world.Bins.LevelAt(bin);
         }
 
-        long room = Bins.SpaceAt(bin);
+        long room = _world.Bins.SpaceAt(bin);
 
         return room > 0 ? room : 0;
     }
@@ -1026,7 +1038,7 @@ public sealed partial class World
     /// <returns>How many entries of the import arrays are live.</returns>
     private int ListImportGates(ResourceId utility)
     {
-        if (Rules.ImportPerConnection(utility) <= 0)
+        if (_world.Rules.ImportPerConnection(utility) <= 0)
         {
             return 0;
         }
@@ -1040,19 +1052,19 @@ public sealed partial class World
                 continue;
             }
 
-            foreach (int gate in Buildings.Gates(Hinterlands).Walk(edge))
+            foreach (int gate in _world.Buildings.Gates(_world.Hinterlands).Walk(edge))
             {
-                if (!Lots.Rows.TryResolve(Buildings.Lot[gate], out int lot))
+                if (!_world.Lots.Rows.TryResolve(_world.Buildings.Lot[gate], out int lot))
                 {
                     continue;
                 }
 
-                Handle<District> holding = DistrictsInCells.Of(
-                    DistrictCells,
-                    CellGrid.ToCells(Lots.East[lot]),
-                    CellGrid.ToCells(Lots.North[lot]));
+                Handle<District> holding = _world.DistrictsInCells.Of(
+                    _world.DistrictCells,
+                    CellGrid.ToCells(_world.Lots.East[lot]),
+                    CellGrid.ToCells(_world.Lots.North[lot]));
 
-                if (!Districts.Rows.TryResolve(holding, out int district))
+                if (!_world.Districts.Rows.TryResolve(holding, out int district))
                 {
                     continue;
                 }
@@ -1062,12 +1074,12 @@ public sealed partial class World
                 Grow(ref _importPrice, count + 1);
 
                 int at = count;
-                ulong raised = Buildings.Rows.IdAt(gate);
+                ulong raised = _world.Buildings.Rows.IdAt(gate);
 
                 while (at > 0
                     && (_importPrice[at - 1] > price
                         || (_importPrice[at - 1] == price
-                            && Buildings.Rows.IdAt(_importGate[at - 1]) > raised)))
+                            && _world.Buildings.Rows.IdAt(_importGate[at - 1]) > raised)))
                 {
                     _importPrice[at] = _importPrice[at - 1];
                     _importGate[at] = _importGate[at - 1];
@@ -1091,14 +1103,14 @@ public sealed partial class World
         price = 0;
         bool priced = false;
 
-        for (int hinterland = 0; hinterland < Rules.Hinterlands.Length; hinterland++)
+        for (int hinterland = 0; hinterland < _world.Rules.Hinterlands.Length; hinterland++)
         {
-            if (Rules.Hinterlands[hinterland].Edge != edge)
+            if (_world.Rules.Hinterlands[hinterland].Edge != edge)
             {
                 continue;
             }
 
-            long offered = Rules.ImportPrice(hinterland, utility).Raw;
+            long offered = _world.Rules.ImportPrice(hinterland, utility).Raw;
 
             if (offered > 0 && (!priced || offered < price))
             {
@@ -1138,8 +1150,8 @@ public sealed partial class World
     /// <returns>What the treasury paid.</returns>
     private long Import(ResourceId utility, int districts, int gates)
     {
-        int bin = TryMoneyResource(out ResourceId money) ? FindTreasuryBin(money) : Rows.NoSlot;
-        long purse = bin == Rows.NoSlot ? 0 : Bins.LevelAt(bin);
+        int bin = _world.TryMoneyResource(out ResourceId money) ? _world.FindTreasuryBin(money) : Rows.NoSlot;
+        long purse = bin == Rows.NoSlot ? 0 : _world.Bins.LevelAt(bin);
 
         if (purse <= 0)
         {
@@ -1149,7 +1161,7 @@ public sealed partial class World
         int source = districts;
         int sink = districts + 1;
         int nodes = districts + 2;
-        long capacity = Rules.ImportPerConnection(utility);
+        long capacity = _world.Rules.ImportPerConnection(utility);
 
         for (int district = 0; district < districts; district++)
         {
@@ -1211,7 +1223,7 @@ public sealed partial class World
         {
             // Through Withdraw rather than out of the level, on SpendOnPlacement's reason: a Bin
             // written without draining its wait list strands whoever was waiting for the space.
-            Settlement.PayOutside(Bins.Rows.At(bin), paid, MoneyChannel.UtilityImport, Tick);
+            _world.Settlement.PayOutside(_world.Bins.Rows.At(bin), paid, MoneyChannel.UtilityImport, _world.Tick);
         }
 
         return paid;

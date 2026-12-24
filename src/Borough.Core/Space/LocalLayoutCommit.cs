@@ -20,7 +20,7 @@ internal static class LocalLayoutCommit
             LocalLayoutCheck check = LocalLayout.Revalidate(world, proposal);
             if (!check.Accepted) { return check; }
         }
-        LocalLayoutCheck ownership = world.AssemblyOwner(proposal, out int owner);
+        LocalLayoutCheck ownership = world.LandMarket.AssemblyOwner(proposal, out int owner);
         if (!ownership.Accepted) { return ownership; }
         if (!Prepare(world, proposal)) { return new(LocalLayoutRefusal.Storage); }
 
@@ -29,9 +29,9 @@ internal static class LocalLayoutCommit
         if (zoned && world.Rules.Lots.LandSales)
         {
             HousingConstruction.ProposalCost(world, proposal, out Money land, out Money charge);
-            buyer = world.ConstructionBuyer(world.Lots.Rows.Resolve(door.Handle), owner, land, charge, world.Tick, draw: true);
+            buyer = world.LandMarket.ConstructionBuyer(world.Lots.Rows.Resolve(door.Handle), owner, land, charge, world.Tick, draw: true);
             if (buyer == Rows.NoSlot) { return new(LocalLayoutRefusal.NoCapital); }
-            world.PayConstruction(buyer, owner, land, charge, world.Tick);
+            world.LandMarket.PayConstruction(buyer, owner, land, charge, world.Tick);
         }
 
         // The merged Lot keeps the door's Address, so read its saved frontage before the sources go.
@@ -41,11 +41,7 @@ internal static class LocalLayoutCommit
         Tiles offset = world.Lots.FrontageOffset[doorRow];
         foreach (LocalLot source in proposal.Sources)
         {
-            int srcRow = world.Lots.Rows.Resolve(source.Handle);
-            int seg = world.Lots.FrontageOn(srcRow);
-            if (seg != Rows.NoSlot) { world.Frontage.Remove(world.Lots, seg, srcRow); }
-            world.LotsInCells.Remove(srcRow);
-            world.Lots.Rows.Free(source.Handle);
+            world.FreeLot(world.Lots.Rows.Resolve(source.Handle));
         }
         // Zone is a transitional discovery summary. Geographic permissions remain unchanged.
         Handle<Lot> lot = world.Lots.Create(new Tiles(door.East), new Tiles(door.North), LotTable.Housing,
@@ -54,7 +50,7 @@ internal static class LocalLayoutCommit
         if (world.Rules.Lots.LandSales)
         {
             int landowner = buyer == Rows.NoSlot ? owner : buyer;
-            world.Lots.Landowner[row] = landowner == Rows.NoSlot ? default : world.Households.Rows.At(landowner);
+            world.SetLotLandowner(row, landowner == Rows.NoSlot ? default : world.Households.Rows.At(landowner));
         }
         world.Lots.Front(row, fronts, offset);
         LandRectangle site = proposal.Site;

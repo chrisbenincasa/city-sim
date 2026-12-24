@@ -68,6 +68,8 @@ public sealed class HouseholdTable
         PoolSlot = _rows.Derived<int>("pool_slot");
         MemberHead = _rows.Derived<int>("member_head");
         MemberTail = _rows.Derived<int>("member_tail");
+        OwnedLotHead = _rows.Derived<int>("owned_lot_head");
+        OwnedLotTail = _rows.Derived<int>("owned_lot_tail");
         FamilyCareRow = _rows.Derived<int>("family_care_row");
         ShoppingRow = _rows.Derived<int>("shopping_row");
         BinHead = _rows.SavedHandle("bin_head", bins.Rows);
@@ -323,6 +325,12 @@ public sealed class HouseholdTable
 
     /// <summary>Tail of the member list.</summary>
     public Column<int> MemberTail { get; }
+
+    /// <summary>Head of the Lots this Household owns — see <see cref="LotTable.OwnerNext"/>.</summary>
+    public Column<int> OwnedLotHead { get; }
+
+    /// <summary>Tail of the Lots this Household owns.</summary>
+    public Column<int> OwnedLotTail { get; }
 
     /// <summary>
     /// This Household's money Bin — its balance (<c>adr/0114</c>).

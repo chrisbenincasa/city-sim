@@ -70,7 +70,7 @@ public sealed class StreetVerbTests
     {
         StreetArc.TryCreate(street.East.Raw, street.North.Raw, street.EndEast.Raw, street.EndNorth.Raw, street.Sagitta.Raw, out StreetArc line);
         long price = 0;
-        foreach (int lot in world.LotsUnder(line))
+        foreach (int lot in world.RoadEditor.LotsUnder(line))
         {
             int building = world.Lots.BuildingOn(lot);
             if (building >= 0) { price += world.DemolitionPrice(building).Raw; }
@@ -99,7 +99,7 @@ public sealed class StreetVerbTests
         Assert.Equal(price, simulation.DrainTreasuryFlows().Compensation);
 
         StreetArc.TryCreate(street.East.Raw, street.North.Raw, street.EndEast.Raw, street.EndNorth.Raw, 0, out StreetArc line);
-        foreach (int lot in world.LotsUnder(line))
+        foreach (int lot in world.RoadEditor.LotsUnder(line))
         {
             Assert.Fail($"Lot {lot} still stands under the new Street.");
         }

@@ -92,7 +92,7 @@ public partial class Main
 
         for (int slot = 0; slot < rows.SlotCount; slot++)
         {
-            if (!_world.IsSalesYard(slot))
+            if (!_world.UnitLayout.IsSalesYard(slot))
             {
                 continue;
             }

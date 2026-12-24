@@ -48,7 +48,7 @@ public sealed class BridgeCommuteProbe(ITestOutputHelper output)
 
         StepTo(simulation, LateMorning(1));
 
-        int bridge = world.StreetAt(BridgeEast, new Tiles(0));
+        int bridge = world.RoadEditor.StreetAt(BridgeEast, new Tiles(0));
         (int home, int work) = FirstCrossing(world);
 
         Address from = world.VehicleAccessPoint(home);

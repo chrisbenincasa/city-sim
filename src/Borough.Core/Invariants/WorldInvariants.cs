@@ -513,7 +513,7 @@ public static class WorldInvariants
                 report.Require(
                     bins.CapacityAt(bin) == (world.Rules.IsConserved(bins.Resource[bin])
                         ? long.MaxValue
-                        : world.WaterCapacityOf(bin)),
+                        : world.Hydrology.WaterCapacityOf(bin)),
                     Invariant.BinCapacityMatchesItsDeclaration,
                     bin,
                     bins.CapacityAt(bin));

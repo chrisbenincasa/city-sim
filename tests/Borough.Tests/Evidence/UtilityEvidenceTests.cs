@@ -739,7 +739,7 @@ public sealed class UtilityEvidenceTests
         World world = city.World;
         AfterSettling(city.Simulation, day: 0);
 
-        int flow = world.UtilityFlowOfPool(world.Markets.Row(world, city.Burning, Power));
+        int flow = world.UtilityNetwork.UtilityFlowOfPool(world.Markets.Row(world, city.Burning, Power));
         Assert.NotEqual(Rows.NoSlot, flow);
         Assert.Equal(0, world.UtilityFlows.Supplied[flow]);
 
@@ -789,7 +789,7 @@ public sealed class UtilityEvidenceTests
     {
         foreach (int instance in city.World.BuildingRules.Walk(city.Home))
         {
-            return city.World.UtilityFlowOf(instance, new ResourceId(1));
+            return city.World.UtilityNetwork.UtilityFlowOf(instance, new ResourceId(1));
         }
 
         throw new InvalidOperationException("the dwelling holds no Rule");

@@ -371,7 +371,7 @@ public sealed class PlacementTests
         int lot = world.HousingBuildings.Nth(world, 0);
         var building = world.Buildings.Rows.At(world.Lots.BuildingOn(lot));
         var resident = world.CreateHousehold(building, lifeStage: 0);
-        world.PaintUsePermissions(world.LotGround(lot), uses);
+        world.PaintUsePermissions(world.Lots.ParcelBounds(lot), uses);
         Assert.NotEqual(Borough.Core.Space.PermissionRefusal.None, world.ConstructionPermission(lot, 1));
         Run(simulation, 64);
         Assert.Equal(0, world.UnplacedPool.Count);

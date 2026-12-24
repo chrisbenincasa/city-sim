@@ -271,7 +271,7 @@ public sealed class WaterBinTests
 
         Assert.True(inPond > 0 && inDraining > 0, "one of the two bodies had no room at all");
 
-        world.DrainWaterBodies(Ticks.Zero);
+        world.Hydrology.DrainWaterBodies(Ticks.Zero);
 
         long rate = (long)world.Water.Exits[draining] * world.Rules.Water.OutflowPerExitPerDay;
 
@@ -312,7 +312,7 @@ public sealed class WaterBinTests
 
         long before = world.Bins.LevelAt(world.Bins.Rows.Resolve(world.Water.Bin[below]));
 
-        world.DrainWaterBodies(Ticks.Zero);
+        world.Hydrology.DrainWaterBodies(Ticks.Zero);
 
         long moved = held - world.Bins.LevelAt(world.Bins.Rows.Resolve(world.Water.Bin[upstream]));
 
@@ -354,7 +354,7 @@ public sealed class WaterBinTests
             }
         }
 
-        world.DrainWaterBodies(Ticks.Zero);
+        world.Hydrology.DrainWaterBodies(Ticks.Zero);
 
         long remaining = 0;
 
