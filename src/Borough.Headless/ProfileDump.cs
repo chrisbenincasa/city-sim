@@ -92,7 +92,7 @@ internal static class ProfileDump
             runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
             processorCount = Environment.ProcessorCount,
             serverGc = System.Runtime.GCSettings.IsServerGC,
-            payrollAttribution = Borough.Core.Movement.WorkSchedule.PayrollAttributionEnabled,
+            payrollAttribution = Borough.Core.Rules.WorkAccrual.PayrollAttributionEnabled,
             os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
             stepThreads = options.RouteWorkers,
             threading = "one coordinator; route worker limit includes caller; all world writes remain serial",
@@ -205,7 +205,7 @@ internal static class ProfileDump
         sim.Trips.ShoppingRouteWork = shoppingRoutes;
         var payroll = workOutput is null ? null : new ProfilePayroll(sim.World);
         sim.PayrollStarting = payroll is null ? null : payroll.Read;
-        var payrollClock = workOutput is not null && Borough.Core.Movement.WorkSchedule.PayrollAttributionEnabled
+        var payrollClock = workOutput is not null && Borough.Core.Rules.WorkAccrual.PayrollAttributionEnabled
             ? new PayrollClock() : null;
         sim.PayrollMeasuring = payrollClock is null ? null : payrollClock.Select;
         var phases = workOutput is null ? null : new PhaseClock();

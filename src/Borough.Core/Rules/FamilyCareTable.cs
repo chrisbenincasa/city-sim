@@ -15,8 +15,6 @@ public sealed class FamilyCareTable
         KnownHead = Rows.Saved<int>("knownhead");
         ExcessWaits = Rows.Saved<int>("excesswaits");
         LastExcessDay = Rows.Saved<long>("lastexcessday");
-        RetirePrev = Rows.Derived<int>("retire_prev");
-        RetireNext = Rows.Derived<int>("retire_next");
         Rows.Seal();
     }
     public Rows<FamilyCare> Rows { get; }
@@ -25,6 +23,4 @@ public sealed class FamilyCareTable
     public Column<int> KnownHead { get; }
     public Column<int> ExcessWaits { get; }
     public Column<long> LastExcessDay { get; }
-    public Column<int> RetirePrev { get; }
-    public Column<int> RetireNext { get; }
 }

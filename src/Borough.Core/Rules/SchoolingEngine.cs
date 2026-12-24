@@ -483,7 +483,9 @@ internal sealed class SchoolingEngine
 
             if (graduated)
             {
+                WorkAccrual.BeforeSkillOrExperienceChange(_world, member);
                 _world.Citizens.SkillTier[member] = SchoolingRuleset.TopTier;
+                WorkAccrual.AfterSkillOrExperienceChange(_world, member);
             }
 
             // Back to concluding nothing, so the next employment occasion decides what to say about

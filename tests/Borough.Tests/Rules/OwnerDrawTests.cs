@@ -102,7 +102,7 @@ public sealed class OwnerDrawTests
 
         foreach (int worker in world.Workers.Walk(grocer))
         {
-            bill += WorkSchedule.Graded(world, worker, wage);
+            bill += WorkAccrual.Graded(world, worker, wage);
         }
 
         return bill;

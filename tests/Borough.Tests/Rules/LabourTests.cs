@@ -153,51 +153,69 @@ public sealed class LabourTests
         Assert.NotEmpty(workers);
         foreach (int c in workers)
         {
-            world.SetCitizenActivity(c, CitizenActivity.AtWork);
-            world.Citizens.LabourRemainder[c] = 0;
+            world.SetCitizenActivity(c, CitizenActivity.AtHome);
         }
+
+        var businesses = workers
+            .Select(c => world.Businesses.Rows.Resolve(world.Citizens.Workplace[c]))
+            .Where(b => !world.LabourBinOf(b).IsNone)
+            .Distinct()
+            .ToArray();
+        Assert.NotEmpty(businesses);
 
         var expected = new Dictionary<int, long>();
-        var remainders = new long[workers.Length];
+        var remainders = new Dictionary<int, long>();
+        foreach (int b in businesses)
+        {
+            world.Businesses.LabourRemainder[b] = 0;
+            expected[b] = world.Bins.LevelAt(world.Bins.Rows.Resolve(world.LabourBinOf(b)));
+            remainders[b] = 0;
+        }
+
         foreach (int c in workers)
         {
-            int bin = LabourBinOf(world, world.Citizens.Workplace[c]);
-            if (bin != Rows.NoSlot) { expected[bin] = world.Bins.LevelAt(bin); }
+            world.SetCitizenActivity(c, CitizenActivity.AtWork);
         }
-        Assert.NotEmpty(expected);
 
         long deposited = 0;
-        for (int t = Ticks.PerDay; t < 8 * Ticks.PerDay; t++)
+        for (int step = 0; step < 7 * Ticks.PerDay; step++)
         {
-            Ticks tick = new((ulong)t);
-            for (int i = 0; i < workers.Length; i++)
+            Ticks tick = world.Tick;
+            foreach (int b in businesses)
             {
-                int c = workers[i];
-                int bin = LabourBinOf(world, world.Citizens.Workplace[c]);
-                if (bin == Rows.NoSlot || CivicEngine.TooIllToWork(world, c)
-                    || !WorkSchedule.OnDuty(world, c, tick)) { continue; }
+                long rate = 0;
+                foreach (int c in world.Workers.Walk(b))
+                {
+                    if ((CitizenActivity)world.Citizens.Activity[c] != CitizenActivity.AtWork
+                        || CivicEngine.TooIllToWork(world, c)
+                        || !ShiftSchedule.OnDuty(world, c, tick)) { continue; }
 
-                long rate = IntegerMath.FloorDiv(
-                    LabourPerDay * world.Rules.Jobs.LabourPercentOf(world.Citizens.SkillTier[c]), 100);
-                long scaled = remainders[i] + rate;
-                long whole = IntegerMath.FloorDiv(scaled, Ticks.PerDay);
-                remainders[i] = scaled - whole * Ticks.PerDay;
-                expected[bin] += whole;
-                deposited += whole;
+                    rate += IntegerMath.FloorDiv(
+                        LabourPerDay * world.Rules.Jobs.LabourPercentOf(world.Citizens.SkillTier[c]), 100);
+                }
+
+                Assert.Equal(rate, world.Businesses.OnDutyLabourRate[b]);
+                if (rate > 0)
+                {
+                    long scaled = remainders[b] + rate;
+                    long whole = IntegerMath.FloorDiv(scaled, Ticks.PerDay);
+                    remainders[b] = scaled - whole * Ticks.PerDay;
+                    expected[b] += whole;
+                    deposited += whole;
+                }
             }
 
-            WorkSchedule.Accrue(world, tick);
-
-            for (int i = 0; i < workers.Length; i++)
-            {
-                Assert.Equal(remainders[i], world.Citizens.LabourRemainder[workers[i]]);
-            }
+            WorkAccrual.StepMove(world, tick);
+            world.Advance();
         }
 
         Assert.True(deposited > 0);
-        foreach ((int bin, long level) in expected)
+        foreach (int b in businesses)
         {
-            Assert.Equal(level, world.Bins.LevelAt(bin));
+            WorkAccrual.FlushBusinessLabour(world, b, world.Tick, world.Tick);
+            int bin = world.Bins.Rows.Resolve(world.LabourBinOf(b));
+            Assert.Equal(expected[b], world.Bins.LevelAt(bin));
+            Assert.Equal(remainders[b], world.Businesses.LabourRemainder[b]);
         }
     }
 
@@ -216,9 +234,10 @@ public sealed class LabourTests
             .ToDictionary(bin => bin, bin => world.Bins.LevelAt(bin));
         Assert.NotEmpty(before);
 
-        for (int t = Ticks.PerDay; t < 8 * Ticks.PerDay; t++)
+        for (int step = 0; step < 7 * Ticks.PerDay; step++)
         {
-            WorkSchedule.Accrue(world, new Ticks((ulong)t));
+            WorkAccrual.StepMove(world, world.Tick);
+            world.Advance();
         }
 
         foreach ((int bin, long level) in before)

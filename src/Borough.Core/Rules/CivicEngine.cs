@@ -37,11 +37,9 @@ public sealed class CivicEngine : IComparer<int>
     private int[] _order = [];
     private long[] _priority = [];
     private ulong[] _oldBookings = [];
-    private int[] _familyRetireScratch = new int[64];
     private int[] _unregisteredScratch = new int[64];
     private int[] _wheelScratch = new int[64];
     private int[] _bucketScratch = new int[64];
-    private int[] _retireScratch = new int[64];
     private int[] _stepUnion = new int[64];
     private int[] _visitedStamp = [];
     private int[] _progressDueStamp = [];
@@ -163,13 +161,6 @@ public sealed class CivicEngine : IComparer<int>
             AddToUnion(row, ref unionCount);
         }
 
-        int retiredCount = _world.PendingCivicRetire.DrainOrdered(
-            State.RetirePrev, State.RetireNext, ref _retireScratch);
-        for (int i = 0; i < retiredCount; i++)
-        {
-            AddToUnion(_retireScratch[i], ref unionCount);
-        }
-
         if (unionCount > 1)
         {
             _stepUnion.AsSpan(0, unionCount).Sort();
@@ -223,7 +214,6 @@ public sealed class CivicEngine : IComparer<int>
         if (Rules.Runs && tick.Raw % (ulong)Rules.Interval == 0)
         {
             Schedule(tick);
-            CleanFamilies();
         }
     }
 
@@ -354,7 +344,24 @@ public sealed class CivicEngine : IComparer<int>
 
     private void SetIllnessSeverity(int row, int citizen, int severity)
     {
-        _world.Citizens.IllnessSeverity[citizen] = severity;
+        bool wasTooIll = TooIllToWork(_world, citizen);
+        bool nowTooIll = Rules.Runs && severity >= Rules.SeriousSeverity;
+
+        if (!wasTooIll && nowTooIll)
+        {
+            WorkAccrual.OnCitizenIllnessThreshold(_world, citizen, nowTooIll: true);
+            _world.Citizens.IllnessSeverity[citizen] = severity;
+        }
+        else if (wasTooIll && !nowTooIll)
+        {
+            _world.Citizens.IllnessSeverity[citizen] = severity;
+            WorkAccrual.OnCitizenIllnessThreshold(_world, citizen, nowTooIll: false);
+        }
+        else
+        {
+            _world.Citizens.IllnessSeverity[citizen] = severity;
+        }
+
         SyncActive(row, citizen);
     }
 
@@ -409,26 +416,8 @@ public sealed class CivicEngine : IComparer<int>
 
     private void FreeCivicRow(int row, Ticks tick, bool alreadyPoppedProgress, bool alreadyPoppedRoutine)
     {
-        VisitStage stage = Stage(row);
-        _world.CivicOccupancy.OnStageOrProviderChanged(_world, stage, State.Provider[row], VisitStage.None, default);
-        _world.CivicActive.Remove(row);
-        _world.PendingCivicRetire.Remove(row, State.RetirePrev, State.RetireNext);
-
-        if (Rules.Runs)
-        {
-            if (!alreadyPoppedProgress && State.ProgressAt[row].Raw != 0)
-            {
-                DisarmProgress(row, tick, State.ProgressAt[row]);
-            }
-
-            if (!alreadyPoppedRoutine && stage == VisitStage.None && State.RoutineAt[row].Raw != 0)
-            {
-                DisarmRoutine(row, tick, State.RoutineAt[row]);
-            }
-        }
-
         if (row < _bookedCacheVer.Length) { _bookedCacheVer[row] = 0; }
-        State.Rows.Free(State.Rows.At(row));
+        _world.FreeCivicRow(row, tick, alreadyPoppedProgress, alreadyPoppedRoutine);
     }
 
     public bool ScheduleSchool(int citizen, int home, int school, Ticks tick, int day)
@@ -1019,26 +1008,9 @@ public sealed class CivicEngine : IComparer<int>
         }
     }
 
-    private void CleanFamilies()
-    {
-        int count = _world.PendingFamilyCareRetire.DrainOrdered(
-            Families.RetirePrev, Families.RetireNext, ref _familyRetireScratch);
-        for (int i = 0; i < count; i++)
-        {
-            int f = _familyRetireScratch[i];
-            if (!Families.Rows.IsLive(f) || _world.Households.Rows.TryResolve(Families.Household[f], out _)) { continue; }
-            for (int p = Families.KnownHead[f] - 1; p >= 0;)
-            {
-                int next = _world.KnownClinics.Next[p] - 1;
-                _world.KnownClinics.Rows.Free(_world.KnownClinics.Rows.At(p)); p = next;
-            }
-            Families.Rows.Free(Families.Rows.At(f));
-        }
-    }
-
     private void MissWork(int row, int citizen, Ticks tick)
     {
-        if (!WorkSchedule.OnDuty(_world, citizen, tick)) { return; }
+        if (!ShiftSchedule.OnDuty(_world, citizen, tick)) { return; }
         CitizenActivity activity = (CitizenActivity)_world.Citizens.Activity[citizen];
         if (activity == CitizenActivity.AtWork && !TooIllToWork(_world, citizen)) { return; }
         if (!TooIllToWork(_world, citizen) && Stage(row) is not (VisitStage.Consultation or VisitStage.ClinicOutbound

@@ -126,6 +126,8 @@ public sealed class BusinessTable
         // pay its STAFF.
         RentDebt = _rows.Saved<Money>("rent_debt", Touch.Cold);
         RentDebtSinceDay = _rows.Saved<int>("rent_debt_since_day", Touch.Cold);
+        LabourAccruedAt = _rows.Saved<Ticks>("labour_accrued_at");
+        LabourRemainder = _rows.Saved<long>("labour_remainder");
 
         Balance = _rows.DerivedHandle("balance", bins.Rows, reference: Reference.Required);
         BuildingNext = _rows.Derived<int>("building_next");
@@ -138,6 +140,9 @@ public sealed class BusinessTable
         WorkerTail = _rows.Derived<int>("worker_tail");
         ContractHead = _rows.Derived<int>("contract_head");
         ContractTail = _rows.Derived<int>("contract_tail");
+        OnDutyLabourRate = _rows.Derived<long>("on_duty_labour_rate");
+        LabourWakeAt = _rows.Derived<Ticks>("labour_wake_at");
+        LabourWakeNext = _rows.Derived<int>("labour_wake_next");
 
         _rows.Seal();
     }
@@ -382,6 +387,24 @@ public sealed class BusinessTable
 
     /// <summary>The tail of this firm's service contracts.</summary>
     public Column<int> ContractTail { get; }
+
+    /// <summary>
+    /// Plus-one encoded Tick from which on-duty labour has not yet been flushed into this
+    /// Business's labour Bin, or zero when <see cref="OnDutyLabourRate"/> is zero.
+    /// </summary>
+    public Column<Ticks> LabourAccruedAt { get; }
+
+    /// <summary>Fractional labour not yet deposited into this Business's labour Bin, in Ticks.PerDay parts.</summary>
+    public Column<long> LabourRemainder { get; }
+
+    /// <summary>Sum of graded daily labour rates of currently present, healthy, on-duty workers.</summary>
+    public Column<long> OnDutyLabourRate { get; }
+
+    /// <summary>Next Tick at which this Business's labour Bin accrues enough to wake a waiting Rule, or zero.</summary>
+    public Column<Ticks> LabourWakeAt { get; }
+
+    /// <summary>Intrusive link in <see cref="World.LabourWakeWheel"/>.</summary>
+    public Column<int> LabourWakeNext { get; }
 
     /// <summary>Whether this Business is in the unpremised pool.</summary>
     public bool IsUnpremised(int slot) => PoolSlot[slot] != 0;

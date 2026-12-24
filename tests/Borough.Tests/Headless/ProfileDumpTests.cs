@@ -28,7 +28,7 @@ public sealed class ProfileDumpTests
         int start = CommuteRoster.ShiftStartOf(world.Key, world.Businesses.Rows.IdAt(job),
             world.Rules.BusinessKind(world.Businesses.Kind[job]));
         Ticks tick = Enumerable.Range(0, 7).Select(d => new Ticks((ulong)(d * Ticks.PerDay + start)))
-            .First(t => WorkSchedule.OnDuty(world, staff[0], t));
+            .First(t => ShiftSchedule.OnDuty(world, staff[0], t));
         var probe = new ProfilePayroll(world);
         var expected = new ProfilePayroll.Reading(world.Citizens.Rows.SlotCount,
             world.Citizens.Rows.LiveCount, 2, 0, 2, 1, 2, 2);
@@ -272,7 +272,7 @@ public sealed class ProfileDumpTests
             Assert.InRange(Pay("OnDuty"), 0, Pay("DeclaredWorkers"));
             Assert.True(Pay("CitizenSlots") >= Pay("LiveCitizens"));
             var timing = root.GetProperty("payrollTiming");
-            if (WorkSchedule.PayrollAttributionEnabled && root.GetProperty("tick").GetUInt64() % 67 == 0)
+            if (Borough.Core.Rules.WorkAccrual.PayrollAttributionEnabled && root.GetProperty("tick").GetUInt64() % 67 == 0)
             {
                 Assert.Equal(Pay("AtWork") - Pay("TooIll"), timing.GetProperty("ScheduleCalls").GetInt32());
                 Assert.Equal(Pay("OnDuty"), timing.GetProperty("WageCalls").GetInt32());

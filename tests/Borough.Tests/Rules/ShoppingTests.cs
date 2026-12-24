@@ -103,18 +103,20 @@ public sealed class ShoppingTests
         int start = CommuteRoster.ShiftStartOf(world.Key, world.Businesses.Rows.IdAt(employer), trade);
         Ticks monday = new((ulong)(7 * Ticks.PerDay + start));
         Ticks saturday = new((ulong)(5 * Ticks.PerDay + start));
-        Assert.True(WorkSchedule.OnDuty(world, worker, monday));
-        Assert.False(WorkSchedule.OnDuty(world, worker, saturday));
+        Assert.True(ShiftSchedule.OnDuty(world, worker, monday));
+        Assert.False(ShiftSchedule.OnDuty(world, worker, saturday));
         world.Citizens.EarnedWage[worker] = 0;
         world.Citizens.WageRemainder[worker] = 0;
         world.SetCitizenActivity(worker, CitizenActivity.AtHome);
-        for (int t = 0; t < 128; t++) { WorkSchedule.Accrue(world, monday + new Ticks((ulong)t)); }
+        WorkAccrual.FlushCitizenWage(world, worker, monday + new Ticks(128));
         Assert.Equal(0, world.Citizens.EarnedWage[worker]);
         world.SetCitizenActivity(worker, CitizenActivity.AtWork);
-        for (int t = 0; t < 128; t++) { WorkSchedule.Accrue(world, monday + new Ticks((ulong)t)); }
+        world.Citizens.ShiftAccruedAt[worker] = new Ticks(monday.Raw + 1);
+        WorkAccrual.FlushCitizenWage(world, worker, monday + new Ticks(128));
         Assert.True(world.Citizens.EarnedWage[worker] > 0);
         long earned = world.Citizens.EarnedWage[worker];
-        for (int t = 0; t < 128; t++) { WorkSchedule.Accrue(world, saturday + new Ticks((ulong)t)); }
+        world.Citizens.ShiftAccruedAt[worker] = new Ticks(saturday.Raw + 1);
+        WorkAccrual.FlushCitizenWage(world, worker, saturday + new Ticks(128));
         Assert.Equal(earned, world.Citizens.EarnedWage[worker]);
     }
 
