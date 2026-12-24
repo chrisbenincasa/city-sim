@@ -11,7 +11,7 @@
 
 | Lane | Deepening | Strength | Status | Phase A (Hash-neutral) | Phase B (Re-baseline) |
 |---|---|---|---|---|---|
-| **1** | Per-Tick activity scheduling (Wheel & Active Roster) | Strong *(Top pick)* | **Phase 1A complete (`sim-deepen-lane-1a`); Phase 1B ready** | **Done (0 golden hash diff):** Generalised `TwoLevelWheel` / `DayWheel` / `DerivedSlotSet` / `DerivedSlotBitset`; `TravellerWheel`, `LiveTravellers`, `EndedTrips`, `CommuteRoster` dirty-bucket `Order`; `Rows.Derived` back-links & `Pending*Retire`; `ShoppingActive` & `SellerTopologyVersion`; `CivicProgressWheel`, `CivicRoutineWheel`, `CivicActive`, `UnregisteredCivic`, `CivicOccupancy`, `Booked` travel-time cache, `CareHistory` FIFO; `AtWorkCitizens` active bitset | Event-driven per-Citizen wages + `Business.OnDutyLabourRate`; eager unlink/free in `World.Retire*`; split `WorkSchedule` across `Movement/` and `Rules/` |
+| **1** | Per-Tick activity scheduling (Wheel & Active Roster) | Strong *(Top pick)* | **Phase 1A & 1B complete (`sim-deepen-lane-1b`)** | **Done (0 golden hash diff):** Generalised `TwoLevelWheel` / `DayWheel` / `DerivedSlotSet` / `DerivedSlotBitset`; `TravellerWheel`, `LiveTravellers`, `EndedTrips`, `CommuteRoster` dirty-bucket `Order`; `Rows.Derived` back-links & `Pending*Retire`; `ShoppingActive` & `SellerTopologyVersion`; `CivicProgressWheel`, `CivicRoutineWheel`, `CivicActive`, `UnregisteredCivic`, `CivicOccupancy`, `Booked` travel-time cache, `CareHistory` FIFO; `AtWorkCitizens` active bitset | **Done (SaveFormat 31, goldens re-recorded):** Split `WorkSchedule` → `Movement/ShiftSchedule` + `Rules/WorkAccrual`; event-driven per-Citizen wages (`ShiftAccruedAt` + `CountOnDutyTicks`) & per-Business `OnDutyLabourRate` (`ShiftEdgeWheel`, `LabourWakeWheel`, `LabourAccruedAt`, `BusinessTable.LabourRemainder`); removed `CommuteEngine` `AwayTime` scan & `AtWorkCitizens`; eager unlink/free in `World.RetireCitizen`/`RetireHousehold` |
 | **2** | Budgeted, cached, parallel-ready Routing seam | Strong | **2A implemented (branch `sim-deepen-lane-2a`); 2B ready** | Single `Routing` module; `RoadGraph`-cached `UnitBound`; `maxCost` cutoff; mode-aware `Exact` `RouteCache`; single parallel batch pool (`Commute`, `Employment`, `Service` + sibling dedupe); lazy `RoutingPartition`/`TravelTimeMatrix`; geometric `CarParkResidency.Grow` | `TripFate.Stranded` on bulldozed Segments (closes `TrafficIsConserved` hole) |
 | **3** | Bin Rule evaluation vs. settlement & parallel `Decide` | Strong | **Phase 3A complete (`sim-deepen-lane-3a`)**; Phase 3B ready | Pre-`Decide` barrier; parallel `Decide` → `RulePlan` → fast `Settle` (per-Bin/market touched stamp); 5 internal term adapters; `ServiceAllowance` & non-empty seller indexing | Decouple `ShoppingEngine.IsReplenishment` off `EventWheel`; fix 3 `RuleEngine`/wake bugs; bounded market wake budgets (`adr/0139`) |
 | **4** | Canonical money settlement & treasury flow accounting | Strong | **4A implemented (branch `sim-deepen-lane-4a`); 4B ready** | Single `MoneySettlement` module (sole `MoneySupply.Issued` writer); non-destructive per-channel flow counters; `BinTable.DrawCost` `MulDivFloor` + `Capacity` encapsulation | Unconditional L16 rent-arrears settlement on export/land-sale/demolition credits; `BinTable._cost` drawdown on spoilage & consumption |
@@ -128,28 +128,29 @@ Measured on Intel Core i5-10400 (12 threads), Ubuntu 26.04.1 LTS, .NET 10.0.12 R
 
 *Observation:* Initial benchmarks with doubly-linked active rosters showed a rush-hour P95 regression at 200k Citizens from re-sorting `AtWorkCitizens` / `LiveTravellers` / `ShoppingActive` when recycled slots entered out of order. Replacing those 5 active sets with two-level hierarchical bitsets (`DerivedSlotBitset`) eliminated all per-Tick active-roster sorting and produced strictly faster Mean, P95, and wall timings across every tested scale. Remaining P99 spikes on `profile-services` occur on every 32nd-Tick `CivicEngine.Schedule` pass (uncached/unbudgeted A* calls, targeted by Lane 2A).
 
-### Phase 1B — Deliberate re-baseline (`WorkSchedule` & eager retirement)
+### Phase 1B — Deliberate re-baseline (`WorkSchedule` & eager retirement) *(Complete on `sim-deepen-lane-1b`)*
 
 #### 1B.1 Split `WorkSchedule` seam (`Movement/` vs `Rules/`)
-- Keep shift-window/calendar queries (`OnDuty`, `AwayTime`, `DepartsToday`) in `Movement/ShiftSchedule.cs` beside `CommuteRoster`.
-- Move wage grading (`Graded`), labour grading (`LabourGraded`), and accrual into `Rules/WorkAccrual.cs` beside `WageEngine`.
+- Kept shift-window/calendar queries (`Runs`, `OnDuty`, `AwayTime`, `DepartsToday`, plus `O(1)` `CountOnDutyTicks` and `TryNextShiftFlip`) in `Movement/ShiftSchedule.cs` beside `CommuteRoster`.
+- Moved wage grading (`Graded`), labour grading (`LabourGraded`), and event-driven attendance accrual into `Rules/WorkAccrual.cs` beside `WageEngine`; deleted `Movement/WorkSchedule.cs`.
 
 #### 1B.2 Event-driven per-Citizen wages + `Business.OnDutyLabourRate`
 - **Per-Citizen wages (`O(transitions)`):**
-  - Add `Saved` column `CitizenTable.ShiftAccruedAt` (`Ticks`, `0` when not accruing).
-  - When a Citizen enters `AtWork` (and is on-duty and not `TooIllToWork`), stamp `ShiftAccruedAt = tick`.
-  - Whenever a Citizen leaves `AtWork` (return commute, illness, shopping/care interruption, dismissal, death), changes `SkillTier`/`Experience`, or hits a payday (`WageEngine.Sweep`), settle `elapsed = tick - ShiftAccruedAt` in one `IntegerMath.FloorDiv(WageRemainder + elapsed * rate, shiftLength)` call and update `ShiftAccruedAt`.
-  - Eliminates the per-Tick `AccrueWage` loop completely!
+  - Added `Saved` column `CitizenTable.ShiftAccruedAt` (`Ticks`, plus-one encoded; `0` when not accruing) and removed dead per-Citizen `CitizenTable.LabourRemainder`.
+  - When a Citizen enters `AtWork` (and is `!TooIllToWork`), `ShiftAccruedAt` stamps the current accrual horizon.
+  - Whenever a Citizen leaves `AtWork`, crosses `TooIllToWork`, changes `SkillTier`/`Experience`, hits payday (`WageEngine.Pay`), loses their employer (`DestroyBusiness`), or reloads Rules (`World.Adopt`), `WorkAccrual.FlushCitizenWage` settles exact on-duty ticks via `ShiftSchedule.CountOnDutyTicks` in `O(1)` overflow-safe arithmetic.
 - **Per-Business on-duty labour (`O(transitions) + O(woken Rules)`):**
-  - Add `Derived` column `BusinessTable.OnDutyLabourRate` (`long`, sum of `LabourGraded` of currently present, healthy, on-duty workers) and `Saved` column `BusinessTable.LabourAccruedAt` (`Ticks`) + `LabourRemainder` (`long`).
-  - Individual Citizen arrival/departure/illness/dismissal/skill-change updates `Business.OnDutyLabourRate` by `±LabourGraded(citizen)` (flushing accrued labour first at the old rate!).
-  - Before a Business's Bin Rule evaluates/fires on its labour Bin (or on shift-end / Day boundary), flush `(tick - LabourAccruedAt) * OnDutyLabourRate` into the labour Bin in one `world.Deposit` call.
-  - Preserves individual Citizen careers (`UNIQUE INDIVIDUALS`) and tick-accurate labour supply while deleting the `O(AtWork)` per-Tick Citizen scan completely!
-- **Eliminate `CommuteEngine`'s `AwayTime` scan:**
-  - Validate shift-end on `CommuteRoster.Returning` + arrival-time guard (`AtWork` only entered if currently `OnDuty`; on `TooIllToWork` or dismissal, trigger return directly) — deletes the per-Tick `O(AtWork)` `AwayTime` loop!
-- **Flip `PendingRetire` → direct eager unlink/free:**
-  - Inside `World.RetireCitizen` and `World.RetireHousehold`, directly unlink and free `CivicTable`, `FamilyCareTable`, `KnownClinics`, `ShoppingTable`, and `KnownShops` rows; delete `Pending*Retire` lists and `CleanFamilies`.
-- **Save format & golden update:** Bump `SaveHeader.FormatVersion` (new saved columns `ShiftAccruedAt`, `LabourAccruedAt`, `LabourRemainder`), re-record golden fixtures per `tests/Borough.Tests/Golden/README.md`, run `scripts/test.sh --all`.
+  - Added `Derived` `BusinessTable.OnDutyLabourRate`, `LabourWakeAt`, `LabourWakeNext`, `CitizenTable.LabourCountedRate`, `ShiftEdgeAt`, `ShiftEdgeNext`, and `BinTable.LabourOwner`; added `Saved` `BusinessTable.LabourAccruedAt` and `BusinessTable.LabourRemainder`.
+  - Maintained `OnDutyLabourRate` across arrival/departure, `ShiftEdgeWheel` shift-start/shift-end transitions, illness threshold crossings, skill/experience changes, dismissal, retirement, premises changes, and hot reloads.
+  - Flushed labour into the Business's labour Bin on due Rules in `RuleEngine.CollectDue` (pre-`Decide` barrier), on `LabourWakeWheel` expiry for sleeping Rules waiting on `Supply`, before `World.SpoilRow` shifts expiry buckets, and on every rate transition — deleting the per-Tick `O(AtWork)` scan and `World.AtWorkCitizens` completely.
+- **Eliminated `CommuteEngine`'s `AwayTime` scan:**
+  - Removed the per-Tick `AtWorkCitizens` `AwayTime` scan from `CommuteEngine.Generate`; `World.RecordTripFate` records late outbound arrivals (`!AwayTime`) which `CommuteEngine.ReturnLateArrivals` sends home immediately at the end of `Simulation.Move` on the same Tick.
+- **Flipped `PendingRetire` → direct eager unlink/free:**
+  - Inside `World.RetireCitizen` and `World.RetireHousehold`, directly unlink and free `CivicTable`, `FamilyCareTable`, `KnownClinics`, `ShoppingTable`, and `KnownShops` rows (preserving lost cargo via `World.LostShoppingCargo` → `ShoppingReading.Lost`); deleted `PendingCivicRetire`, `PendingFamilyCareRetire`, `PendingShoppingRetire`, `RetirePrev`/`RetireNext` columns, and `CivicEngine.CleanFamilies`.
+- **Save format & golden update:** Bumped `SaveHeader.Current` (`30` → `31`), re-recorded `tests/Borough.Tests/Golden/world-hash.txt`, `session-trace.txt`, and `driving-session-trace.txt` per `tests/Borough.Tests/Golden/README.md`, verified `7,319 / 7,319` assertions (`scripts/test.sh`), `DerivedRebuildAuditTests` (80 derived columns), `FactorioTests`, `ReplayTests`, `RouteWorkerTests`, and `Borough.Godot` (0 warnings/0 errors).
+- **Measured Release observation (non-isolated desktop, .NET 10.0.12, Ubuntu 26.04.1 LTS, 12-thread CPU, `--profile --no-decide-guard --seed 0 --route-workers 8`, cumulative Phase A + Lane 1B):**
+  - `stress-shopping.toml` (50k Citizens, 2048w + 2048t): **1.75 ms mean / 3.50 ms P95** (invariants passed, hash `C24A024410AF2B66`).
+  - `stress-shopping.toml` (200k Citizens, 2048w + 512t): **11.03 ms mean / 20.78 ms P95** (invariants passed, hash `FC8BAA9C0C1583DD`).
 
 ---
 
