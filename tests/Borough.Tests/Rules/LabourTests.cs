@@ -372,4 +372,64 @@ public sealed class LabourTests
         Assert.Equal(expectedRate, world.Businesses.OnDutyLabourRate[job]);
         Assert.NotEqual(default, world.Citizens.ShiftAccruedAt[worker]);
     }
+
+    [Fact]
+    public void Tick_zero_labour_wake_uses_nonzero_horizon_and_disarms_cleanly_on_multiple_workers()
+    {
+        string text = Text()
+            .Replace("work_days = 124", "work_days = 127")
+            .Replace("shift_start_earliest_hour = 6", "shift_start_earliest_hour = 0")
+            .Replace("shift_start_latest_hour   = 10", "shift_start_latest_hour   = 0");
+        RulesetLoadResult loaded = Parse(text);
+        Assert.True(loaded.Ok, loaded.Describe());
+
+        var key = WorldKey.FromSeed(0);
+        var world = new World(64, loaded.Ruleset!, key);
+        Handle<Lot> lot = world.Lots.Create(new Tiles(1), new Tiles(2), zone: 1);
+        Handle<Building> shop = world.Buildings.Create(world.Lots, lot, kind: 2);
+        Handle<Business> business = world.CreateBusiness(shop, kind: 2);
+        world.FitBusiness(business);
+
+        int bSlot = world.Businesses.Rows.Resolve(business);
+        Handle<Bin> labourBinHandle = world.LabourBinOf(bSlot);
+        Assert.False(labourBinHandle.IsNone);
+        int labourBin = world.Bins.Rows.Resolve(labourBinHandle);
+
+        // Subscribe a business Rule on the empty labour Bin while world.Tick == 0 so SyncLabourWake arms on Tick 0.
+        int ruleSlot = Enumerable.Range(0, world.RuleInstances.Rows.SlotCount)
+            .First(r => world.RuleInstances.Rows.IsLive(r) && world.RuleInstances.Business[r] == business);
+        Handle<RuleInstance> rule = world.RuleInstances.Rows.At(ruleSlot);
+        world.Wheel.Armed.Remove(EventWheel.BucketOf(world.RuleInstances.NextTick[ruleSlot]), ruleSlot);
+        world.RuleInstances.NextTick[ruleSlot] = Ticks.Zero;
+        world.Subscribe(rule, labourBinHandle, Blocking.Supply);
+
+        Handle<Household> hh = world.CreateHousehold(shop, 0);
+        Handle<Citizen> w1 = world.CreateCitizen(hh);
+        Handle<Citizen> w2 = world.CreateCitizen(hh);
+        int c1 = world.Citizens.Rows.Resolve(w1);
+        int c2 = world.Citizens.Rows.Resolve(w2);
+
+        world.Employ(w1, business, Ticks.Zero);
+        world.Employ(w2, business, Ticks.Zero);
+
+        Assert.Equal(Ticks.Zero, world.Tick);
+        Assert.True(ShiftSchedule.OnDuty(world, c1, Ticks.Zero));
+        Assert.True(ShiftSchedule.OnDuty(world, c2, Ticks.Zero));
+
+        // First worker arms wake at Tick 0 with dt = 1 -> exclusive horizon 1 (never collides with 0).
+        world.SetCitizenActivity(c1, CitizenActivity.AtWork);
+        Assert.Equal(new Ticks(1), world.Businesses.LabourWakeAt[bSlot]);
+        Assert.Equal(0, world.Businesses.LabourWakeNext[bSlot]);
+
+        // Second worker at Tick 0 must disarm and re-arm cleanly without creating a self-loop.
+        world.SetCitizenActivity(c2, CitizenActivity.AtWork);
+        Assert.Equal(new Ticks(1), world.Businesses.LabourWakeAt[bSlot]);
+        Assert.Equal(0, world.Businesses.LabourWakeNext[bSlot]);
+
+        // StepMove(0) drains the wake once, deposits 2 units of graded labour (2 * 3000 / 2048 = 2), and wakes the Rule.
+        WorkAccrual.StepMove(world, Ticks.Zero);
+        Assert.Equal(2, world.Bins.LevelAt(labourBin));
+        Assert.Equal(Ticks.Zero, world.Businesses.LabourWakeAt[bSlot]);
+        Assert.Equal(0, world.Bins.SupplyHead[labourBin]);
+    }
 }

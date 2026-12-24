@@ -6,6 +6,7 @@ using Borough.Core.Movement;
 using Borough.Core.Persistence;
 using Borough.Core.Quantities;
 using Borough.Core.Rules;
+using Borough.Core.Space;
 using Borough.Tests.Persistence;
 using Borough.Formats;
 
@@ -255,5 +256,86 @@ public sealed class PayrollAccrualTests
 
         sim.Shopping.Step(world.Tick);
         Assert.True(sim.Shopping.Last.Lost >= 9);
+    }
+
+    [Fact]
+    public void Late_outbound_commute_arrival_starts_homeward_trip_on_the_same_tick()
+    {
+        var (world, sim) = ShoppingTests.Start();
+        for (int t = 0; t < Ticks.PerDay; t++) { sim.Step(default); }
+
+        int worker = -1;
+        int home = -1;
+        int workplace = -1;
+        for (int c = 0; c < world.Citizens.Rows.SlotCount; c++)
+        {
+            if (!world.Citizens.Rows.IsLive(c)) { continue; }
+            if (!world.Businesses.Rows.TryResolve(world.Citizens.Workplace[c], out int job)) { continue; }
+            if (!world.Buildings.Rows.TryResolve(world.Businesses.Building[job], out int workBld)) { continue; }
+            if (!world.Households.Rows.TryResolve(world.Citizens.HouseholdOf[c], out int hh)) { continue; }
+            if (!world.Buildings.Rows.TryResolve(world.Households.Dwelling[hh], out int homeBld)) { continue; }
+            if (homeBld == workBld) { continue; }
+
+            TravelTime cost = world.Router.Cost(
+                TravelMode.Foot,
+                world.AccessPoint(homeBld, TravelMode.Foot),
+                world.AccessPoint(workBld, TravelMode.Foot),
+                world.Rules.Trips.CrossingCost,
+                world.Rules.Trips.CommuteBudget);
+            if (!cost.IsImpassable && cost.ToTicksFloor().Raw >= 2 && cost.ToTicksFloor().Raw < 64)
+            {
+                worker = c;
+                home = homeBld;
+                workplace = workBld;
+                break;
+            }
+        }
+        Assert.True(worker >= 0);
+
+        // Advance until well outside the worker's AwayTime window and standing at home.
+        int safety = 0;
+        while ((ShiftSchedule.AwayTime(world, worker, world.Tick)
+            || ShiftSchedule.AwayTime(world, worker, new Ticks(world.Tick.Raw + 128))
+            || (CitizenActivity)world.Citizens.Activity[worker] != CitizenActivity.AtHome)
+            && safety++ < 2 * Ticks.PerDay)
+        {
+            sim.Step(default);
+        }
+        Assert.False(ShiftSchedule.AwayTime(world, worker, world.Tick));
+        Assert.Equal((byte)CitizenActivity.AtHome, world.Citizens.Activity[worker]);
+
+        // Start a late outbound commute that will complete while AwayTime is false.
+        world.SetCitizenActivity(worker, CitizenActivity.TravellingToWork);
+        sim.Trips.Start(worker, home, workplace, TravelMode.Foot, TripPurpose.Commute, world.Tick);
+        Assert.Equal((byte)CitizenActivity.TravellingToWork, world.Citizens.Activity[worker]);
+
+        // Step until the outbound leg finishes; ReturnLateArrivals must immediately start the
+        // homeward leg on that same Tick instead of leaving the worker stuck AtWork.
+        bool sawReturnStarted = false;
+        for (int step = 0; step < 128; step++)
+        {
+            sim.Step(default);
+            var activity = (CitizenActivity)world.Citizens.Activity[worker];
+            Assert.NotEqual(CitizenActivity.AtWork, activity);
+            if (activity == CitizenActivity.TravellingHome)
+            {
+                sawReturnStarted = true;
+                break;
+            }
+        }
+        Assert.True(sawReturnStarted);
+
+        // Complete the homeward leg and confirm the worker reaches home before the next shift.
+        bool arrivedHome = false;
+        for (int step = 0; step < 128; step++)
+        {
+            sim.Step(default);
+            if ((CitizenActivity)world.Citizens.Activity[worker] == CitizenActivity.AtHome)
+            {
+                arrivedHome = true;
+                break;
+            }
+        }
+        Assert.True(arrivedHome);
     }
 }

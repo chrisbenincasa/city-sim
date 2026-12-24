@@ -159,9 +159,11 @@ public static class WorkAccrual
         if (world.Rules.Jobs.LabourPerDay > 0)
         {
             // 1. Drain Businesses whose labour Bin now has enough accrued labour to wake a sleeping Rule.
+            // LabourWakeAt stores the exclusive accrual horizon (tick + 1, always >= 1 when armed)
+            // so Tick 0 never collides with the 0 unarmed sentinel, matching ShiftEdgeWheel below.
             world.LabourWakeWheel.CascadeDue(
-                tick, world.Businesses.LabourWakeAt.Span, world.Businesses.LabourWakeNext.Span);
-            int wakeCount = world.DrainLabourWake(tick);
+                nextTick, world.Businesses.LabourWakeAt.Span, world.Businesses.LabourWakeNext.Span);
+            int wakeCount = world.DrainLabourWake(nextTick);
 
             for (int i = 0; i < wakeCount; i++)
             {
@@ -175,7 +177,7 @@ public static class WorkAccrual
                     continue;
                 }
 
-                if (due > tick)
+                if (due > nextTick)
                 {
                     world.Businesses.LabourWakeAt[business] = due;
                     world.LabourWakeWheel.ArmByDay(
@@ -608,8 +610,9 @@ public static class WorkAccrual
         long rem = world.Businesses.LabourRemainder[business];
         long neededScaled = minNeed * Ticks.PerDay - rem;
         long dt = neededScaled <= 0 ? 1 : IntegerMath.CeilDiv(neededScaled, rate);
-        long wakeRaw = from + dt - 1;
-        if (wakeRaw < (long)minTick.Raw) { wakeRaw = (long)minTick.Raw; }
+        long wakeRaw = from + dt;
+        long minWake = (long)minTick.Raw + 1;
+        if (wakeRaw < minWake) { wakeRaw = minWake; }
 
         var wakeAt = new Ticks((ulong)wakeRaw);
         world.Businesses.LabourWakeAt[business] = wakeAt;

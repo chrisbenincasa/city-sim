@@ -400,7 +400,7 @@ public sealed class BusinessTable
     /// <summary>Sum of graded daily labour rates of currently present, healthy, on-duty workers.</summary>
     public Column<long> OnDutyLabourRate { get; }
 
-    /// <summary>Next Tick at which this Business's labour Bin accrues enough to wake a waiting Rule, or zero.</summary>
+    /// <summary>Exclusive accrual horizon (tick + 1, always &gt;= 1 when armed) at which this Business's labour Bin wakes a waiting Rule, or zero.</summary>
     public Column<Ticks> LabourWakeAt { get; }
 
     /// <summary>Intrusive link in <see cref="World.LabourWakeWheel"/>.</summary>
