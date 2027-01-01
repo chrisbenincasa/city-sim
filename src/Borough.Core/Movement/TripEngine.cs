@@ -106,8 +106,11 @@ public sealed class TripEngine
     private int[] _dueTravellers = new int[64];
     private int[] _dueBucket = new int[64];
     private int[] _endedScratch = new int[64];
+    private int[] _strandedScratch = new int[64];
     private bool _hasAdvanced;
     private Ticks _lastAdvancedTick;
+    private bool _hasRoadsVersion;
+    private uint _lastRoadsVersion;
 
     /// <param name="world">The world whose Travellers this advances.</param>
     public TripEngine(World world)
@@ -353,7 +356,14 @@ public sealed class TripEngine
         int travellerSlot = _world.Travellers.Rows.Resolve(
             _world.Travellers.Create(_world.Citizens.Rows.At(citizen), trip, head, tick));
 
-        _world.Travellers.ArrivesAt[travellerSlot] = BeginLeg(travellerSlot, head, tick);
+        if (!TryBeginLeg(travellerSlot, head, tick, out Ticks arrivesAt))
+        {
+            _world.Travellers.Rows.Free(_world.Travellers.Rows.At(travellerSlot));
+            _world.ResolveTrip(citizen, tripSlot, TripFate.Stranded, failingLeg: 0);
+            return TripFate.Stranded;
+        }
+
+        _world.Travellers.ArrivesAt[travellerSlot] = arrivesAt;
         _world.RegisterTraveller(travellerSlot, tick);
 
         return TripFate.InFlight;
@@ -660,7 +670,8 @@ public sealed class TripEngine
     }
 
     /// <summary>
-    /// Puts a Traveller at the start of a Leg and returns the Tick it next needs attention.
+    /// Puts a Traveller at the start of a Leg and outputs the Tick it next needs attention, or
+    /// returns <see langword="false"/> if the Leg's first vehicular Segment has been bulldozed.
     /// </summary>
     /// <remarks>
     /// <b>A walk Leg is priced once and a drive Leg is priced per Segment</b>, and the asymmetry is
@@ -669,7 +680,7 @@ public sealed class TripEngine
     /// that permanent by saying a pedestrian network does not saturate. A walk therefore has nothing to
     /// price against and nothing to attribute, so it costs what it was planned to cost.
     /// </remarks>
-    private Ticks BeginLeg(int travellerSlot, int legSlot, Ticks tick)
+    private bool TryBeginLeg(int travellerSlot, int legSlot, Ticks tick, out Ticks arrivesAt)
     {
         TravellerTable travellers = _world.Travellers;
         LegTable legs = _world.Legs;
@@ -681,13 +692,20 @@ public sealed class TripEngine
         if (head < 0)
         {
             travellers.CurrentHop[travellerSlot] = Rows.NoSlot;
+            arrivesAt = Arrive(travellerSlot, legs.Time[legSlot], tick);
+            return true;
+        }
 
-            return Arrive(travellerSlot, legs.Time[legSlot], tick);
+        if (!TryEnter(head, out TravelTime cost))
+        {
+            travellers.CurrentHop[travellerSlot] = Rows.NoSlot;
+            arrivesAt = default;
+            return false;
         }
 
         travellers.CurrentHop[travellerSlot] = head;
-
-        return Arrive(travellerSlot, Enter(head), tick);
+        arrivesAt = Arrive(travellerSlot, cost, tick);
+        return true;
     }
 
     /// <summary>
@@ -712,7 +730,8 @@ public sealed class TripEngine
     }
 
     /// <summary>
-    /// Puts a vehicle onto a Segment and returns what that Segment costs it, <b>loaded</b>.
+    /// Puts a vehicle onto a Segment and outputs what that Segment costs it, <b>loaded</b>, or
+    /// returns <see langword="false"/> if the Segment has been bulldozed.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -727,17 +746,15 @@ public sealed class TripEngine
     /// volume-delay function are both defined over.
     /// </para>
     /// </remarks>
-    private TravelTime Enter(int hopSlot)
+    private bool TryEnter(int hopSlot, out TravelTime cost)
     {
         RouteHopTable hops = _world.RouteHops;
         RoadSegmentTable segments = _world.Roads.Segments;
 
         if (!segments.Rows.TryResolve(hops.Segment[hopSlot], out int segment))
         {
-            // The Segment was bulldozed under a planned route. Nothing to attribute and nothing to
-            // charge; the Trip's Fate is a question for whoever builds TripFate.Stranded, and today
-            // nothing produces it. Charging a cost here would invent a delay for a road that is gone.
-            return TravelTime.Zero;
+            cost = default;
+            return false;
         }
 
         bool forward = hops.Forward[hopSlot] != 0;
@@ -752,24 +769,27 @@ public sealed class TripEngine
         }
 
         TravelTime freeFlow = segments.FreeFlowOver(segment);
-
-        return _world.Rules.Traffic.Apply(freeFlow, segments.LoadAt(segment, forward, freeFlow));
+        cost = _world.Rules.Traffic.Apply(freeFlow, segments.LoadAt(segment, forward, freeFlow));
+        return true;
     }
 
-    /// <summary>Takes a vehicle off a Segment. The exact mirror of <see cref="Enter"/>'s increment.</summary>
+    /// <summary>
+    /// Takes a vehicle off a Segment, or returns <see langword="false"/> if that Segment was
+    /// bulldozed while the Traveller occupied it.
+    /// </summary>
     /// <remarks>
     /// <b>Nothing is priced here</b>, which is what keeps <c>Invariant.SegmentVolumeIsConserved</c>
     /// checkable: the two writes are a matched pair keyed on the same stored direction bit, so a
     /// Traveller can never be decremented off a Segment it was incremented onto in the other direction.
     /// </remarks>
-    private void Leave(int hopSlot)
+    private bool TryLeave(int hopSlot)
     {
         RouteHopTable hops = _world.RouteHops;
         RoadSegmentTable segments = _world.Roads.Segments;
 
         if (!segments.Rows.TryResolve(hops.Segment[hopSlot], out int segment))
         {
-            return;
+            return false;
         }
 
         if (hops.Forward[hopSlot] != 0)
@@ -780,6 +800,8 @@ public sealed class TripEngine
         {
             segments.VolumeBackward[segment]--;
         }
+
+        return true;
     }
 
 
@@ -825,14 +847,26 @@ public sealed class TripEngine
 
                 if (hop != Rows.NoSlot)
                 {
-                    Leave(hop);
+                    if (!TryLeave(hop))
+                    {
+                        StrandTraveller(slot);
+                        finished = true;
+                        break;
+                    }
 
                     int nextHop = _world.RouteHops.Next[hop] - 1;
 
                     if (nextHop >= 0)
                     {
+                        if (!TryEnter(nextHop, out TravelTime hopCost))
+                        {
+                            StrandTraveller(slot);
+                            finished = true;
+                            break;
+                        }
+
                         travellers.CurrentHop[slot] = nextHop;
-                        travellers.ArrivesAt[slot] = Arrive(slot, Enter(nextHop), tick);
+                        travellers.ArrivesAt[slot] = Arrive(slot, hopCost, tick);
                         continue;
                     }
 
@@ -844,10 +878,18 @@ public sealed class TripEngine
 
                 if (encoded != 0)
                 {
-                    AtParkingBoundary(slot, current, encoded - 1);
+                    int nextLeg = encoded - 1;
+                    AtParkingBoundary(slot, current, nextLeg);
 
-                    travellers.CurrentLeg[slot] = encoded - 1;
-                    travellers.ArrivesAt[slot] = BeginLeg(slot, encoded - 1, tick);
+                    travellers.CurrentLeg[slot] = nextLeg;
+                    if (!TryBeginLeg(slot, nextLeg, tick, out Ticks arrivesAt))
+                    {
+                        StrandTraveller(slot);
+                        finished = true;
+                        break;
+                    }
+
+                    travellers.ArrivesAt[slot] = arrivesAt;
                     continue;
                 }
 
@@ -873,6 +915,94 @@ public sealed class TripEngine
                 _world.ReArmTraveller(slot, tick);
             }
         }
+
+        if (!_hasRoadsVersion || _world.Roads.Version != _lastRoadsVersion)
+        {
+            _hasRoadsVersion = true;
+            _lastRoadsVersion = _world.Roads.Version;
+            StrandOnBulldozedCurrentHops(tick, travellers, wheelNext);
+        }
+    }
+
+    /// <summary>
+    /// Strands any live vehicular Traveller whose current Segment was bulldozed before its dwell
+    /// time elapsed, keeping <c>Invariant.SegmentVolumeIsConserved</c> intact on the edit Tick.
+    /// </summary>
+    private void StrandOnBulldozedCurrentHops(
+        Ticks tick, TravellerTable travellers, Span<int> wheelNext)
+    {
+        RoadSegmentTable segments = _world.Roads.Segments;
+        RouteHopTable hops = _world.RouteHops;
+        int strandedCount = 0;
+
+        foreach (int slot in _world.LiveTravellers.WalkOrdered())
+        {
+            int hop = travellers.CurrentHop[slot];
+            if (hop != Rows.NoSlot && !segments.Rows.TryResolve(hops.Segment[hop], out _))
+            {
+                EnsureCapacity(ref _strandedScratch, strandedCount + 1);
+                _strandedScratch[strandedCount++] = slot;
+            }
+        }
+
+        for (int i = 0; i < strandedCount; i++)
+        {
+            int slot = _strandedScratch[i];
+            if (!travellers.Rows.IsLive(slot))
+            {
+                continue;
+            }
+
+            Ticks arrivesAt = travellers.ArrivesAt[slot];
+            if (!_world.TravellerWheel.DisarmByDay(slot, tick, arrivesAt, wheelNext))
+            {
+                _world.TravellerWheel.Disarm(slot, arrivesAt, wheelNext);
+            }
+
+            StrandTraveller(slot);
+        }
+    }
+
+    /// <summary>
+    /// Resolves a Traveller's Trip as <see cref="TripFate.Stranded"/>, records the Fate on its
+    /// Citizen, releases any held parking, and frees the Traveller cursor.
+    /// </summary>
+    private void StrandTraveller(int slot)
+    {
+        TravellerTable travellers = _world.Travellers;
+        TripTable trips = _world.Trips;
+        int currentLeg = travellers.CurrentLeg[slot];
+
+        if (trips.Rows.TryResolve(travellers.Trip[slot], out int trip))
+        {
+            trips.Resolve(trip, TripFate.Stranded, LegOrdinal(trip, currentLeg));
+            _world.MarkTripEnded(trip);
+        }
+
+        if (_world.Citizens.Rows.TryResolve(travellers.Citizen[slot], out int who))
+        {
+            _world.ReleaseParking(who);
+            _world.RecordTripFate(who, TripFate.Stranded);
+        }
+
+        _world.UnregisterTraveller(slot);
+        travellers.Rows.Free(travellers.Rows.At(slot));
+    }
+
+    private int LegOrdinal(int trip, int targetLeg)
+    {
+        int ordinal = 0;
+        foreach (int leg in _world.Trips.LegList(_world.Legs).Walk(trip))
+        {
+            if (leg == targetLeg)
+            {
+                return ordinal;
+            }
+
+            ordinal++;
+        }
+
+        return Rows.NoSlot;
     }
 
     private int DrainDueTravellers(Ticks tick, TravellerTable travellers, Span<int> wheelNext)
