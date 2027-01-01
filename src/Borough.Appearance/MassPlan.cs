@@ -28,6 +28,21 @@ public enum PlanForm : byte
 
     /// <summary>Active street podium topped by a slender offset tower shaft.</summary>
     PodiumTower,
+
+    /// <summary>Ground-floor inset entry loggia beneath a spanning upper volume.</summary>
+    RecessedPorch,
+
+    /// <summary>Main street block with a lower rear extension wing on one side.</summary>
+    RearOutshot,
+
+    /// <summary>Main taller house volume paired with a lower stepped-back side wing.</summary>
+    SideWing,
+
+    /// <summary>Wide Lot subdivided into individual row-house modules with alternating front setbacks.</summary>
+    StaggeredRow,
+
+    /// <summary>Double-pile street front paired with lower rear outrigger wings on deep Lots.</summary>
+    DeepOutrigger,
 }
 
 /// <summary>The roof grammar applied to a roofable massing deck.</summary>
@@ -59,6 +74,15 @@ public enum ComposedRoof : byte
 
     /// <summary>Recessed rooftop penthouse pavilion ringed by a glazed roof terrace balustrade.</summary>
     SetbackAttic,
+
+    /// <summary>Jerkinhead gable whose upper peak is clipped into a sloped mini-hip on free ends.</summary>
+    HalfHip,
+
+    /// <summary>Dual-pitch gambrel (Dutch colonial) roof with steep lower and shallow upper slopes.</summary>
+    Gambrel,
+
+    /// <summary>Asymmetric saltbox roof with ridge shifted toward the street and a sweeping rear slope.</summary>
+    Saltbox,
 }
 
 /// <summary>The architectural facade grammar applied to exposed wall stretches.</summary>
@@ -102,9 +126,28 @@ public enum CornerForm : byte
     Turret,
 }
 
+/// <summary>Fenestration and entry placement rhythm along a composed residential facade.</summary>
+public enum FacadeRhythm : byte
+{
+    Symmetric,
+    AsymmetricLeft,
+    AsymmetricRight,
+    WideGlazing,
+}
+
+/// <summary>Whether a multi-storey composed body splits ground vs. upper wall cladding.</summary>
+public enum CladdingSplit : byte
+{
+    None,
+    Optional,
+    Always,
+}
+
 /// <summary>
 /// Declarative recipe for a two-stage composed building (<c>MassPlan</c> → <c>RoofGrammar</c> +
 /// <c>FacadeGrammar</c> + <c>CornerGrammar</c> + <c>SocketEmitter</c>).
+/// Supports optional combinatorial pools and ranges resolved deterministically into a bounded
+/// <see cref="VariantPool"/> so streets vary structurally while sharing compact MultiMesh pools.
 /// </summary>
 public sealed record ComposedBody(
     PlanForm Plan,
@@ -115,7 +158,132 @@ public sealed record ComposedBody(
     float ArticulationMetres = 24f,
     bool GroundShops = false,
     bool Balconies = true,
-    bool Clerestory = false);
+    bool Clerestory = false,
+    IReadOnlyList<PlanForm>? Plans = null,
+    IReadOnlyList<ComposedRoof>? Roofs = null,
+    IReadOnlyList<FacadeStyle>? Facades = null,
+    IReadOnlyList<CornerForm>? Corners = null,
+    FacadeRhythm Rhythm = FacadeRhythm.Symmetric,
+    IReadOnlyList<FacadeRhythm>? Rhythms = null,
+    int PitchMinDegrees = 0,
+    int PitchMaxDegrees = 0,
+    CladdingSplit CladdingSplit = CladdingSplit.None,
+    bool HasCladdingSplit = false,
+    int VariantPool = 8,
+    int VariantSeed = 0,
+    bool Industrial = false)
+{
+    /// <summary>Whether this recipe declares any multi-choice pool, pitch range or optional cladding split.</summary>
+    public bool HasVariation =>
+        Plans is { Count: > 1 }
+        || Roofs is { Count: > 1 }
+        || Facades is { Count: > 1 }
+        || Corners is { Count: > 1 }
+        || Rhythms is { Count: > 1 }
+        || (PitchMinDegrees > 0 && PitchMaxDegrees > PitchMinDegrees)
+        || CladdingSplit == CladdingSplit.Optional;
+
+    /// <summary>Bounded number of distinct structural mesh variants (1 when the recipe is fixed).</summary>
+    public int EffectiveVariantPool => HasVariation ? Math.Clamp(VariantPool, 1, 64) : 1;
+
+    /// <summary>
+    /// Deterministically resolves this recipe's combinatorial pools for <paramref name="variantIndex"/>
+    /// inside <c>[0, EffectiveVariantPool)</c>. Pure in <paramref name="variantIndex"/> so equal
+    /// <c>BodyKey.VariantIndex</c> values always yield byte-identical geometry.
+    /// </summary>
+    public ComposedBody Resolve(int variantIndex)
+    {
+        int pool = EffectiveVariantPool;
+        int idx = pool <= 1 ? 0 : ((variantIndex % pool) + pool) % pool;
+        if (!HasVariation)
+        {
+            PlanForm p0 = Plans is { Count: 1 } ? Plans[0] : Plan;
+            ComposedRoof r0 = Roofs is { Count: 1 } ? Roofs[0] : Roof;
+            FacadeStyle f0 = Facades is { Count: 1 } ? Facades[0] : Facade;
+            CornerForm c0 = Corners is { Count: 1 } ? Corners[0] : Corner;
+            FacadeRhythm rh0 = Rhythms is { Count: 1 } ? Rhythms[0] : Rhythm;
+            float pitch0 = PitchMinDegrees > 0 ? BodyGeometryKey.QuantizePitch(PitchMinDegrees) : PitchDegrees;
+            bool split0 = CladdingSplit == CladdingSplit.Always || HasCladdingSplit;
+            return this with
+            {
+                Plan = p0,
+                Roof = r0,
+                Facade = f0,
+                Corner = c0,
+                Rhythm = rh0,
+                PitchDegrees = pitch0,
+                HasCladdingSplit = split0,
+                VariantSeed = 0,
+            };
+        }
+
+        PlanForm plan = Pick(Plan, Plans, idx, 0x9E3779B97F4A7C15UL);
+        ComposedRoof roof = Pick(Roof, Roofs, idx, 0xBF58476D1CE4E5B9UL);
+        FacadeStyle facade = Pick(Facade, Facades, idx, 0x94D049BB133111EBUL);
+        CornerForm corner = Pick(Corner, Corners, idx, 0xD6E8FEB86659FD93UL);
+        FacadeRhythm rhythm = Pick(Rhythm, Rhythms, idx, 0xA0761D6478BD642FUL);
+
+        float pitch = PitchDegrees;
+        if (PitchMinDegrees > 0 && PitchMaxDegrees >= PitchMinDegrees)
+        {
+            int step = BodyGeometryKey.PitchStepDegrees;
+            int qMin = BodyGeometryKey.QuantizePitch(PitchMinDegrees, step);
+            int qMax = Math.Max(qMin, BodyGeometryKey.QuantizePitch(PitchMaxDegrees, step));
+            int buckets = ((qMax - qMin) / step) + 1;
+            int chosen = (int)(Mix((ulong)idx ^ 0xE7037ED1A0B428DBUL) % (ulong)buckets);
+            pitch = qMin + (chosen * step);
+        }
+
+        bool split = CladdingSplit switch
+        {
+            CladdingSplit.Always => true,
+            CladdingSplit.Optional => (Mix((ulong)idx ^ 0x8EBC6AF09C88C6E3UL) & 1UL) == 1UL,
+            _ => false,
+        };
+
+        return this with
+        {
+            Plan = plan,
+            Roof = roof,
+            Facade = facade,
+            Corner = corner,
+            Rhythm = rhythm,
+            PitchDegrees = pitch,
+            HasCladdingSplit = split,
+            VariantSeed = idx,
+        };
+    }
+
+    private static T Pick<T>(T fallback, IReadOnlyList<T>? items, int idx, ulong salt)
+    {
+        if (items is not { Count: > 0 }) return fallback;
+        int n = items.Count;
+        if (n == 1) return items[0];
+        if (n > 64) return items[(int)(Mix(((ulong)idx * 0x9E3779B97F4A7C15UL) ^ salt) % (ulong)n)];
+
+        int block = idx / n;
+        int pos = idx % n;
+        Span<int> order = stackalloc int[n];
+        for (int i = 0; i < n; i++) order[i] = i;
+        ulong state = Mix(((ulong)block * 0x9E3779B97F4A7C15UL) ^ salt ^ (ulong)n);
+        for (int i = n - 1; i > 0; i--)
+        {
+            state = Mix(state);
+            int j = (int)(state % (ulong)(i + 1));
+            (order[i], order[j]) = (order[j], order[i]);
+        }
+
+        return items[order[pos]];
+    }
+
+    private static ulong Mix(ulong z)
+    {
+        z += 0x9E3779B97F4A7C15UL;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        return z ^ (z >> 31);
+    }
+}
 
 /// <summary>Semantic role of a massing volume within a <see cref="MassPlan"/>.</summary>
 public enum MassRole : byte
@@ -218,6 +386,37 @@ public sealed record MassPlan(
     private const float Storey = ShellBuilder.StoreyMetres;
     private const float Eps = 1e-3f;
 
+    /// <summary>Computes the ground-floor inset porch span <c>[px0, px1]</c> and <paramref name="recess"/> depth for <see cref="PlanForm.RecessedPorch"/>.</summary>
+    internal static bool TryRecessedPorch(ComposedBody spec, float frontage, float depth, bool mirror,
+        out float px0, out float px1, out float recess, out bool isCenter)
+    {
+        if (spec.Plan != PlanForm.RecessedPorch || frontage < 6f || depth < 7f)
+        {
+            px0 = px1 = recess = 0f;
+            isCenter = false;
+            return false;
+        }
+
+        float x = frontage * .5f;
+        recess = Math.Clamp(depth * .16f, 1.25f, 1.95f);
+        float porchW = Math.Clamp(frontage * .44f, 2.5f, MathF.Min(4.2f, frontage - 2.6f));
+        isCenter = spec.Rhythm == FacadeRhythm.Symmetric && frontage >= 8.5f;
+        if (isCenter)
+        {
+            px0 = -porchW * .5f;
+            px1 = porchW * .5f;
+        }
+        else
+        {
+            bool porchRight = spec.Rhythm == FacadeRhythm.AsymmetricRight
+                || (spec.Rhythm != FacadeRhythm.AsymmetricLeft && mirror);
+            px0 = porchRight ? x - porchW : -x;
+            px1 = porchRight ? x : -x + porchW;
+        }
+
+        return true;
+    }
+
     /// <summary>Compiles a <see cref="ComposedBody"/> recipe into a <see cref="MassPlan"/>.</summary>
     public static MassPlan Compile(ComposedBody spec, float frontage, float depth, int storeys,
         AttachedSides attached = AttachedSides.None, bool corner = false, bool ring = false, TerracePlace place = default)
@@ -239,7 +438,11 @@ public sealed record MassPlan(
         var roofs = new List<MassRoofDeck>(6);
         var corners = new List<MassCorner>(2);
 
-        switch (spec.Plan)
+        PlanForm effectivePlan = ring && frontage >= 36f && depth >= 36f && spec.Plan != PlanForm.PodiumTower
+            ? PlanForm.PerimeterRing
+            : spec.Plan;
+
+        switch (effectivePlan)
         {
             case PlanForm.Forecourt when frontage >= 12f && depth >= 10f:
                 {
@@ -394,6 +597,155 @@ public sealed record MassPlan(
                     break;
                 }
 
+            case PlanForm.RecessedPorch when TryRecessedPorch(spec, frontage, depth, mirror, out float px0, out float px1, out float recess, out bool porchCenter):
+                {
+                    var rearGround = new MassRect(-x, -y + recess, x, y);
+                    volumes.Add(new MassVolume(rearGround, 0f, Storey, 0, 1, MassRole.Main, attached, ReceivesRoof: wallStoreys == 1));
+                    if (porchCenter)
+                    {
+                        volumes.Add(new MassVolume(new MassRect(-x, -y, px0, -y + recess), 0f, Storey, 0, 1, MassRole.Wing,
+                            attached & (AttachedSides.Left | AttachedSides.LeftCrosswise), ReceivesRoof: wallStoreys == 1));
+                        volumes.Add(new MassVolume(new MassRect(px1, -y, x, -y + recess), 0f, Storey, 0, 1, MassRole.Wing,
+                            attached & (AttachedSides.Right | AttachedSides.RightCrosswise), ReceivesRoof: wallStoreys == 1));
+                    }
+                    else if (px0 > -x + Eps)
+                    {
+                        volumes.Add(new MassVolume(new MassRect(-x, -y, px0, -y + recess), 0f, Storey, 0, 1, MassRole.Wing,
+                            attached & (AttachedSides.Left | AttachedSides.LeftCrosswise), ReceivesRoof: wallStoreys == 1));
+                    }
+                    else
+                    {
+                        volumes.Add(new MassVolume(new MassRect(px1, -y, x, -y + recess), 0f, Storey, 0, 1, MassRole.Wing,
+                            attached & (AttachedSides.Right | AttachedSides.RightCrosswise), ReceivesRoof: wallStoreys == 1));
+                    }
+
+                    if (wallStoreys >= 2)
+                    {
+                        volumes.Add(new MassVolume(bounds, Storey, wallTop, 1, wallStoreys - 1, MassRole.Main, attached, ReceivesRoof: true));
+                    }
+
+                    roofs.Add(new MassRoofDeck(bounds, wallTop, attached, spec.Roof, pitch, spec.Clerestory, AllowSockets: true));
+                    break;
+                }
+
+            case PlanForm.RearOutshot when frontage >= 6f && depth >= 8.5f:
+                {
+                    float mainD = MathF.Max(5.8f, depth * .62f);
+                    float outW = Math.Clamp(frontage * .56f, 3.2f, MathF.Max(3.4f, frontage - 2.2f));
+                    int outStoreys = Math.Max(1, wallStoreys - 1);
+                    bool right = spec.Rhythm == FacadeRhythm.AsymmetricRight || (spec.Rhythm == FacadeRhythm.Symmetric && mirror);
+                    var mainRect = new MassRect(-x, -y, x, -y + mainD);
+                    var outRect = right
+                        ? new MassRect(x - outW, -y + mainD, x, y)
+                        : new MassRect(-x, -y + mainD, -x + outW, y);
+                    AttachedSides outAtt = right
+                        ? (attached & (AttachedSides.Right | AttachedSides.RightCrosswise))
+                        : (attached & (AttachedSides.Left | AttachedSides.LeftCrosswise));
+                    volumes.Add(new MassVolume(mainRect, 0f, wallTop, 0, wallStoreys, MassRole.Main, attached, ReceivesRoof: true));
+                    volumes.Add(new MassVolume(outRect, 0f, outStoreys * Storey, 0, outStoreys, MassRole.Wing, outAtt, ReceivesRoof: true));
+                    roofs.Add(new MassRoofDeck(mainRect, wallTop, attached, spec.Roof, pitch, spec.Clerestory, AllowSockets: true));
+                    ComposedRoof outRoof = spec.Roof is ComposedRoof.FlatParapet or ComposedRoof.MonoPitch or ComposedRoof.Butterfly or ComposedRoof.Sawtooth
+                        ? ComposedRoof.FlatParapet : ComposedRoof.MonoPitch;
+                    roofs.Add(new MassRoofDeck(outRect, outStoreys * Storey, outAtt, outRoof, 12f, Clerestory: false, AllowSockets: false));
+                    break;
+                }
+
+            case PlanForm.SideWing when attached == AttachedSides.None && frontage >= 8.5f && depth >= 7.5f:
+                {
+                    float mainW = frontage * .62f;
+                    float wingSetback = MathF.Min(.95f, depth * .10f);
+                    float wingD = MathF.Max(5.2f, depth * .80f);
+                    int wingStoreys = Math.Max(1, wallStoreys - 1);
+                    bool wingRight = !mirror;
+                    var mainRect = wingRight
+                        ? new MassRect(-x, -y, -x + mainW, y)
+                        : new MassRect(x - mainW, -y, x, y);
+                    var wingRect = wingRight
+                        ? new MassRect(-x + mainW, -y + wingSetback, x, -y + wingSetback + wingD)
+                        : new MassRect(-x, -y + wingSetback, x - mainW, -y + wingSetback + wingD);
+                    AttachedSides mainAtt = wingRight ? AttachedSides.Right : AttachedSides.Left;
+                    AttachedSides wingAtt = wingRight ? AttachedSides.Left : AttachedSides.Right;
+                    volumes.Add(new MassVolume(mainRect, 0f, wallTop, 0, wallStoreys, MassRole.Main, mainAtt, ReceivesRoof: true));
+                    volumes.Add(new MassVolume(wingRect, 0f, wingStoreys * Storey, 0, wingStoreys, MassRole.Wing, wingAtt, ReceivesRoof: true));
+                    roofs.Add(new MassRoofDeck(mainRect, wallTop, mainAtt, spec.Roof, pitch, spec.Clerestory, AllowSockets: true));
+                    ComposedRoof wingRoof = spec.Roof is ComposedRoof.Mansard or ComposedRoof.SetbackAttic or ComposedRoof.Sawtooth
+                        ? ComposedRoof.FlatParapet : spec.Roof;
+                    roofs.Add(new MassRoofDeck(wingRect, wingStoreys * Storey, wingAtt, wingRoof, MathF.Max(12f, pitch - 4f), Clerestory: false, AllowSockets: false));
+                    break;
+                }
+
+            case PlanForm.StaggeredRow when frontage >= 11.5f && depth >= 7.5f:
+                {
+                    int count = Math.Clamp((int)MathF.Round(frontage / 6.8f), 2, 12);
+                    float modW = frontage / count;
+                    float stagger = depth >= 10f ? .85f : .48f;
+                    for (int i = 0; i < count; i++)
+                    {
+                        float mx0 = -x + (i * modW);
+                        float mx1 = i == count - 1 ? x : mx0 + modW;
+                        bool back = ((i + spec.VariantSeed) & 1) == 1;
+                        float my0 = -y + (back ? stagger : 0f);
+                        float my1 = y - (back ? 0f : MathF.Min(stagger * .6f, .45f));
+                        int modStoreys = wallStoreys >= 3 && count >= 4 && ((i + spec.VariantSeed) % 3 == 1)
+                            ? wallStoreys - 1 : wallStoreys;
+                        float modTop = modStoreys * Storey;
+                        AttachedSides modAtt = AttachedSides.None;
+                        if (i > 0 || attached.HasFlag(AttachedSides.Left)) modAtt |= AttachedSides.Left;
+                        if (i < count - 1 || attached.HasFlag(AttachedSides.Right)) modAtt |= AttachedSides.Right;
+                        var modRect = new MassRect(mx0, my0, mx1, my1);
+                        volumes.Add(new MassVolume(modRect, 0f, modTop, 0, modStoreys, MassRole.Main, modAtt, ReceivesRoof: true));
+                        ComposedRoof modRoof = spec.Roof;
+                        if (spec.Roofs is { Count: > 1 } rPool && spec.Roof is not (ComposedRoof.Mansard or ComposedRoof.SetbackAttic))
+                        {
+                            ComposedRoof alt = rPool[(i + spec.VariantSeed) % rPool.Count];
+                            if (alt is not (ComposedRoof.Mansard or ComposedRoof.SetbackAttic)) modRoof = alt;
+                        }
+
+                        roofs.Add(new MassRoofDeck(modRect, modTop, modAtt, modRoof, pitch, spec.Clerestory, AllowSockets: true));
+                    }
+
+                    break;
+                }
+
+            case PlanForm.DeepOutrigger when frontage >= 10f && depth >= 18f:
+                {
+                    float frontD = Math.Clamp(depth * .46f, 8.5f, 12.5f);
+                    int count = Math.Clamp((int)MathF.Round(frontage / 7.2f), 2, 12);
+                    float modW = frontage / count;
+                    int outStoreys = Math.Max(1, wallStoreys - 1);
+                    float outTop = outStoreys * Storey;
+                    for (int i = 0; i < count; i++)
+                    {
+                        float mx0 = -x + (i * modW);
+                        float mx1 = i == count - 1 ? x : mx0 + modW;
+                        bool back = ((i + spec.VariantSeed) & 1) == 1;
+                        float my0 = -y + (back ? .55f : 0f);
+                        float my1 = -y + frontD;
+                        AttachedSides modAtt = AttachedSides.None;
+                        if (i > 0 || attached.HasFlag(AttachedSides.Left)) modAtt |= AttachedSides.Left;
+                        if (i < count - 1 || attached.HasFlag(AttachedSides.Right)) modAtt |= AttachedSides.Right;
+                        var frontRect = new MassRect(mx0, my0, mx1, my1);
+                        volumes.Add(new MassVolume(frontRect, 0f, wallTop, 0, wallStoreys, MassRole.Main, modAtt, ReceivesRoof: true));
+                        roofs.Add(new MassRoofDeck(frontRect, wallTop, modAtt, spec.Roof, pitch, spec.Clerestory, AllowSockets: true));
+
+                        // Paired lower rear outrigger wing extending toward the back of the deep Lot.
+                        float ow = modW * .56f;
+                        bool alignRight = (i & 1) == 0;
+                        float ox0 = alignRight ? mx1 - ow : mx0;
+                        float ox1 = alignRight ? mx1 : mx0 + ow;
+                        AttachedSides outAtt = alignRight
+                            ? (i < count - 1 || attached.HasFlag(AttachedSides.Right) ? AttachedSides.Right : AttachedSides.None)
+                            : (i > 0 || attached.HasFlag(AttachedSides.Left) ? AttachedSides.Left : AttachedSides.None);
+                        var outRect = new MassRect(ox0, my1, ox1, y - .6f);
+                        volumes.Add(new MassVolume(outRect, 0f, outTop, 0, outStoreys, MassRole.Wing, outAtt, ReceivesRoof: true));
+                        ComposedRoof outRoof = spec.Roof is ComposedRoof.FlatParapet or ComposedRoof.MonoPitch or ComposedRoof.Butterfly or ComposedRoof.Sawtooth
+                            ? ComposedRoof.FlatParapet : ComposedRoof.MonoPitch;
+                        roofs.Add(new MassRoofDeck(outRect, outTop, outAtt, outRoof, 10f, Clerestory: false, AllowSockets: true));
+                    }
+
+                    break;
+                }
+
             default:
                 {
                     int pairHalf = spec.Roof == ComposedRoof.FrontGable ? FamilyBodyBuilder.PairHalf(place, attached) : 0;
@@ -408,7 +760,8 @@ public sealed record MassPlan(
         // Emit exposed street-front corners for CornerGrammar when free from party attachment.
         bool leftFree = !attached.HasFlag(AttachedSides.Left);
         bool rightFree = !attached.HasFlag(AttachedSides.Right);
-        if (spec.Corner != CornerForm.Square || corner)
+        if (effectivePlan is not (PlanForm.RecessedPorch or PlanForm.StaggeredRow or PlanForm.DeepOutrigger)
+            && (spec.Corner != CornerForm.Square || corner))
         {
             // Find the street-front volume height at each free corner.
             if (rightFree && (corner || spec.Corner != CornerForm.Square))
@@ -417,7 +770,7 @@ public sealed record MassPlan(
                 corners.Add(new MassCorner(x, -y, v.BaseZ, v.TopZ, v.Storeys, spec.Corner, RightSide: true));
             }
 
-            if (leftFree && (spec.Corner != CornerForm.Square && (!corner || !rightFree)))
+            if (leftFree && ((corner && !rightFree) || (spec.Corner != CornerForm.Square && (!rightFree || (!corner && spec.Corner != CornerForm.Turret)))))
             {
                 MassVolume v = VolumeAtCorner(volumes, -x, -y);
                 corners.Add(new MassCorner(-x, -y, v.BaseZ, v.TopZ, v.Storeys, spec.Corner, RightSide: false));

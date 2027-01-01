@@ -13,7 +13,7 @@ public sealed class WorkshopBodyTests
 
     private static readonly Lazy<AppearanceFamily[]> Families = new(() =>
     {
-        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "test-street"));
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "warm-stone"));
         Assert.Empty(read.Errors);
         return [.. read.Preset!.Families.Where(f => f.Body?.Workshop is not null)];
     });

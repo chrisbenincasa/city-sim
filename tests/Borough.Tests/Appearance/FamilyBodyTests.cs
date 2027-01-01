@@ -5,11 +5,15 @@ namespace Borough.Tests.Appearance;
 
 public sealed class FamilyBodyTests
 {
-    private static FamilyBody OfficeWarehouse() => TestStreet("office-warehouse");
+    private static FamilyBody OfficeWarehouse() => WarmStone("office-warehouse");
 
-    private static FamilyBody TestStreet(string family)
+    private static FamilyBody TestStreet(string family) => PresetFamily("test-street", family);
+
+    private static FamilyBody WarmStone(string family) => PresetFamily("warm-stone", family);
+
+    private static FamilyBody PresetFamily(string preset, string family)
     {
-        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "test-street"));
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", preset));
         Assert.Empty(read.Errors);
         return read.Preset!.Families.Single(f => f.Id == family).Body!;
     }
@@ -19,7 +23,7 @@ public sealed class FamilyBodyTests
     [Fact]
     public void Corridor_apartments_at_24_by_16_m_have_the_blender_bodys_bounds()
     {
-        Vector3[] all = Positions(FamilyBodyBuilder.Build(TestStreet("corridor-apartments"), 24f, 16f, 3));
+        Vector3[] all = Positions(FamilyBodyBuilder.Build(WarmStone("corridor-apartments"), 24f, 16f, 3));
 
         Assert.Equal(-12.5f, all.Min(p => p.X), 3);
         Assert.Equal(12.5f, all.Max(p => p.X), 3);
@@ -30,13 +34,13 @@ public sealed class FamilyBodyTests
     }
 
     [Theory]
-    [InlineData("walkup-apartments", 32f, 12f, 3, 16.06f, 11.28f, -7.4f, 7.1f)]
-    [InlineData("two-unit-apartments", 24f, 16f, 3, 12.06f, 11.4f, -8.12f, 9.1f)]
-    [InlineData("workshop", 32f, 16f, 2, 16.06f, 7.88f, -8.06f, 8.06f)]
-    public void A_body_at_its_blender_size_has_the_blender_bodys_bounds(string family, float frontage, float depth, int storeys,
+    [InlineData("warm-stone", "walkup-apartments", 32f, 12f, 3, 16.06f, 11.28f, -7.4f, 7.1f)]
+    [InlineData("warm-stone", "two-unit-apartments", 24f, 16f, 3, 12.06f, 11.4f, -8.12f, 9.1f)]
+    [InlineData("warm-stone", "workshop", 32f, 16f, 2, 16.06f, 7.88f, -8.06f, 8.06f)]
+    public void A_body_at_its_blender_size_has_the_blender_bodys_bounds(string preset, string family, float frontage, float depth, int storeys,
         float halfWidth, float top, float back, float street)
     {
-        Vector3[] all = Positions(FamilyBodyBuilder.Build(TestStreet(family), frontage, depth, storeys));
+        Vector3[] all = Positions(FamilyBodyBuilder.Build(PresetFamily(preset, family), frontage, depth, storeys));
 
         Assert.Equal(-halfWidth, all.Min(p => p.X), 3);
         Assert.Equal(halfWidth, all.Max(p => p.X), 3);
@@ -49,7 +53,7 @@ public sealed class FamilyBodyTests
     [Fact]
     public void A_corner_shop_shows_the_side_street_shops_at_its_free_end_and_none_at_its_shared_one()
     {
-        FamilyBodyMesh mesh = FamilyBodyBuilder.Build(TestStreet("corner-shops-with-flats"), 24f, 16f, 3, AttachedSides.Left);
+        FamilyBodyMesh mesh = FamilyBodyBuilder.Build(WarmStone("corner-shops-with-flats"), 24f, 16f, 3, AttachedSides.Left);
         Vector3[] all = Positions(mesh);
         Vector3[] glass = [.. mesh.Parts.Single(p => p.Part == "glass").Mesh.Positions.ToArray()];
 
@@ -64,7 +68,7 @@ public sealed class FamilyBodyTests
     [InlineData(8, "BWBWBWBW")]
     public void A_filling_token_of_two_kinds_lays_them_in_turn(int bays, string expected)
     {
-        BayRow row = TestStreet("walkup-apartments").Back.Ground;
+        BayRow row = WarmStone("walkup-apartments").Back.Ground;
 
         Assert.Equal(expected, string.Concat(row.Over(bays).Select(k => k == BayKind.Balcony ? 'B' : 'W')));
     }
@@ -86,7 +90,7 @@ public sealed class FamilyBodyTests
     [InlineData(28f)]
     public void Neighbouring_hall_bays_share_one_door_centred_on_them(float frontage)
     {
-        FamilyBodyMesh mesh = FamilyBodyBuilder.Build(TestStreet("corridor-apartments"), frontage, 16f, 3);
+        FamilyBodyMesh mesh = FamilyBodyBuilder.Build(WarmStone("corridor-apartments"), frontage, 16f, 3);
         Vector3[] doors = [.. mesh.Parts.Single(p => p.Part == "door").Mesh.Positions.ToArray()];
         Vector3[] street = [.. doors.Where(p => p.Z > 7f)];
 
@@ -227,18 +231,18 @@ public sealed class FamilyBodyTests
     }
 
     [Theory]
-    [InlineData("office-warehouse", 36f, 20f, 2, AttachedSides.None)]
-    [InlineData("corridor-apartments", 24f, 16f, 3, AttachedSides.None)]
-    [InlineData("walkup-apartments", 32f, 12f, 3, AttachedSides.None)]
-    [InlineData("two-unit-apartments", 24f, 16f, 3, AttachedSides.None)]
-    [InlineData("corner-shops-with-flats", 24f, 16f, 3, AttachedSides.Left)]
-    [InlineData("workshop", 32f, 16f, 2, AttachedSides.None)]
-    [InlineData("rowhouses", 6f, 12f, 3, AttachedSides.Left)]
-    [InlineData("rowhouses", 8f, 12f, 3, AttachedSides.Right | AttachedSides.RightCrosswise)]
-    [InlineData("rowhouses", 8f, 12f, 3, AttachedSides.Left | AttachedSides.LeftCrosswise | AttachedSides.Right | AttachedSides.RightCrosswise)]
-    public void Every_triangle_faces_the_way_its_normal_says(string family, float frontage, float depth, int storeys, AttachedSides attached)
+    [InlineData("warm-stone", "office-warehouse", 36f, 20f, 2, AttachedSides.None)]
+    [InlineData("warm-stone", "corridor-apartments", 24f, 16f, 3, AttachedSides.None)]
+    [InlineData("warm-stone", "walkup-apartments", 32f, 12f, 3, AttachedSides.None)]
+    [InlineData("warm-stone", "two-unit-apartments", 24f, 16f, 3, AttachedSides.None)]
+    [InlineData("warm-stone", "corner-shops-with-flats", 24f, 16f, 3, AttachedSides.Left)]
+    [InlineData("warm-stone", "workshop", 32f, 16f, 2, AttachedSides.None)]
+    [InlineData("test-street", "rowhouses", 6f, 12f, 3, AttachedSides.Left)]
+    [InlineData("test-street", "rowhouses", 8f, 12f, 3, AttachedSides.Right | AttachedSides.RightCrosswise)]
+    [InlineData("test-street", "rowhouses", 8f, 12f, 3, AttachedSides.Left | AttachedSides.LeftCrosswise | AttachedSides.Right | AttachedSides.RightCrosswise)]
+    public void Every_triangle_faces_the_way_its_normal_says(string preset, string family, float frontage, float depth, int storeys, AttachedSides attached)
     {
-        foreach ((_, ShellMesh part) in FamilyBodyBuilder.Build(TestStreet(family), frontage, depth, storeys, attached).Parts)
+        foreach ((_, ShellMesh part) in FamilyBodyBuilder.Build(PresetFamily(preset, family), frontage, depth, storeys, attached).Parts)
         {
             ReadOnlySpan<Vector3> p = part.Positions;
             ReadOnlySpan<int> i = part.Indices;
@@ -272,5 +276,71 @@ public sealed class FamilyBodyTests
         Assert.Null(read.Preset);
         Assert.Contains(read.Errors, e => e.Message.Contains("'arch' is not a bay", StringComparison.Ordinal));
         Assert.Contains(read.Errors, e => e.Message.Contains("takes no body", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Test_street_phase5c_families_are_all_combinatorial_composed_with_valid_geometry()
+    {
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "test-street"));
+        Assert.Empty(read.Errors);
+        StylePreset preset = read.Preset!;
+
+        string[] midriseIds =
+        [
+            "prewar-apartments", "prewar-apartments-balconies", "prewar-apartments-shops",
+            "perimeter-brick-loggia", "perimeter-timber-frame", "perimeter-white-render",
+            "perimeter-gable-front", "perimeter-ribbon", "perimeter-crosswall",
+            "panel-slab", "panel-slab-plain", "panel-slab-balconies",
+        ];
+        string[] commercialIds = ["corner-shops-with-flats", "office-warehouse", "workshop"];
+
+        foreach (string id in midriseIds.Concat(commercialIds))
+        {
+            AppearanceFamily family = preset.Families.Single(f => f.Id == id);
+            Assert.NotNull(family.Body?.Composed);
+            Assert.Equal(8, family.Body!.Composed!.VariantPool);
+            bool isMidrise = midriseIds.Contains(id);
+            float w = id == "office-warehouse" ? 36f : id == "workshop" ? 32f : id == "corner-shops-with-flats" ? 24f : 56f;
+            float d = id == "office-warehouse" ? 20f : id is "workshop" or "corner-shops-with-flats" ? 16f : 56f;
+            int storeys = id.StartsWith("panel-slab", StringComparison.Ordinal) ? 14 : isMidrise ? 5 : id == "corner-shops-with-flats" ? 3 : 2;
+            bool ring = isMidrise;
+
+            for (int v = 0; v < 8; v++)
+            {
+                FamilyBodyMesh near = FamilyBodyBuilder.BuildComposed(family.Body, w, d, storeys, AttachedSides.None, corner: true, ring: ring, variantIndex: v);
+                Assert.NotEmpty(near.Parts);
+                foreach ((string part, ShellMesh shell) in near.Parts)
+                {
+                    ReadOnlySpan<Vector3> p = shell.Positions;
+                    ReadOnlySpan<int> idx = shell.Indices;
+                    for (int t = 0; t < idx.Length; t += 3)
+                    {
+                        Vector3 a = p[idx[t]], b = p[idx[t + 1]], c = p[idx[t + 2]];
+                        if (!float.IsFinite(a.X + a.Y + a.Z)) Assert.Fail($"{id} v{v} {part}: non-finite vertex");
+                        if (Vector3.Dot(Vector3.Cross(c - a, b - a), shell.Normals[idx[t]]) <= 0f) Assert.Fail($"{id} v{v} {part}: inverted winding");
+                    }
+                }
+
+                // Hollow rings must never fill their courtyard even when the pool lists non-ring plans.
+                if (ring)
+                {
+                    float hole = (56f / 2f) - FamilyBodyBuilder.RingWingMetres - 2f;
+                    foreach ((_, ShellMesh shell) in near.Parts)
+                    {
+                        ReadOnlySpan<Vector3> posSpan = shell.Positions;
+                        for (int i = 0; i < posSpan.Length; i++)
+                        {
+                            Vector3 pos = posSpan[i];
+                            if (MathF.Abs(pos.X) < hole && MathF.Abs(pos.Z) < hole) Assert.Fail($"{id} v{v} fills courtyard at {pos}");
+                        }
+                    }
+                }
+
+                if (id == "workshop")
+                {
+                    Assert.Equal(BodyKindTag.Workshop, BodyInstanceData.KindTagOf(family.Kinds[0], family.Body));
+                }
+            }
+        }
     }
 }

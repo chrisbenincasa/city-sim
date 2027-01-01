@@ -248,27 +248,35 @@ public sealed class WideHouseBodyTests
     public void Wide_houses_stand_in_runs_that_share_a_form_and_differ_from_their_neighbors()
     {
         StylePreset preset = TestStreet();
-        var forms = new HashSet<HouseVariant>();
+        var forms = new HashSet<string>();
         int pairs = 0;
         for (ulong face = 1; face <= 300; face++)
         {
-            (AppearanceFamily Family, Terrace Run)?[] lots = [.. Enumerable.Range(0, 14).Select(i =>
+            (AppearanceFamily Family, Terrace Run, string Group)?[] lots = [.. Enumerable.Range(0, 14).Select(i =>
             {
                 BuildingFacts facts = Facts((face * 100) + (ulong)i, face, (36 * i) + 1);
                 AppearanceFamily family = FamilyPicker.Pick(preset, World, facts).Family!;
-                return family.Body?.House is { Wide: true }
-                    ? ((AppearanceFamily, Terrace)?)(family, FamilyPicker.WideHouseRunOf(preset, World, facts)!.Value)
-                    : null;
+                if (family.Group == "wide-house")
+                {
+                    return ((AppearanceFamily, Terrace, string)?)(family, FamilyPicker.FormRunOf(family, preset, World, facts)!.Value, "wide-house");
+                }
+
+                if (family.Body?.House is { Wide: true })
+                {
+                    return ((AppearanceFamily, Terrace, string)?)(family, FamilyPicker.WideHouseRunOf(preset, World, facts)!.Value, "legacy-wide");
+                }
+
+                return null;
             })];
 
             for (int i = 0; i < lots.Length; i++)
             {
                 if (lots[i] is not { } here) continue;
-                forms.Add(here.Family.Body!.House!.Variant);
-                if (i == 0 || lots[i - 1] is not { } before) continue;
+                forms.Add(here.Family.Id);
+                if (i == 0 || lots[i - 1] is not { } before || here.Group != before.Group) continue;
                 pairs++;
                 bool inside = here.Run.Cell == before.Run.Cell;
-                Assert.Equal(inside, here.Family.Body!.House!.Variant == before.Family.Body!.House!.Variant);
+                Assert.Equal(inside, here.Family.Id == before.Family.Id);
             }
         }
 
@@ -282,7 +290,16 @@ public sealed class WideHouseBodyTests
     public void Narrow_houses_draw_contemporary_first(int frontage, double conLow, double conHigh, double midLow, double midHigh)
     {
         StylePreset preset = TestStreet();
-        var contemporary = new HashSet<HouseVariant> { HouseVariant.StaggeredGables, HouseVariant.FlatSetback, HouseVariant.Sawtooth, HouseVariant.Pavilions };
+        var contemporary = new HashSet<string>
+        {
+            "house-narrow-staggered-gables", "house-narrow-flat-setback",
+            "house-narrow-sawtooth", "house-narrow-pavilions",
+        };
+        var midCentury = new HashSet<string>
+        {
+            "house-narrow-span", "house-narrow-butterfly",
+            "house-narrow-monopitch", "house-narrow-low-hip",
+        };
         int con = 0, mid = 0, all = 0, pavilions = 0;
         for (ulong face = 1; face <= 400; face++)
         {
@@ -290,12 +307,11 @@ public sealed class WideHouseBodyTests
             {
                 int wide = frontage + (i % 2);
                 BuildingFacts facts = Facts((face * 100) + (ulong)i, face, (wide * i) + 1, wide, 8 + (i % 9), 1 + (i % 3));
-                HouseBody house = FamilyPicker.Pick(preset, World, facts).Family!.Body!.House!;
+                AppearanceFamily family = FamilyPicker.Pick(preset, World, facts).Family!;
                 all++;
-                if (!house.Wide) continue;
-                if (contemporary.Contains(house.Variant)) con++;
-                else mid++;
-                if (house.Variant == HouseVariant.Pavilions) pavilions++;
+                if (contemporary.Contains(family.Id)) con++;
+                else if (midCentury.Contains(family.Id)) mid++;
+                if (family.Id == "house-narrow-pavilions") pavilions++;
             }
         }
 

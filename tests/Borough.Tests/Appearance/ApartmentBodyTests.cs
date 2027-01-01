@@ -13,9 +13,22 @@ public sealed class ApartmentBodyTests
 
     private static readonly Lazy<AppearanceFamily[]> Families = new(() =>
     {
-        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "test-street"));
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "warm-stone"));
         Assert.Empty(read.Errors);
         return [.. read.Preset!.Families.Where(f => f.Body?.Apartment is not null)];
+    });
+
+    private static readonly Lazy<AppearanceFamily[]> TestStreetApartments = new(() =>
+    {
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "test-street"));
+        Assert.Empty(read.Errors);
+        return [.. read.Preset!.Families.Where(f =>
+            f.Id.StartsWith("corridor-apartments", StringComparison.Ordinal)
+            || f.Id.StartsWith("two-unit-apartments", StringComparison.Ordinal)
+            || f.Id.StartsWith("walkup-apartments", StringComparison.Ordinal)
+            || f.Id.StartsWith("detached-corridor", StringComparison.Ordinal)
+            || f.Id.StartsWith("detached-walkup", StringComparison.Ordinal)
+            || f.Id.StartsWith("detached-two-unit", StringComparison.Ordinal))];
     });
 
     private static AppearanceFamily Family(string id) => Families.Value.Single(f => f.Id == id);
@@ -154,5 +167,49 @@ public sealed class ApartmentBodyTests
         Assert.Contains(glass, p => Math.Abs(p.X) > 7f && p.Z > 7.5f);
         Assert.DoesNotContain(glass, p => Math.Abs(p.X) < 5f && p.Z > 8f - FamilyBodyBuilder.ForecourtMetres + .5f);
         Assert.Contains(glass, p => Math.Abs(p.X) < 5f && p.Z > 8f - FamilyBodyBuilder.ForecourtMetres - .5f);
+    }
+
+    [Fact]
+    public void Test_street_apartments_are_all_combinatorial_composed_with_valid_geometry()
+    {
+        Assert.Equal(48, TestStreetApartments.Value.Length);
+        foreach (AppearanceFamily family in TestStreetApartments.Value)
+        {
+            Assert.NotNull(family.Group);
+            ComposedBody composed = Assert.IsType<ComposedBody>(family.Body?.Composed);
+            Assert.True(composed.HasVariation, $"{family.Id} must declare combinatorial pools.");
+            Assert.Equal(8, composed.EffectiveVariantPool);
+
+            float frontage = (family.FrontageMetres!.Value.Low + family.FrontageMetres.Value.High) * .5f;
+            float depth = (family.DepthMetres!.Value.Low + family.DepthMetres.Value.High) * .5f;
+            int storeys = (int)family.Storeys!.Value.High;
+            bool detached = family.Patterns is { } patterns && Array.IndexOf(patterns, Borough.Core.Space.BlockPattern.Detached) >= 0;
+            AttachedSides attached = detached ? AttachedSides.None : AttachedSides.Left | AttachedSides.Right;
+
+            for (int v = 0; v < composed.EffectiveVariantPool; v++)
+            {
+                FamilyBodyMesh mesh = FamilyBodyBuilder.BuildComposed(family.Body!, frontage, depth, storeys, attached,
+                    corner: detached, ring: false, place: default, detail: FamilyBodyDetail.Near, variantIndex: v);
+                Assert.NotEmpty(mesh.Parts);
+                foreach ((_, ShellMesh part) in mesh.Parts)
+                {
+                    ReadOnlySpan<Vector3> p = part.Positions;
+                    ReadOnlySpan<int> idx = part.Indices;
+                    for (int t = 0; t < idx.Length; t += 3)
+                    {
+                        Vector3 winding = Vector3.Cross(p[idx[t + 2]] - p[idx[t]], p[idx[t + 1]] - p[idx[t]]);
+                        Assert.True(Vector3.Dot(winding, part.Normals[idx[t]]) > 0f, $"Inverted winding in {family.Id} v={v}");
+                    }
+
+                    if (!detached)
+                    {
+                        foreach (Vector3 pos in p)
+                        {
+                            Assert.InRange(pos.X, -(frontage / 2f) - 1e-3f, (frontage / 2f) + 1e-3f);
+                        }
+                    }
+                }
+            }
+        }
     }
 }

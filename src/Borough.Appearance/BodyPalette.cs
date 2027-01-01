@@ -194,7 +194,7 @@ public static class BodyInstanceData
             return BodyKindTag.Shop;
         }
 
-        if (body?.Workshop is not null)
+        if (body?.Workshop is not null || body?.Composed is { Industrial: true })
         {
             return BodyKindTag.Workshop;
         }

@@ -78,6 +78,7 @@ public static partial class FamilyBodyBuilder
                 break;
         }
 
+        EmitWideSockets(mesh, form, frontage, depth, storeys, seed);
         return mesh;
     }
 
@@ -259,6 +260,8 @@ public static partial class FamilyBodyBuilder
             var upper = new Face(face.Point(0f, Storey), face.Along, face.Outward);
             w.Facade(upper, width, height - Storey, [.. openings.Where(o => o.V >= Storey).Select(o => o with { V = o.V - Storey })],
                 s.Upper, s.Trim, door, s.Frame);
+            // Crisp horizontal flashing band where ground and upper cladding meet.
+            w.Slab(face, flushStart ? 0f : -.02f, flushEnd ? width : width + .02f, Storey - .045f, Storey + .045f, -.04f, 0f, s.Trim);
         }
         else
         {
@@ -273,6 +276,11 @@ public static partial class FamilyBodyBuilder
             w.Slab(face, a, b, h - .07f, h, Reveal - .06f, Reveal, s.Frame);
             w.Slab(face, a, a + .07f, v, h, Reveal - .06f, Reveal, s.Frame);
             w.Slab(face, b - .07f, b, v, h, Reveal - .06f, Reveal, s.Frame);
+            // Subtle upper drip header above framed openings.
+            if (h + .06f <= height)
+            {
+                w.Slab(face, a - .03f, b + .03f, h, h + .05f, -.04f, .02f, s.Trim);
+            }
         }
 
         w.Slab(face, flushStart ? 0f : -.02f, flushEnd ? width : width + .02f, 0f, .15f, -.03f, 0f, WidePlinth);
@@ -364,14 +372,30 @@ public static partial class FamilyBodyBuilder
                 {
                     if (o.Kind == OpeningKind.Door)
                     {
+                        // Entry threshold step; mid-century keeps its wide slab canopy while contemporary uses Blender EntryCanopyModern sockets.
+                        w.Slab(face, o.U - .10f, o.U + o.W + .10f, 0f, .15f, -.36f, 0f, WidePlinth);
                         if (!s.Contemporary) w.Slab(face, o.U - .4f, o.U + o.W + .4f, 2.5f, 2.62f, -1f, 0f, s.Trim);
-                        else if (k % 2 == 0) w.Slab(face, o.U - .3f, o.U + 1.95f, 2.62f, 2.72f, -.9f, 0f, s.Trim);
-                        else w.Slab(face, o.U - .85f, o.U + o.W + .3f, 2.62f, 2.72f, -.9f, 0f, s.Trim);
                     }
                     else if (s.Contemporary && o.V > Storey && o.H > 2.5f)
                     {
-                        w.Slab(face, o.U, o.U + o.W, o.V + .95f, o.V + 1f, -.08f, 0f, s.Frame);
+                        // Glazed Juliet balcony guardrail with top/bottom rails and vertical posts.
+                        w.Slab(face, o.U + .04f, o.U + o.W - .04f, o.V + .12f, o.V + .95f, -.07f, -.05f, "glass");
+                        w.Slab(face, o.U, o.U + o.W, o.V + .95f, o.V + 1.01f, -.09f, -.02f, s.Frame);
+                        w.Slab(face, o.U, o.U + o.W, o.V + .08f, o.V + .13f, -.09f, -.02f, s.Frame);
+                        w.Slab(face, o.U, o.U + .05f, o.V + .08f, o.V + 1.01f, -.09f, 0f, s.Frame);
+                        w.Slab(face, o.U + o.W - .05f, o.U + o.W, o.V + .08f, o.V + 1.01f, -.09f, 0f, s.Frame);
+                        if (o.W >= 2.2f)
+                        {
+                            float mid = o.U + (o.W * .5f);
+                            w.Slab(face, mid - .025f, mid + .025f, o.V + .08f, o.V + 1.01f, -.09f, -.02f, s.Frame);
+                        }
                     }
+                }
+
+                // Vertical rainwater downpipe at module boundaries on multi-storey street elevations.
+                if (storeys >= 2 && z0 < .1f && i > 0)
+                {
+                    w.Slab(face, -.035f, .035f, .15f, H - .05f, -.07f, 0f, s.Edges.Gutter);
                 }
 
                 if (s.Panels)
@@ -538,6 +562,15 @@ public static partial class FamilyBodyBuilder
             WideRow(w, top, n, width, -X, s.Y0 + back, s.Y1, 1, door: false, z0: lowH);
             w.Box(new Vector3(-X - .3f, s.Y0 + back - .4f, lowH + Storey), new Vector3(X + .3f, s.Y1 + .3f, lowH + Storey + .25f), s.Trim);
             w.Box(new Vector3(-X + .3f, s.Y0 + .1f, lowH + .5f), new Vector3(X - .3f, s.Y0 + .14f, lowH + 1.05f), "glass");
+            // Top handrail and vertical mullions along the setback terrace glass balustrade.
+            w.Box(new Vector3(-X + .25f, s.Y0 + .08f, lowH + 1.05f), new Vector3(X - .25f, s.Y0 + .16f, lowH + 1.11f), s.Frame);
+            int posts = Math.Max(2, (int)MathF.Ceiling(s.W / 3.2f));
+            for (int p = 0; p <= posts; p++)
+            {
+                float px = -X + .28f + ((s.W - .56f) * p / posts);
+                w.Box(new Vector3(px - .025f, s.Y0 + .08f, lowH + .45f), new Vector3(px + .025f, s.Y0 + .16f, lowH + 1.05f), s.Frame);
+            }
+
             for (int i = 1; i < n; i++)
             {
                 float x = -X + (i * width);

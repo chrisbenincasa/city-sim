@@ -118,7 +118,7 @@ public partial class Main
     }
 
     private static bool DrawsShops(FamilyBody? body) =>
-        body is not null && (body.Shopfront || body.Shop is not null || body.Midrise is { Shops: true });
+        body is not null && (body.Shopfront || body.Shop is not null || body.Midrise is { Shops: true } || body.Composed is { GroundShops: true });
 
     /// <returns>No setback where the Lot has no Street address.</returns>
     /// <param name="estate">A mansion's yard, which it draws whole: deep while that leaves the house its least depth, otherwise shallow.</param>

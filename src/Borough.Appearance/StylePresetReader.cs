@@ -738,8 +738,70 @@ public static class StylePresetReader
 
         private static readonly string[] ComposedBodyKeys =
         [
-            "plan", "roof", "facade", "corner", "articulation_metres", "ground_shops", "balconies", "clerestory",
+            "plan", "plans", "roof", "roofs", "facade", "facades", "corner", "corners",
+            "rhythm", "rhythms", "cladding_split", "variant_pool",
+            "articulation_metres", "ground_shops", "balconies", "clerestory", "industrial",
         ];
+
+        private static readonly Dictionary<string, PlanForm> PlanNames = new()
+        {
+            ["block"] = PlanForm.Block,
+            ["forecourt"] = PlanForm.Forecourt,
+            ["bay-projection"] = PlanForm.BayProjection,
+            ["setback-top"] = PlanForm.SetbackTop,
+            ["l-shape"] = PlanForm.LShape,
+            ["stepped-terrace"] = PlanForm.SteppedTerrace,
+            ["perimeter-ring"] = PlanForm.PerimeterRing,
+            ["podium-tower"] = PlanForm.PodiumTower,
+            ["recessed-porch"] = PlanForm.RecessedPorch,
+            ["rear-outshot"] = PlanForm.RearOutshot,
+            ["side-wing"] = PlanForm.SideWing,
+            ["staggered-row"] = PlanForm.StaggeredRow,
+            ["deep-outrigger"] = PlanForm.DeepOutrigger,
+        };
+
+        private static readonly Dictionary<string, ComposedRoof> RoofNames = new()
+        {
+            ["flat-parapet"] = ComposedRoof.FlatParapet,
+            ["side-gable"] = ComposedRoof.SideGable,
+            ["front-gable"] = ComposedRoof.FrontGable,
+            ["hipped"] = ComposedRoof.Hipped,
+            ["mansard"] = ComposedRoof.Mansard,
+            ["mono-pitch"] = ComposedRoof.MonoPitch,
+            ["butterfly"] = ComposedRoof.Butterfly,
+            ["sawtooth"] = ComposedRoof.Sawtooth,
+            ["setback-attic"] = ComposedRoof.SetbackAttic,
+            ["half-hip"] = ComposedRoof.HalfHip,
+            ["gambrel"] = ComposedRoof.Gambrel,
+            ["saltbox"] = ComposedRoof.Saltbox,
+        };
+
+        private static readonly Dictionary<string, FacadeStyle> FacadeNames = new()
+        {
+            ["punched-bay"] = FacadeStyle.PunchedBay,
+            ["ribbon-band"] = FacadeStyle.RibbonBand,
+            ["grid-frame"] = FacadeStyle.GridFrame,
+            ["shopfront-base"] = FacadeStyle.ShopfrontBase,
+            ["timber-batten"] = FacadeStyle.TimberBatten,
+            ["articulated-brick"] = FacadeStyle.ArticulatedBrick,
+        };
+
+        private static readonly Dictionary<string, CornerForm> CornerNames = new()
+        {
+            ["square"] = CornerForm.Square,
+            ["splay"] = CornerForm.Splay,
+            ["rounded"] = CornerForm.Rounded,
+            ["cantilever-balcony"] = CornerForm.CantileverBalcony,
+            ["turret"] = CornerForm.Turret,
+        };
+
+        private static readonly Dictionary<string, FacadeRhythm> RhythmNames = new()
+        {
+            ["symmetric"] = FacadeRhythm.Symmetric,
+            ["asymmetric-left"] = FacadeRhythm.AsymmetricLeft,
+            ["asymmetric-right"] = FacadeRhythm.AsymmetricRight,
+            ["wide-glazing"] = FacadeRhythm.WideGlazing,
+        };
 
         public FamilyBody? Body(Dictionary<string, FacadeRuleDef> facadeRules, Dictionary<string, RoofRuleDef> roofRules)
         {
@@ -942,7 +1004,7 @@ public static class StylePresetReader
                 foreach (string key in LowRiseBodyKeys)
                 {
                     if ((shopShape || workshopShape) && key == "pitch_degrees") continue;
-                    if (composedShape && key is "bay_metres" or "parapet_metres" or "gable_degrees") continue;
+                    if (composedShape && key is "bay_metres" or "parapet_metres" or "gable_degrees" or "pitch_degrees") continue;
                     if (_keys.TryGetValue(key, out KeyValueSyntax? refused))
                     {
                         Refuse(LineOf(refused), $"'{key}' is only valid for a block body.");
@@ -1055,85 +1117,124 @@ public static class StylePresetReader
 
         private ComposedBody? Composed()
         {
-            string? planName = Text("plan", required: true);
-            PlanForm? plan = planName switch
-            {
-                "block" => PlanForm.Block,
-                "forecourt" => PlanForm.Forecourt,
-                "bay-projection" => PlanForm.BayProjection,
-                "setback-top" => PlanForm.SetbackTop,
-                "l-shape" => PlanForm.LShape,
-                "stepped-terrace" => PlanForm.SteppedTerrace,
-                "perimeter-ring" => PlanForm.PerimeterRing,
-                "podium-tower" => PlanForm.PodiumTower,
-                _ => null,
-            };
-            if (planName is not null && plan is null)
-            {
-                Refuse(LineOf(_keys["plan"]), "'plan' must be \"block\", \"forecourt\", \"bay-projection\", \"setback-top\", \"l-shape\", \"stepped-terrace\", \"perimeter-ring\" or \"podium-tower\".");
-            }
+            (PlanForm plan, PlanForm[]? plans) = OneOrMany("plan", "plans", PlanNames, required: true, PlanForm.Block, out bool planOk);
+            (ComposedRoof roof, ComposedRoof[]? roofs) = OneOrMany("roof", "roofs", RoofNames, required: true, ComposedRoof.FlatParapet, out bool roofOk);
+            (FacadeStyle facade, FacadeStyle[]? facades) = OneOrMany("facade", "facades", FacadeNames, required: true, FacadeStyle.PunchedBay, out bool facadeOk);
+            (CornerForm corner, CornerForm[]? corners) = OneOrMany("corner", "corners", CornerNames, required: false, CornerForm.Square, out bool cornerOk);
+            (FacadeRhythm rhythm, FacadeRhythm[]? rhythms) = OneOrMany("rhythm", "rhythms", RhythmNames, required: false, FacadeRhythm.Symmetric, out bool rhythmOk);
 
-            string? roofName = Text("roof", required: true);
-            ComposedRoof? roof = roofName switch
+            string? splitName = Text("cladding_split", required: false);
+            CladdingSplit claddingSplit = CladdingSplit.None;
+            if (splitName is not null)
             {
-                "flat-parapet" => ComposedRoof.FlatParapet,
-                "side-gable" => ComposedRoof.SideGable,
-                "front-gable" => ComposedRoof.FrontGable,
-                "hipped" => ComposedRoof.Hipped,
-                "mansard" => ComposedRoof.Mansard,
-                "mono-pitch" => ComposedRoof.MonoPitch,
-                "butterfly" => ComposedRoof.Butterfly,
-                "sawtooth" => ComposedRoof.Sawtooth,
-                "setback-attic" => ComposedRoof.SetbackAttic,
-                _ => null,
-            };
-            if (roofName is not null && roof is null)
-            {
-                Refuse(LineOf(_keys["roof"]), "'roof' must be \"flat-parapet\", \"side-gable\", \"front-gable\", \"hipped\", \"mansard\", \"mono-pitch\", \"butterfly\", \"sawtooth\" or \"setback-attic\".");
-            }
-
-            string? facadeName = Text("facade", required: true);
-            FacadeStyle? facade = facadeName switch
-            {
-                "punched-bay" => FacadeStyle.PunchedBay,
-                "ribbon-band" => FacadeStyle.RibbonBand,
-                "grid-frame" => FacadeStyle.GridFrame,
-                "shopfront-base" => FacadeStyle.ShopfrontBase,
-                "timber-batten" => FacadeStyle.TimberBatten,
-                "articulated-brick" => FacadeStyle.ArticulatedBrick,
-                _ => null,
-            };
-            if (facadeName is not null && facade is null)
-            {
-                Refuse(LineOf(_keys["facade"]), "'facade' must be \"punched-bay\", \"ribbon-band\", \"grid-frame\", \"shopfront-base\", \"timber-batten\" or \"articulated-brick\".");
-            }
-
-            string? cornerName = Text("corner", required: false);
-            CornerForm corner = CornerForm.Square;
-            if (cornerName is not null)
-            {
-                CornerForm? parsedCorner = cornerName switch
+                CladdingSplit? parsedSplit = splitName switch
                 {
-                    "square" => CornerForm.Square,
-                    "splay" => CornerForm.Splay,
-                    "rounded" => CornerForm.Rounded,
-                    "cantilever-balcony" => CornerForm.CantileverBalcony,
-                    "turret" => CornerForm.Turret,
+                    "none" => CladdingSplit.None,
+                    "optional" => CladdingSplit.Optional,
+                    "always" => CladdingSplit.Always,
                     _ => null,
                 };
-                if (parsedCorner is null)
+                if (parsedSplit is null)
                 {
-                    Refuse(LineOf(_keys["corner"]), "'corner' must be \"square\", \"splay\", \"rounded\", \"cantilever-balcony\" or \"turret\".");
+                    Refuse(LineOf(_keys["cladding_split"]), "'cladding_split' must be \"none\", \"optional\" or \"always\".");
                 }
-                else corner = parsedCorner.Value;
+                else claddingSplit = parsedSplit.Value;
+            }
+
+            long? poolRaw = Integer("variant_pool", required: false, least: 1);
+            if (poolRaw > 64)
+            {
+                Refuse(LineOf(_keys["variant_pool"]), "'variant_pool' must be between 1 and 64.");
+            }
+
+            int variantPool = (int)(poolRaw ?? 8);
+            Bounds? pitch = Range("pitch_degrees");
+            if (pitch is { } p && (p.Low < 5 || p.High > 45))
+            {
+                Refuse(LineOf(_keys["pitch_degrees"]), "'pitch_degrees' must be [low, high] within 5 to 45 degrees.");
+            }
+
+            if (pitch is not null && _keys.ContainsKey("gable_degrees"))
+            {
+                Refuse(LineOf(_keys["pitch_degrees"]), "give 'gable_degrees' or 'pitch_degrees', not both.");
             }
 
             float articulation = Metres("articulation_metres", required: false, least: 8f) ?? 24f;
             bool groundShops = Boolean("ground_shops") ?? false;
             bool balconies = Boolean("balconies") ?? true;
             bool clerestory = Boolean("clerestory") ?? false;
-            if (plan is null || roof is null || facade is null) return null;
-            return new ComposedBody(plan.Value, roof.Value, facade.Value, corner, 28f, articulation, groundShops, balconies, clerestory);
+            bool industrial = Boolean("industrial") ?? false;
+            if (!planOk || !roofOk || !facadeOk || !cornerOk || !rhythmOk) return null;
+
+            float pitchMid = pitch is { } pr ? (pr.Low + pr.High) * .5f : 28f;
+            int pitchMin = pitch is { } pMin ? (int)pMin.Low : 0;
+            int pitchMax = pitch is { } pMax ? (int)pMax.High : 0;
+            bool hasSplit = claddingSplit == CladdingSplit.Always;
+            return new ComposedBody(
+                plan, roof, facade, corner, pitchMid, articulation, groundShops, balconies, clerestory,
+                Plans: plans,
+                Roofs: roofs,
+                Facades: facades,
+                Corners: corners,
+                Rhythm: rhythm,
+                Rhythms: rhythms,
+                PitchMinDegrees: pitchMin,
+                PitchMaxDegrees: pitchMax,
+                CladdingSplit: claddingSplit,
+                HasCladdingSplit: hasSplit,
+                VariantPool: variantPool,
+                Industrial: industrial);
+        }
+
+        private (T Single, T[]? Pool) OneOrMany<T>(string singular, string plural, Dictionary<string, T> allowed,
+            bool required, T fallback, out bool ok) where T : struct
+        {
+            bool hasOne = _keys.ContainsKey(singular);
+            bool hasMany = _keys.ContainsKey(plural);
+            if (hasOne && hasMany)
+            {
+                Refuse(LineOf(_keys[plural]), $"give '{singular}' or '{plural}', not both.");
+                ok = false;
+                return (fallback, null);
+            }
+
+            if (hasOne)
+            {
+                string? name = Text(singular, required: false);
+                if (name is null)
+                {
+                    ok = false;
+                    return (fallback, null);
+                }
+
+                if (allowed.TryGetValue(name, out T value))
+                {
+                    ok = true;
+                    return (value, null);
+                }
+
+                Refuse(LineOf(_keys[singular]), $"'{singular}' must be one of: {string.Join(", ", allowed.Keys)}.");
+                ok = false;
+                return (fallback, null);
+            }
+
+            if (hasMany)
+            {
+                int before = errors.Count;
+                T[]? values = Names(plural, allowed);
+                ok = errors.Count == before && values is { Length: > 0 };
+                return ok ? (values![0], values) : (fallback, null);
+            }
+
+            if (required)
+            {
+                Refuse(LineOf(table), $"'{singular}' or '{plural}' is required.");
+                ok = false;
+                return (fallback, null);
+            }
+
+            ok = true;
+            return (fallback, null);
         }
 
         private TerraceBody? Terrace(Bounds? inheritedPitch = null)

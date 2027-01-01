@@ -22,8 +22,9 @@ public sealed class Lane6PolishTests
     [Fact]
     public void GabledOriel_front_gable_verges_are_solid_3d_beams_with_outward_normals()
     {
-        StylePreset preset = TestStreet();
-        FamilyBody body = preset.Families.Single(f => f.Id == "shop-house-gabled-oriel").Body!;
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "warm-stone"));
+        Assert.Empty(read.Errors);
+        FamilyBody body = read.Preset!.Families.Single(f => f.Id == "shop-house-gabled-oriel").Body!;
         FamilyBodyMesh mesh = FamilyBodyBuilder.BuildShop(body, 18f, 14f, 3, AttachedSides.None, corner: false, seed: 5, run: 2);
 
         // Verify all triangles face outward and trim parts exist above eaves height (solid bargeboards).

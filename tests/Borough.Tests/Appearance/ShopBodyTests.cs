@@ -13,7 +13,7 @@ public sealed class ShopBodyTests
 
     private static readonly Lazy<AppearanceFamily[]> Families = new(() =>
     {
-        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "test-street"));
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "warm-stone"));
         Assert.Empty(read.Errors);
         return [.. read.Preset!.Families.Where(f => f.Body?.Shop is { } shop && !FamilyBodyBuilder.IsDetachedShop(shop.Form))];
     });
@@ -167,5 +167,87 @@ public sealed class ShopBodyTests
         Assert.Single(FamilyBodyBuilder.ShopUnits(4f));
         Assert.Equal(4, FamilyBodyBuilder.ShopUnits(24f).Length);
         Assert.Equal(24f, FamilyBodyBuilder.ShopUnits(24f)[^1].To);
+    }
+
+    [Fact]
+    public void Test_street_shops_and_workshops_are_all_combinatorial_composed_with_valid_geometry()
+    {
+        StylePresetResult read = StylePresetReader.Read(Path.Combine(AppContext.BaseDirectory, "Appearance", "test-street"));
+        Assert.Empty(read.Errors);
+        StylePreset preset = read.Preset!;
+
+        AppearanceFamily[] shopHouses = [.. preset.Families.Where(f => f.Id.StartsWith("shop-house-", StringComparison.Ordinal))];
+        AppearanceFamily[] detachedShops = [.. preset.Families.Where(f => f.Id.StartsWith("detached-shop-", StringComparison.Ordinal))];
+        AppearanceFamily[] workshops = [.. preset.Families.Where(f => f.Id.StartsWith("workshop-", StringComparison.Ordinal))];
+
+        Assert.Equal(9, shopHouses.Length);
+        Assert.Equal(7, detachedShops.Length);
+        Assert.Equal(5, workshops.Length);
+        Assert.DoesNotContain(preset.Families, f => f.Body?.Shop is not null);
+        Assert.DoesNotContain(preset.Families, f => f.Body?.Workshop is { Form: not WorkshopForm.PanelShed });
+
+        foreach (AppearanceFamily family in shopHouses.Concat(detachedShops))
+        {
+            Assert.NotNull(family.Body?.Composed);
+            Assert.True(family.Body!.Composed!.GroundShops);
+            Assert.True(family.Body.Shopfront);
+            Assert.Equal(8, family.Body.Composed.EffectiveVariantPool);
+            Assert.Equal(BodyKindTag.Shop, BodyInstanceData.KindTagOf(family.Kinds[0], family.Body));
+        }
+
+        foreach (AppearanceFamily family in workshops)
+        {
+            Assert.NotNull(family.Body?.Composed);
+            Assert.True(family.Body!.Composed!.Industrial);
+            Assert.False(family.Body.Composed.GroundShops);
+            Assert.Equal(8, family.Body.Composed.EffectiveVariantPool);
+            Assert.Equal(BodyKindTag.Workshop, BodyInstanceData.KindTagOf(family.Kinds[0], family.Body));
+        }
+
+        var wrong = new List<string>();
+        foreach (AppearanceFamily family in shopHouses.Concat(detachedShops).Concat(workshops))
+        {
+            bool isShop = !family.Body!.Composed!.Industrial;
+            bool isDetached = family.Id.StartsWith("detached-shop-", StringComparison.Ordinal);
+            float frontage = isDetached ? 28f : family.Body.Composed.Industrial ? 32f : 12f;
+            float depth = isDetached ? 20f : family.Body.Composed.Industrial ? 16f : 14f;
+            int storeys = family.Body.Composed.Industrial ? 2 : 3;
+            AttachedSides attached = isShop && !isDetached ? AttachedSides.Left : AttachedSides.None;
+
+            for (int v = 0; v < family.Body.Composed.EffectiveVariantPool; v++)
+            {
+                FamilyBodyMesh mesh = FamilyBodyBuilder.BuildComposed(
+                    family.Body, frontage, depth, storeys, attached, corner: isShop && !isDetached, variantIndex: v);
+
+                foreach ((string name, ShellMesh part) in mesh.Parts)
+                {
+                    ReadOnlySpan<Vector3> p = part.Positions;
+                    ReadOnlySpan<int> idx = part.Indices;
+                    for (int t = 0; t < idx.Length; t += 3)
+                    {
+                        Vector3 winding = Vector3.Cross(p[idx[t + 2]] - p[idx[t]], p[idx[t + 1]] - p[idx[t]]);
+                        if (Vector3.Dot(winding, part.Normals[idx[t]]) <= 0f)
+                        {
+                            wrong.Add($"{family.Id} v{v}: {name} inverted triangle at {p[idx[t]]}");
+                            break;
+                        }
+                    }
+                }
+
+                if (isShop)
+                {
+                    Assert.Contains(mesh.Sockets, s => s.Kind == BodySocketKind.ShopAwning);
+                }
+                else
+                {
+                    Assert.DoesNotContain(mesh.Sockets, s => s.Kind is BodySocketKind.ShopAwning or BodySocketKind.BladeSign
+                        or BodySocketKind.PorchGable or BodySocketKind.PorchVeranda or BodySocketKind.WindowBox
+                        or BodySocketKind.DormerGable or BodySocketKind.DormerShed
+                        or BodySocketKind.BayWindowCanted or BodySocketKind.BayWindowBox);
+                }
+            }
+        }
+
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong.Take(20)));
     }
 }

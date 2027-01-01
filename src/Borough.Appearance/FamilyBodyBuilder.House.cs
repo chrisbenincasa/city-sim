@@ -83,6 +83,7 @@ public static partial class FamilyBodyBuilder
                 break;
         }
 
+        EmitHouseSockets(mesh, house.Variant, frontage, depth, storeys, seed);
         return mesh;
     }
 
@@ -115,6 +116,8 @@ public static partial class FamilyBodyBuilder
         public float WingPitch;
         public int Side;
         public bool Dormer;
+        public bool Shutters;
+        public bool StringCourse;
 
         public static readonly string Plinth = Dressed("plinth", null, "9d988e");
 
@@ -159,6 +162,8 @@ public static partial class FamilyBodyBuilder
                 Frame = Dressed("frame", null, r.Pick(HouseFrames)),
                 WindowWidth = r.Range(1.0f, 1.3f),
                 End = Wall(),
+                Shutters = r.Chance(.45f),
+                StringCourse = r.Chance(.55f),
             };
 
             if (form == HouseVariant.Villa)
@@ -245,15 +250,23 @@ public static partial class FamilyBodyBuilder
         HousePlinth(w, s);
 
         float slope = MathF.Tan(s.Pitch * MathF.PI / 180f);
-        const float Eaves = .4f, Thick = .2f;
+        const float Eaves = .38f, Thick = .2f;
         float half = (W / 2f) + (Eaves / 2f), y = (D / 2f) + Eaves;
         float low = H - (Eaves * slope), top = H + (D / 2f * slope);
         ExtrudeX(w, s.Roof, [new(-y, low), new(0f, top), new(0f, top + Thick), new(-y, low + Thick)], -half, half);
         ExtrudeX(w, s.Roof, [new(0f, top), new(y, low), new(y, low + Thick), new(0f, top + Thick)], -half, half);
+        // Ridge cap, eaves gutters and gable bargeboards.
+        w.Box(new Vector3(-half, -.10f, top + Thick), new Vector3(half, .10f, top + Thick + .07f), s.Roof);
         foreach (float sign in (ReadOnlySpan<float>)[-1f, 1f])
         {
+            float ey = sign * y;
+            w.Box(new Vector3(-half, ey - (sign > 0f ? 0f : .08f), low - .08f),
+                new Vector3(half, ey + (sign > 0f ? .08f : 0f), low + .06f), s.Trim);
             float gx = sign * W / 2f;
             Shape(w, s.End, [new(gx, -D / 2f, H), new(gx, D / 2f, H), new(gx, 0f, top)], new Vector3(sign, 0f, 0f));
+            // Corner rainwater downpipes on street side.
+            float px = sign * ((W / 2f) - .14f);
+            w.Box(new Vector3(px - .04f, (-D / 2f) - .09f, PlinthHeight), new Vector3(px + .04f, -D / 2f, low), s.Trim);
         }
 
         float Roof(float distance) => top + Thick - (MathF.Abs(distance) * slope);
@@ -268,10 +281,15 @@ public static partial class FamilyBodyBuilder
                     new(-edge, H - .3f), new(edge, H - .3f), new(edge, Roof(edge) + .25f),
                     new(0f, Roof(0f) + .25f), new(-edge, Roof(edge) + .25f),
                 ], x - .15f, x + .15f);
-                w.Box(new Vector3(x - .45f, .4f, Roof(.9f) - .6f), new Vector3(x + .45f, 1.3f, Roof(0f) + 1.1f), s.Stack);
+                Chimney(w, s, x, .85f, .9f, .9f, Roof(.9f) - .6f, Roof(0f) + 1.1f);
             }
 
             x += s.Modules[i].Width;
+        }
+
+        if (s.Modules.Count == 1)
+        {
+            Chimney(w, s, W * .22f, .45f, .8f, .8f, Roof(.85f) - .5f, Roof(0f) + 1.0f);
         }
     }
 
@@ -309,7 +327,7 @@ public static partial class FamilyBodyBuilder
             }
 
             float stack = cx + (width * .18f);
-            w.Box(new Vector3(stack - .4f, D * .15f, H + (rise * .4f)), new Vector3(stack + .4f, (D * .15f) + .8f, top + 1f), s.Stack);
+            Chimney(w, s, stack, (D * .15f) + .4f, .8f, .8f, H + (rise * .4f), top + 1f);
             x += width;
         }
 
@@ -385,7 +403,7 @@ public static partial class FamilyBodyBuilder
 
         foreach (float sx in (ReadOnlySpan<float>)[(-W / 2f) + (W * .28f), (W / 2f) - (W * .28f)])
         {
-            w.Box(new Vector3(sx - .45f, cy - .45f, ridge - 1.2f), new Vector3(sx + .45f, cy + .45f, ridge + 1.1f), s.Stack);
+            Chimney(w, s, sx, cy, .9f, .9f, ridge - 1.2f, ridge + 1.1f);
         }
 
         HousePlinth(w, s);
@@ -471,6 +489,20 @@ public static partial class FamilyBodyBuilder
     private static void HousePlinth(Writer w, HouseLook s) =>
         w.Box(new Vector3((-s.W / 2f) - .05f, (-s.D / 2f) - .05f, 0f), new Vector3((s.W / 2f) + .05f, (s.D / 2f) + .05f, PlinthHeight), HouseLook.Plinth);
 
+    /// <summary>A masonry chimney stack with a corbelled trim cap and paired chimney pots.</summary>
+    private static void Chimney(Writer w, HouseLook s, float cx, float cy, float wx, float wy, float z0, float z1)
+    {
+        float hx = wx * .5f, hy = wy * .5f;
+        w.Box(new Vector3(cx - hx, cy - hy, z0), new Vector3(cx + hx, cy + hy, z1), s.Stack);
+        w.Box(new Vector3(cx - hx - .06f, cy - hy - .06f, z1), new Vector3(cx + hx + .06f, cy + hy + .06f, z1 + .10f), s.Trim);
+        foreach (float offset in (ReadOnlySpan<float>)[-.18f, .18f])
+        {
+            float px = wx >= wy ? cx + offset : cx;
+            float py = wx >= wy ? cy : cy + offset;
+            w.Box(new Vector3(px - .10f, py - .10f, z1 + .10f), new Vector3(px + .10f, py + .10f, z1 + .42f), s.Roof);
+        }
+    }
+
     /// <summary>A wall with its openings, split at the first floor where the ground storey is brick.</summary>
     private static void Elevation(Writer w, HouseLook s, Face face, float width, List<Opening> openings, string wall, string door, float? height = null)
     {
@@ -484,6 +516,56 @@ public static partial class FamilyBodyBuilder
         else
         {
             w.Facade(face, width, h, openings, wall, s.Trim, door, s.Frame);
+        }
+
+        // Architectural trim: perimeter window frames, sash meeting rails, header lintels, optional shutters,
+        // door surrounds/transoms/thresholds, and floor-level string courses.
+        bool isStreet = face.Outward.Y < -.99f;
+        if (h > Storey + .1f && (s.Ground is not null || s.StringCourse))
+        {
+            w.Slab(face, 0f, width, Storey - .06f, Storey + .06f, -.05f, 0f, s.Trim);
+        }
+
+        foreach (Opening o in openings)
+        {
+            float a = o.U, b = o.U + o.W, v = o.V, top = o.V + o.H;
+            if (o.Kind == OpeningKind.Window)
+            {
+                // Perimeter sash frame inside the reveal.
+                w.Slab(face, a, b, v, v + .06f, Reveal - .05f, Reveal, s.Frame);
+                w.Slab(face, a, b, top - .06f, top, Reveal - .05f, Reveal, s.Frame);
+                w.Slab(face, a, a + .06f, v, top, Reveal - .05f, Reveal, s.Frame);
+                w.Slab(face, b - .06f, b, v, top, Reveal - .05f, Reveal, s.Frame);
+                // Horizontal sash meeting rail.
+                float midV = v + (o.H * .52f);
+                w.Slab(face, a + .05f, b - .05f, midV - .025f, midV + .025f, Reveal - .05f, Reveal, s.Frame);
+                // Projecting stone/trim lintel header above the opening.
+                w.Slab(face, a - .06f, b + .06f, top, top + .12f, -.05f, .02f, s.Trim);
+                // Traditional painted shutters on street windows where wall space allows.
+                if (isStreet && s.Shutters && o.W <= 1.4f && a >= .38f && width - b >= .38f)
+                {
+                    bool clearLeft = !openings.Exists(other => other != o && MathF.Abs(other.V - o.V) < 1f && other.U + other.W > a - .36f && other.U < a);
+                    bool clearRight = !openings.Exists(other => other != o && MathF.Abs(other.V - o.V) < 1f && other.U < b + .36f && other.U + other.W > b);
+                    if (clearLeft && clearRight)
+                    {
+                        w.Slab(face, a - .32f, a - .02f, v + .02f, top - .02f, -.04f, 0f, door);
+                        w.Slab(face, b + .02f, b + .32f, v + .02f, top - .02f, -.04f, 0f, door);
+                    }
+                }
+            }
+            else if (o.Kind == OpeningKind.Door)
+            {
+                // Door jambs, architrave header, transom fanlight and stone threshold step.
+                w.Slab(face, a - .08f, a, v, top + .12f, -.04f, .02f, s.Trim);
+                w.Slab(face, b, b + .08f, v, top + .12f, -.04f, .02f, s.Trim);
+                w.Slab(face, a - .08f, b + .08f, top, top + .14f, -.06f, .02f, s.Trim);
+                w.Slab(face, a + .04f, b - .04f, top - .38f, top - .33f, Reveal - .03f, Reveal + .04f, s.Frame);
+                w.Slab(face, a + .05f, b - .05f, top - .33f, top - .04f, Reveal + .01f, Reveal + .04f, "glass");
+                if (isStreet && v > .05f)
+                {
+                    w.Slab(face, a - .12f, b + .12f, 0f, v, -.36f, 0f, HouseLook.Plinth);
+                }
+            }
         }
     }
 
