@@ -3,12 +3,14 @@ using Borough.Core.Entities;
 using Borough.Core.Input;
 using Borough.Core.Invariants;
 using Borough.Core.Movement;
+using Borough.Core.Persistence;
 using Borough.Core.Quantities;
 using Borough.Core.Rules;
 using Borough.Core.Space;
 using Borough.Core.Tables;
 using Borough.Formats;
 using Borough.Tests.Golden;
+using Borough.Tests.Persistence;
 using Xunit.Abstractions;
 
 namespace Borough.Tests.Movement;
@@ -511,5 +513,361 @@ public sealed class SegmentVolumeTests(ITestOutputHelper output)
         Assert.True(
             ticksWithTraffic > 1,
             "no Tick but one had traffic on it, so every drive completed in the Tick it started.");
+    }
+
+    // ---- TripFate.Stranded on bulldozed Segments ------------------------------------------------
+
+    [Fact]
+    public void Bulldozing_an_occupied_segment_strands_its_vehicles_and_conserves_traffic()
+    {
+        Simulation simulation = Start(Rules(100, congestion: true), 4_000);
+        World world = simulation.World;
+
+        int occupied = Rows.NoSlot;
+        (int Column, int Row, StreetAxis Axis) edge = default;
+
+        for (int tick = 0; tick < 512 && occupied == Rows.NoSlot; tick++)
+        {
+            simulation.Step(new TickInput([], rulesetHash: 0));
+            (occupied, edge) = FirstOccupiedStreet(world);
+        }
+
+        Assert.NotEqual(Rows.NoSlot, occupied);
+
+        List<int> citizensOnSegment = CitizensOnSegment(world, occupied);
+        Assert.NotEmpty(citizensOnSegment);
+
+        simulation.Trips.Drain();
+
+        simulation.Step(new TickInput([Bulldoze(world, edge)], rulesetHash: 0));
+
+        Assert.Equal(0, simulation.CommandsRefused);
+        Assert.Equal(Driving(world), TotalVolume(world));
+        WorldInvariants.TrafficIsConserved(world, world.Invariants);
+        WorldInvariants.ParkingOccupancyIsConserved(world, world.Invariants);
+        world.Invariants.RunEndOfRun(world);
+
+        TripActivity activity = simulation.Trips.Drain();
+        Assert.True(
+            activity.Stranded.Sum >= citizensOnSegment.Count,
+            $"expected at least {citizensOnSegment.Count} stranded Trips, got {activity.Stranded.Sum}.");
+
+        foreach (int citizen in citizensOnSegment)
+        {
+            Assert.Equal(TripFate.Stranded, (TripFate)world.Citizens.LastTripFate[citizen]);
+            Assert.False(IsLiveTraveller(world, citizen));
+        }
+
+        for (int tick = 0; tick < 64; tick++)
+        {
+            simulation.Step(new TickInput([], rulesetHash: 0));
+            Assert.Equal(Driving(world), TotalVolume(world));
+            WorldInvariants.TrafficIsConserved(world, world.Invariants);
+            WorldInvariants.ParkingOccupancyIsConserved(world, world.Invariants);
+        }
+
+        world.Invariants.RunEndOfRun(world);
+    }
+
+    [Fact]
+    public void Bulldozing_an_upcoming_segment_strands_the_vehicle_on_entry_and_conserves_traffic()
+    {
+        Simulation simulation = Start(Rules(100, congestion: true), 4_000);
+        World world = simulation.World;
+
+        int targetCitizen = Rows.NoSlot;
+        (int Column, int Row, StreetAxis Axis) upcomingEdge = default;
+
+        for (int tick = 0; tick < 512 && targetCitizen == Rows.NoSlot; tick++)
+        {
+            simulation.Step(new TickInput([], rulesetHash: 0));
+            (targetCitizen, upcomingEdge) = FirstDriverWithUpcomingStreet(world);
+        }
+
+        Assert.NotEqual(Rows.NoSlot, targetCitizen);
+
+        simulation.Trips.Drain();
+
+        // Bulldoze the upcoming Segment while the driver is still on a distinct live Segment.
+        simulation.Step(new TickInput([Bulldoze(world, upcomingEdge)], rulesetHash: 0));
+
+        Assert.Equal(0, simulation.CommandsRefused);
+        Assert.Equal(Driving(world), TotalVolume(world));
+        WorldInvariants.TrafficIsConserved(world, world.Invariants);
+
+        long strandedTotal = simulation.Trips.Drain().Stranded.Sum;
+        bool finished = !IsLiveTraveller(world, targetCitizen);
+
+        for (int tick = 0; tick < 256 && !finished; tick++)
+        {
+            simulation.Step(new TickInput([], rulesetHash: 0));
+            Assert.Equal(Driving(world), TotalVolume(world));
+            WorldInvariants.TrafficIsConserved(world, world.Invariants);
+            WorldInvariants.ParkingOccupancyIsConserved(world, world.Invariants);
+            strandedTotal += simulation.Trips.Drain().Stranded.Sum;
+            finished = !IsLiveTraveller(world, targetCitizen);
+        }
+
+        Assert.True(finished, "the driver whose upcoming Segment was bulldozed never resolved.");
+        Assert.Equal(TripFate.Stranded, (TripFate)world.Citizens.LastTripFate[targetCitizen]);
+        Assert.True(strandedTotal >= 1, "TripActivity.Stranded did not record the stranded Trip.");
+        world.Invariants.RunEndOfRun(world);
+    }
+
+    [Fact]
+    public void Bulldozing_the_first_segment_of_a_drive_leg_during_the_opening_walk_strands_cleanly()
+    {
+        Simulation simulation = Start(Rules(100, congestion: true), 4_000);
+        World world = simulation.World;
+
+        int targetCitizen = Rows.NoSlot;
+        (int Column, int Row, StreetAxis Axis) driveHeadEdge = default;
+
+        // Run up to two Days so drivers park away from home and have multi-Tick opening walk Legs.
+        for (int tick = 0; tick < 2 * Ticks.PerDay && targetCitizen == Rows.NoSlot; tick++)
+        {
+            simulation.Step(new TickInput([], rulesetHash: 0));
+            (targetCitizen, driveHeadEdge) = FirstWalkerHeadingToCarStreet(world);
+        }
+
+        Assert.NotEqual(Rows.NoSlot, targetCitizen);
+
+        simulation.Trips.Drain();
+
+        simulation.Step(new TickInput([Bulldoze(world, driveHeadEdge)], rulesetHash: 0));
+        Assert.Equal(0, simulation.CommandsRefused);
+        WorldInvariants.TrafficIsConserved(world, world.Invariants);
+        WorldInvariants.ParkingOccupancyIsConserved(world, world.Invariants);
+
+        long strandedTotal = simulation.Trips.Drain().Stranded.Sum;
+        bool finished = !IsLiveTraveller(world, targetCitizen);
+
+        for (int tick = 0; tick < 256 && !finished; tick++)
+        {
+            simulation.Step(new TickInput([], rulesetHash: 0));
+            Assert.Equal(Driving(world), TotalVolume(world));
+            WorldInvariants.TrafficIsConserved(world, world.Invariants);
+            WorldInvariants.ParkingOccupancyIsConserved(world, world.Invariants);
+            strandedTotal += simulation.Trips.Drain().Stranded.Sum;
+            finished = !IsLiveTraveller(world, targetCitizen);
+        }
+
+        Assert.True(finished, "the driver whose drive Leg start was bulldozed never resolved.");
+        Assert.Equal(TripFate.Stranded, (TripFate)world.Citizens.LastTripFate[targetCitizen]);
+        Assert.True(world.Citizens.ParkedIn[targetCitizen].Equals(default));
+        Assert.True(strandedTotal >= 1, "TripActivity.Stranded did not record the stranded Trip.");
+        world.Invariants.RunEndOfRun(world);
+    }
+
+    [Fact]
+    public void Stranded_bulldoze_preserves_save_reload_equivalence()
+    {
+        Ruleset rules = Rules(100, congestion: true);
+        Simulation control = Start(rules, 4_000);
+        World controlWorld = control.World;
+
+        int occupied = Rows.NoSlot;
+        (int Column, int Row, StreetAxis Axis) edge = default;
+        int stepsToOccupied = 0;
+
+        for (int tick = 0; tick < 512 && occupied == Rows.NoSlot; tick++)
+        {
+            control.Step(new TickInput([], rulesetHash: 0));
+            stepsToOccupied++;
+            (occupied, edge) = FirstOccupiedStreet(controlWorld);
+        }
+
+        Assert.NotEqual(Rows.NoSlot, occupied);
+
+        Simulation subject = Start(rules, 4_000);
+        for (int i = 0; i < stepsToOccupied - 1; i++)
+        {
+            subject.Step(new TickInput([], rulesetHash: 0));
+        }
+
+        var file = new MemorySave();
+        subject.SaveAtEndOfTick(file);
+        subject.Step(new TickInput([], rulesetHash: 0));
+
+        World reloaded = SaveFile.Read(file, rules, out SaveHeader header);
+        var resumed = new Simulation(reloaded, header.Key);
+
+        Assert.Equal(controlWorld.HashState(), reloaded.HashState());
+
+        Command bulldoze = Bulldoze(controlWorld, edge);
+        control.Step(new TickInput([bulldoze], rulesetHash: 0));
+        resumed.Step(new TickInput([bulldoze], rulesetHash: 0));
+
+        Assert.Equal(controlWorld.HashState(), reloaded.HashState());
+
+        for (int tick = 0; tick < 32; tick++)
+        {
+            control.Step(new TickInput([], rulesetHash: 0));
+            resumed.Step(new TickInput([], rulesetHash: 0));
+            Assert.Equal(controlWorld.HashState(), reloaded.HashState());
+        }
+
+        controlWorld.Invariants.RunEndOfRun(controlWorld);
+        reloaded.Invariants.RunEndOfRun(reloaded);
+    }
+
+    private static Command Bulldoze(World world, (int Column, int Row, StreetAxis Axis) edge)
+    {
+        BlockLattice lattice = world.Roads.Streets.Lattice;
+        return new Command(
+            CommandKind.Connect,
+            new Tiles(lattice.EdgeOf(edge.Column)),
+            new Tiles(lattice.EdgeOf(edge.Row)),
+            new ConnectPayload(edge.Axis, ConnectAction.Bulldoze, RoadKind.Street).Encode());
+    }
+
+    private static List<int> CitizensOnSegment(World world, int segmentSlot)
+    {
+        var citizens = new List<int>();
+        TravellerTable travellers = world.Travellers;
+        RouteHopTable hops = world.RouteHops;
+        RoadSegmentTable segments = world.Roads.Segments;
+
+        for (int slot = 0; slot < travellers.Rows.SlotCount; slot++)
+        {
+            if (!travellers.Rows.IsLive(slot))
+            {
+                continue;
+            }
+
+            int hop = travellers.CurrentHop[slot];
+            if (hop != Rows.NoSlot
+                && segments.Rows.TryResolve(hops.Segment[hop], out int seg)
+                && seg == segmentSlot
+                && world.Citizens.Rows.TryResolve(travellers.Citizen[slot], out int citizen))
+            {
+                citizens.Add(citizen);
+            }
+        }
+
+        return citizens;
+    }
+
+    private static bool IsLiveTraveller(World world, int citizen)
+    {
+        Handle<Citizen> handle = world.Citizens.Rows.At(citizen);
+        for (int slot = 0; slot < world.Travellers.Rows.SlotCount; slot++)
+        {
+            if (world.Travellers.Rows.IsLive(slot) && world.Travellers.Citizen[slot] == handle)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static (int Citizen, (int Column, int Row, StreetAxis Axis) Edge) FirstDriverWithUpcomingStreet(
+        World world)
+    {
+        TravellerTable travellers = world.Travellers;
+        RouteHopTable hops = world.RouteHops;
+        RoadSegmentTable segments = world.Roads.Segments;
+
+        for (int slot = 0; slot < travellers.Rows.SlotCount; slot++)
+        {
+            if (!travellers.Rows.IsLive(slot))
+            {
+                continue;
+            }
+
+            int hop = travellers.CurrentHop[slot];
+            if (hop == Rows.NoSlot || !segments.Rows.TryResolve(hops.Segment[hop], out int currentSeg))
+            {
+                continue;
+            }
+
+            int nextHop = hops.Next[hop] - 1;
+            if (nextHop < 0 || !segments.Rows.TryResolve(hops.Segment[nextHop], out int nextSeg)
+                || nextSeg == currentSeg)
+            {
+                continue;
+            }
+
+            if (TryFindLatticeEdge(world, nextSeg, out (int Column, int Row, StreetAxis Axis) edge)
+                && world.Citizens.Rows.TryResolve(travellers.Citizen[slot], out int citizen))
+            {
+                return (citizen, edge);
+            }
+        }
+
+        return (Rows.NoSlot, default);
+    }
+
+    private static (int Citizen, (int Column, int Row, StreetAxis Axis) Edge) FirstWalkerHeadingToCarStreet(
+        World world)
+    {
+        TravellerTable travellers = world.Travellers;
+        LegTable legs = world.Legs;
+        RouteHopTable hops = world.RouteHops;
+        RoadSegmentTable segments = world.Roads.Segments;
+
+        for (int slot = 0; slot < travellers.Rows.SlotCount; slot++)
+        {
+            if (!travellers.Rows.IsLive(slot))
+            {
+                continue;
+            }
+
+            int currentLeg = travellers.CurrentLeg[slot];
+            if ((TravelMode)legs.Mode[currentLeg] != TravelMode.Foot)
+            {
+                continue;
+            }
+
+            int nextEncoded = legs.Next[currentLeg];
+            if (nextEncoded == 0)
+            {
+                continue;
+            }
+
+            int driveLeg = nextEncoded - 1;
+            if ((TravelMode)legs.Mode[driveLeg] != TravelMode.Car)
+            {
+                continue;
+            }
+
+            int headHop = legs.RouteHead[driveLeg] - 1;
+            if (headHop < 0 || !segments.Rows.TryResolve(hops.Segment[headHop], out int seg))
+            {
+                continue;
+            }
+
+            if (TryFindLatticeEdge(world, seg, out (int Column, int Row, StreetAxis Axis) edge)
+                && world.Citizens.Rows.TryResolve(travellers.Citizen[slot], out int citizen))
+            {
+                return (citizen, edge);
+            }
+        }
+
+        return (Rows.NoSlot, default);
+    }
+
+    private static bool TryFindLatticeEdge(
+        World world, int segmentSlot, out (int Column, int Row, StreetAxis Axis) edge)
+    {
+        StreetGrid streets = world.Roads.Streets;
+        for (int row = 0; row < streets.Span; row++)
+        {
+            for (int column = 0; column < streets.Span; column++)
+            {
+                foreach (StreetAxis axis in (StreetAxis[])[StreetAxis.East, StreetAxis.North])
+                {
+                    if (streets.SegmentOn(column, row, axis) == segmentSlot)
+                    {
+                        edge = (column, row, axis);
+                        return true;
+                    }
+                }
+            }
+        }
+
+        edge = default;
+        return false;
     }
 }

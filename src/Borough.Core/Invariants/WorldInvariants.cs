@@ -137,8 +137,8 @@ public static class WorldInvariants
     /// <para>
     /// <b>Each Segment direction must also equal the vehicles whose current hop is on it.</b> The
     /// city-wide sums alone pass a +1 on one Segment offset by a −1 on another. A hop on a bulldozed
-    /// Segment is skipped in the tally, as <c>TripEngine.Enter</c> and <c>Leave</c> skip it, so only
-    /// the sums see that vehicle.
+    /// Segment is skipped in the per-Segment tally, so any live vehicle whose Segment disappeared
+    /// without being stranded by <c>TripEngine</c> fails the city-wide sum check.
     /// </para>
     /// </remarks>
     internal static void TrafficIsConserved(World world, InvariantRegistry report)

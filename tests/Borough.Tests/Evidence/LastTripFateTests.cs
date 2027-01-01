@@ -38,13 +38,9 @@ using CitizenEvidence = Borough.Core.Evidence.CitizenEvidence;
 /// a quarter of one.
 /// </para>
 /// <para>
-/// ⚠ <b><c>TripFate.Stranded</c> is produced by no production site in the build</b>, which is why
-/// <see cref="Every_fate_the_engine_produces_reaches_the_citizen"/> covers three Fates and
-/// <see cref="A_fate_the_engine_cannot_produce_still_reaches_the_citizen"/> covers the fourth through
-/// the door. 5b-bis task 8 read <c>trips stranded</c> as 0 over 100,000 Ticks and filed it as
-/// unexercised; it is stronger than that — <c>TripEngine.cs:563</c> says in its own comment that the
-/// Fate <i>"is a question for whoever builds <c>TripFate.Stranded</c>"</i>. <c>adr/0070</c>'s
-/// <b>unbuilt</b> class, and the door is tested rather than the absent producer.
+/// All four <see cref="TripFate"/> outcomes are now produced by <c>TripEngine</c> (including
+/// <see cref="TripFate.Stranded"/> when a Segment is bulldozed under a live vehicular Traveller),
+/// so <see cref="Every_fate_the_engine_produces_reaches_the_citizen"/> exercises all four end-to-end.
 /// </para>
 /// </remarks>
 public sealed class LastTripFateTests
@@ -55,9 +51,9 @@ public sealed class LastTripFateTests
     /// <remarks>
     /// <para>
     /// The load-bearing test, and it is a <c>[Theory]</c> because <b>one Fate proves nothing about the
-    /// others</b>: the three are written at three structurally different places, two inside
-    /// <c>TripEngine.Start</c> before a Traveller exists and one in <c>AdvanceTravellers</c> after it
-    /// has been freed. A mechanism wired at one of the three passes a single-Fate test.
+    /// others</b>: the four are written at structurally different places — two inside
+    /// <c>TripEngine.Start</c> before a Traveller exists, and two inside <c>AdvanceTravellers</c>
+    /// when a Traveller completes or is stranded by a bulldozed Segment.
     /// </para>
     /// <para>
     /// <b>Each row drives the engine rather than the door</b> — a real <c>TripEngine.Start</c> on a
@@ -70,6 +66,7 @@ public sealed class LastTripFateTests
     [InlineData(TripFate.Completed)]
     [InlineData(TripFate.NoRouteFound)]
     [InlineData(TripFate.ExceededCommuteBudget)]
+    [InlineData(TripFate.Stranded)]
     public void Every_fate_the_engine_produces_reaches_the_citizen(TripFate expected)
     {
         (Simulation simulation, int citizen) = CityProducing(expected);
@@ -272,11 +269,58 @@ public sealed class LastTripFateTests
         TripFate.Completed => Completed(),
         TripFate.NoRouteFound => NoRoute(),
         TripFate.ExceededCommuteBudget => OverBudget(),
-        _ => throw new ArgumentOutOfRangeException(
-            nameof(fate),
-            fate,
-            "no production site in the build writes this Fate. See the file's remarks."),
+        TripFate.Stranded => Stranded(),
+        _ => throw new ArgumentOutOfRangeException(nameof(fate), fate, "unhandled TripFate."),
     };
+
+    /// <summary>A driving journey whose current Street Segment is bulldozed mid-flight.</summary>
+    private static (Simulation Simulation, int Citizen) Stranded()
+    {
+        string toml = File.ReadAllText(GoldenFixtures.RulesetPath)
+            + "\n[households]\ncar_ownership_percent = 100\n"
+            + "\n[traffic]\nalpha_percent = 15\nbeta = 4\nclamp_percent = 400\n";
+        RulesetLoadResult parsed = RulesetLoader.Parse(toml, "stranded.toml");
+        Assert.True(parsed.Ok, parsed.Describe());
+
+        InputLogBuilder builder = new(
+            GoldenFixtures.Seed, new WorldConfiguration(4_000), GoldenFixtures.RulesetHash);
+        Simulation simulation = Replay.Start(builder.Build(), parsed.Ruleset!);
+        simulation.Step(new TickInput(
+            [new Command(CommandKind.Populate, default, default)], rulesetHash: 0));
+
+        World world = simulation.World;
+        RoadSegmentTable segments = world.Roads.Segments;
+        RouteHopTable hops = world.RouteHops;
+        TravellerTable travellers = world.Travellers;
+
+        for (int tick = 0; tick < 512; tick++)
+        {
+            simulation.Step(TickInput.Empty);
+
+            for (int slot = 0; slot < travellers.Rows.SlotCount; slot++)
+            {
+                if (!travellers.Rows.IsLive(slot))
+                {
+                    continue;
+                }
+
+                int hop = travellers.CurrentHop[slot];
+                if (hop == Rows.NoSlot
+                    || !segments.Rows.TryResolve(hops.Segment[hop], out int seg)
+                    || !world.Citizens.Rows.TryResolve(travellers.Citizen[slot], out int citizen))
+                {
+                    continue;
+                }
+
+                world.RoadEditor.RemoveStreet(seg);
+                simulation.Step(TickInput.Empty);
+                return (simulation, citizen);
+            }
+        }
+
+        Assert.Fail("no vehicular Traveller appeared within 512 Ticks to strand.");
+        return (simulation, Rows.NoSlot);
+    }
 
     /// <summary>A journey that runs to its end, in the generated city.</summary>
     private static (Simulation Simulation, int Citizen) Completed()
