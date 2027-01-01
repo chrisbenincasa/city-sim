@@ -216,6 +216,23 @@ public sealed class RuleEngine
 
         _tickDue += _dueCount;
 
+        // Flush on-duty labour for Businesses with a due Rule before Phase 2 (Decide) opens, so
+        // read-only Decide sees up-to-date labour Bin levels without mutating world state.
+        if (_world.Rules.Jobs.LabourPerDay > 0)
+        {
+            for (int i = 0; i < _dueCount; i++)
+            {
+                Handle<Business> business = _world.RuleInstances.Business[_due[i]];
+                if (!business.IsNone
+                    && _world.Businesses.Rows.TryResolve(business, out int b)
+                    && _world.Businesses.OnDutyLabourRate[b] > 0)
+                {
+                    WorkAccrual.FlushBusinessLabour(_world, b, tick, tick);
+                    WorkAccrual.SyncLabourWake(_world, b, tick);
+                }
+            }
+        }
+
         // Ensure derived market and service-allowance indices are fresh before Phase 2 opens,
         // including for benchmark/test harnesses that invoke CollectDue + Evaluate directly.
         _world.Markets.Ensure(_world);

@@ -1666,11 +1666,12 @@ public sealed class Simulation
         // Phase 4 is one of adr/0037's two double-buffered tables, and neither the buffering nor the
         // measurement that would justify it exists.
         _trips.Advance(tick);
+        _commutes.ReturnLateArrivals(tick);
         PayrollStarting?.Invoke(tick);
 #if PAYROLL_ATTRIBUTION
-        WorkSchedule.AccrueMeasured(_world, tick, PayrollMeasuring?.Invoke(tick));
+        WorkAccrual.StepMoveMeasured(_world, tick, PayrollMeasuring?.Invoke(tick));
 #else
-        WorkSchedule.Accrue(_world, tick);
+        WorkAccrual.StepMove(_world, tick);
 #endif
     }
 

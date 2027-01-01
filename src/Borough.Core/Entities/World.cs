@@ -1217,15 +1217,6 @@ public sealed partial class World
     /// <summary>Derived doubly-linked set of resolved Trips awaiting release.</summary>
     public DerivedSlotSet EndedTrips { get; } = new();
 
-    /// <summary>Derived doubly-linked set of dead-handle CivicTable rows awaiting Phase 4 retirement.</summary>
-    public DerivedSlotSet PendingCivicRetire { get; } = new();
-
-    /// <summary>Derived doubly-linked set of dead-handle FamilyCareTable rows awaiting Phase 4 retirement.</summary>
-    public DerivedSlotSet PendingFamilyCareRetire { get; } = new();
-
-    /// <summary>Derived doubly-linked set of dead-handle ShoppingTable rows awaiting Phase 4 retirement.</summary>
-    public DerivedSlotSet PendingShoppingRetire { get; } = new();
-
     /// <summary>Derived two-level bitset of active ShoppingTable rows (<c>Stage != 0</c>).</summary>
     public DerivedSlotBitset ShoppingActive { get; } = new();
 
@@ -1245,23 +1236,78 @@ public sealed partial class World
     /// <summary>Derived two-level bitset of Citizens not yet registered in <see cref="CivicTable"/>.</summary>
     public DerivedSlotBitset UnregisteredCivic { get; } = new();
 
-    /// <summary>Derived two-level bitset of Citizens currently with <see cref="CitizenActivity.AtWork"/>.</summary>
-    public DerivedSlotBitset AtWorkCitizens { get; } = new();
+    /// <summary>Derived two-level timing wheel for Citizen shift-duty edges (<see cref="CitizenTable.ShiftEdgeAt"/>).</summary>
+    public TwoLevelWheel<DerivedWheelBuckets> ShiftEdgeWheel { get; } = new(
+        new DerivedWheelBuckets(EventWheel.Size),
+        new DerivedWheelBuckets(EventWheel.CoarseDays));
 
-    /// <summary>Updates <see cref="CitizenTable.Activity"/> and keeps <see cref="AtWorkCitizens"/> in sync.</summary>
+    /// <summary>Derived two-level timing wheel for Business labour-Bin waiter wakes (<see cref="BusinessTable.LabourWakeAt"/>).</summary>
+    public TwoLevelWheel<DerivedWheelBuckets> LabourWakeWheel { get; } = new(
+        new DerivedWheelBuckets(EventWheel.Size),
+        new DerivedWheelBuckets(EventWheel.CoarseDays));
+
+    private int[] _shiftEdgeScratch = new int[64];
+    private int[] _labourWakeScratch = new int[64];
+    private ulong _moveAccruedTickPlusOne;
+    private int[] _lateWorkArrivals = new int[16];
+    private int _lateWorkArrivalCount;
+
+    /// <summary>Cargo lost when Households retire mid-shopping, drained into <see cref="ShoppingReading.Lost"/>.</summary>
+    internal long LostShoppingCargo { get; set; }
+
+    internal int[] ShiftEdgeScratch => _shiftEdgeScratch;
+    internal int[] LabourWakeScratch => _labourWakeScratch;
+
+    internal int DrainShiftEdges(Ticks tick) =>
+        ShiftEdgeWheel.DrainDue(tick, Citizens.ShiftEdgeNext.Span, ref _shiftEdgeScratch);
+
+    internal int DrainLabourWake(Ticks tick) =>
+        LabourWakeWheel.DrainDue(tick, Businesses.LabourWakeNext.Span, ref _labourWakeScratch);
+
+    internal void MarkMoveAccrued(Ticks tick) => _moveAccruedTickPlusOne = tick.Raw + 1;
+
+    /// <summary>
+    /// Exclusive Tick horizon up to which attendance accrual has completed: <see cref="Tick"/> before
+    /// Phase 4's accrual boundary, and <see cref="Tick"/> + 1 afterwards until <see cref="Advance"/>.
+    /// </summary>
+    internal Ticks CurrentAccrualHorizon =>
+        _moveAccruedTickPlusOne == Tick.Raw + 1 ? new Ticks(Tick.Raw + 1) : Tick;
+
+    internal void NoteLateWorkArrival(int citizenSlot)
+    {
+        if (_lateWorkArrivalCount == _lateWorkArrivals.Length)
+        {
+            Array.Resize(ref _lateWorkArrivals, checked(_lateWorkArrivals.Length * 2));
+        }
+
+        _lateWorkArrivals[_lateWorkArrivalCount++] = citizenSlot;
+    }
+
+    internal int TakeLateWorkArrivals(ref int[] destination)
+    {
+        int count = _lateWorkArrivalCount;
+        if (count == 0) { return 0; }
+
+        if (destination.Length < count)
+        {
+            int size = destination.Length == 0 ? 16 : destination.Length;
+            while (size < count) { size = checked(size * 2); }
+            Array.Resize(ref destination, size);
+        }
+
+        _lateWorkArrivals.AsSpan(0, count).CopyTo(destination);
+        _lateWorkArrivalCount = 0;
+        return count;
+    }
+
+    /// <summary>Updates <see cref="CitizenTable.Activity"/> and syncs event-driven wage and labour accrual.</summary>
     internal void SetCitizenActivity(int citizenSlot, CitizenActivity activity)
     {
         var previous = (CitizenActivity)Citizens.Activity[citizenSlot];
-        Citizens.Activity[citizenSlot] = (byte)activity;
+        if (previous == activity) { return; }
 
-        if (previous != CitizenActivity.AtWork && activity == CitizenActivity.AtWork)
-        {
-            AtWorkCitizens.Add(citizenSlot);
-        }
-        else if (previous == CitizenActivity.AtWork && activity != CitizenActivity.AtWork)
-        {
-            AtWorkCitizens.Remove(citizenSlot);
-        }
+        Citizens.Activity[citizenSlot] = (byte)activity;
+        WorkAccrual.OnCitizenActivityChanged(this, citizenSlot, previous, activity);
     }
 
     /// <summary>Derived FIFO doubly-linked queue over <see cref="CareHistoryTable"/> ordered by monotonic id.</summary>
@@ -1313,6 +1359,12 @@ public sealed partial class World
             CivicRoutineWheel.CarryOver(previousTick, Tick, Civic.RoutineAt.Span, Civic.RoutineNext.Span);
         }
 
+        if (Rules.Jobs.LabourPerDay > 0)
+        {
+            ShiftEdgeWheel.CarryOver(previousTick, Tick, Citizens.ShiftEdgeAt.Span, Citizens.ShiftEdgeNext.Span);
+            LabourWakeWheel.CarryOver(previousTick, Tick, Businesses.LabourWakeAt.Span, Businesses.LabourWakeNext.Span);
+        }
+
         if (Tick.Raw % (ulong)Ticks.PerDay != 0UL)
         {
             return;
@@ -1325,6 +1377,12 @@ public sealed partial class World
             CivicProgressWheel.CascadeDue(Tick, Civic.ProgressAt.Span, Civic.ProgressNext.Span);
             CivicRoutineWheel.CascadeDue(Tick, Civic.RoutineAt.Span, Civic.RoutineNext.Span);
         }
+
+        if (Rules.Jobs.LabourPerDay > 0)
+        {
+            ShiftEdgeWheel.CascadeDue(Tick, Citizens.ShiftEdgeAt.Span, Citizens.ShiftEdgeNext.Span);
+            LabourWakeWheel.CascadeDue(Tick, Businesses.LabourWakeAt.Span, Businesses.LabourWakeNext.Span);
+        }
     }
 
     /// <summary>Restores ascending slot order on any dirty derived buckets/sets at the Tick boundary.</summary>
@@ -1334,13 +1392,14 @@ public sealed partial class World
         TravellerWheel.Fine.Order(Travellers.WheelNext);
         TravellerWheel.Coarse.Order(Travellers.WheelNext);
         EndedTrips.Order(Trips.EndedPrev, Trips.EndedNext);
-        PendingCivicRetire.Order(Civic.RetirePrev, Civic.RetireNext);
-        PendingFamilyCareRetire.Order(FamilyCare.RetirePrev, FamilyCare.RetireNext);
-        PendingShoppingRetire.Order(Shopping.RetirePrev, Shopping.RetireNext);
         CivicProgressWheel.Fine.Order(Civic.ProgressNext);
         CivicProgressWheel.Coarse.Order(Civic.ProgressNext);
         CivicRoutineWheel.Fine.Order(Civic.RoutineNext);
         CivicRoutineWheel.Coarse.Order(Civic.RoutineNext);
+        ShiftEdgeWheel.Fine.Order(Citizens.ShiftEdgeNext);
+        ShiftEdgeWheel.Coarse.Order(Citizens.ShiftEdgeNext);
+        LabourWakeWheel.Fine.Order(Businesses.LabourWakeNext);
+        LabourWakeWheel.Coarse.Order(Businesses.LabourWakeNext);
     }
 
     /// <summary>
@@ -1668,6 +1727,8 @@ public sealed partial class World
         }
 
         // Every refusal has run by here, so what follows cannot leave the world half-migrated.
+        WorkAccrual.FlushBeforeAdopt(this, now);
+
         ImmigrationRuleset outside = Rules.Immigration;
 
         Layers.Adopt(rules.Layers);
@@ -1743,6 +1804,8 @@ public sealed partial class World
         // Shift start band is per kind and the Shift length band is [jobs]', so retuning either
         // moves the standing city's departures -- adr/0064's disposition, on a third axis.
         Commutes.Rebuild(Citizens, Buildings, Businesses, rules, Key);
+        RebuildLabourOwners();
+        WorkAccrual.ResetAfterAdopt(this, now);
         ServiceAllowanceIndex.Invalidate();
 
         RulesetTrail.Record(now, contentHash, cost);
@@ -4577,6 +4640,8 @@ public sealed partial class World
         {
             Commutes.Add(Citizens, Buildings, Businesses, Rules, Key, worker);
         }
+
+        WorkAccrual.OnBusinessPremised(this, slot);
     }
 
     /// <summary>
@@ -4651,6 +4716,8 @@ public sealed partial class World
     public void DestroyBusiness(Handle<Business> business)
     {
         int slot = Businesses.Rows.Resolve(business);
+
+        WorkAccrual.ClearBusinessLabour(this, slot, flushWorkersWages: true);
 
         if (Businesses.IsUnpremised(slot))
         {
@@ -4824,22 +4891,58 @@ public sealed partial class World
             Members.Remove(householdSlot, slot);
         }
 
+        // Before unlisting so employer labour is flushed and removed while Workplace still resolves.
+        WorkAccrual.DetachCitizen(this, slot, flushWages: false);
+
         // And off the employer's list, for the reason the member list is unlinked: a freed row still
         // threaded into a live list is what Invariant.NoFreedRowIsStillLinked exists to catch, and
         // the next allocation of this slot would be inserted into a list it is already in.
         Unlist(slot);
 
         UnregisteredCivic.Remove(slot);
-        AtWorkCitizens.Remove(slot);
 
         int civicEncoded = Citizens.CivicRow[slot];
         if (civicEncoded != 0)
         {
             Citizens.CivicRow[slot] = 0;
-            PendingCivicRetire.Add(civicEncoded - 1, Civic.RetirePrev, Civic.RetireNext);
+            FreeCivicRow(civicEncoded - 1, Tick);
         }
 
         Citizens.Rows.Free(citizen);
+    }
+
+    /// <summary>Unlinks a <see cref="CivicTable"/> row from every derived wheel/index and frees it.</summary>
+    internal void FreeCivicRow(
+        int row, Ticks tick, bool alreadyPoppedProgress = false, bool alreadyPoppedRoutine = false)
+    {
+        if (!Civic.Rows.IsLive(row)) { return; }
+
+        var stage = (VisitStage)Civic.Stage[row];
+        CivicOccupancy.OnStageOrProviderChanged(this, stage, Civic.Provider[row], VisitStage.None, default);
+        CivicActive.Remove(row);
+
+        if (Rules.Care.Runs)
+        {
+            if (!alreadyPoppedProgress && Civic.ProgressAt[row].Raw != 0)
+            {
+                Span<int> next = Civic.ProgressNext.Span;
+                if (!CivicProgressWheel.DisarmByDay(row, tick, Civic.ProgressAt[row], next))
+                {
+                    CivicProgressWheel.Disarm(row, Civic.ProgressAt[row], next);
+                }
+            }
+
+            if (!alreadyPoppedRoutine && stage == VisitStage.None && Civic.RoutineAt[row].Raw != 0)
+            {
+                Span<int> next = Civic.RoutineNext.Span;
+                if (!CivicRoutineWheel.DisarmByDay(row, tick, Civic.RoutineAt[row], next))
+                {
+                    CivicRoutineWheel.Disarm(row, Civic.RoutineAt[row], next);
+                }
+            }
+        }
+
+        Civic.Rows.Free(Civic.Rows.At(row));
     }
 
     /// <summary>
@@ -4929,14 +5032,39 @@ public sealed partial class World
         if (familyCareEncoded != 0)
         {
             Households.FamilyCareRow[slot] = 0;
-            PendingFamilyCareRetire.Add(familyCareEncoded - 1, FamilyCare.RetirePrev, FamilyCare.RetireNext);
+            int f = familyCareEncoded - 1;
+            if (FamilyCare.Rows.IsLive(f))
+            {
+                for (int p = FamilyCare.KnownHead[f] - 1; p >= 0;)
+                {
+                    int next = KnownClinics.Next[p] - 1;
+                    KnownClinics.Rows.Free(KnownClinics.Rows.At(p));
+                    p = next;
+                }
+
+                FamilyCare.Rows.Free(FamilyCare.Rows.At(f));
+            }
         }
 
         int shoppingEncoded = Households.ShoppingRow[slot];
         if (shoppingEncoded != 0)
         {
             Households.ShoppingRow[slot] = 0;
-            PendingShoppingRetire.Add(shoppingEncoded - 1, Shopping.RetirePrev, Shopping.RetireNext);
+            int s = shoppingEncoded - 1;
+            if (Shopping.Rows.IsLive(s))
+            {
+                LostShoppingCargo += Shopping.Cargo[s];
+                ShoppingActive.Remove(s);
+
+                for (int p = Shopping.ProviderHead[s] - 1; p >= 0;)
+                {
+                    int next = KnownShops.Next[p] - 1;
+                    KnownShops.Rows.Free(KnownShops.Rows.At(p));
+                    p = next;
+                }
+
+                Shopping.Rows.Free(Shopping.Rows.At(s));
+            }
         }
 
         // The balance Bin goes with the Household, because a Bin nothing points at is a row nothing
@@ -5531,15 +5659,10 @@ public sealed partial class World
         // method -- which is a list of columns -- cannot reach them.
         Commutes.Rebuild(Citizens, Buildings, Businesses, Rules, Key);
 
-        AtWorkCitizens.Clear();
-        for (int slot = 0; slot < Citizens.Rows.SlotCount; slot++)
-        {
-            if (Citizens.Rows.IsLive(slot)
-                && (CitizenActivity)Citizens.Activity[slot] == CitizenActivity.AtWork)
-            {
-                AtWorkCitizens.Add(slot);
-            }
-        }
+        _moveAccruedTickPlusOne = 0;
+        _lateWorkArrivalCount = 0;
+        RebuildLabourOwners();
+        WorkAccrual.RebuildLabourDerived(this, Tick);
 
         TravellerWheel.Fine.Clear(Travellers.WheelNext);
         TravellerWheel.Coarse.ClearHeaders();
@@ -5564,7 +5687,6 @@ public sealed partial class World
         RebuildCivicDerived();
 
         Households.FamilyCareRow.Span.Clear();
-        PendingFamilyCareRetire.Clear(FamilyCare.RetirePrev, FamilyCare.RetireNext);
         for (int row = 0; row < FamilyCare.Rows.SlotCount; row++)
         {
             if (!FamilyCare.Rows.IsLive(row))
@@ -5576,14 +5698,9 @@ public sealed partial class World
             {
                 Households.FamilyCareRow[hhSlot] = row + 1;
             }
-            else
-            {
-                PendingFamilyCareRetire.Add(row, FamilyCare.RetirePrev, FamilyCare.RetireNext);
-            }
         }
 
         Households.ShoppingRow.Span.Clear();
-        PendingShoppingRetire.Clear(Shopping.RetirePrev, Shopping.RetireNext);
         ShoppingActive.Clear();
         for (int row = 0; row < Shopping.Rows.SlotCount; row++)
         {
@@ -5595,10 +5712,6 @@ public sealed partial class World
             if (Households.Rows.TryResolve(Shopping.Household[row], out int hhSlot))
             {
                 Households.ShoppingRow[hhSlot] = row + 1;
-            }
-            else
-            {
-                PendingShoppingRetire.Add(row, Shopping.RetirePrev, Shopping.RetireNext);
             }
 
             if (Shopping.Stage[row] != 0)
@@ -5614,11 +5727,25 @@ public sealed partial class World
         _accessStale = false;
     }
 
+    private void RebuildLabourOwners()
+    {
+        Bins.LabourOwner.Span.Clear();
+        for (int slot = 0; slot < Businesses.Rows.SlotCount; slot++)
+        {
+            if (!Businesses.Rows.IsLive(slot)) { continue; }
+
+            Handle<Bin> bin = LabourBinOf(slot);
+            if (!bin.IsNone)
+            {
+                Bins.LabourOwner[Bins.Rows.Resolve(bin)] = slot + 1;
+            }
+        }
+    }
+
     /// <summary>Rebuilds all Civic derived indices, wheels, occupancy counters and CareHistory FIFO.</summary>
     internal void RebuildCivicDerived()
     {
         Citizens.CivicRow.Span.Clear();
-        PendingCivicRetire.Clear(Civic.RetirePrev, Civic.RetireNext);
         CivicActive.Clear();
         CivicProgressWheel.Fine.Clear(Civic.ProgressNext);
         CivicProgressWheel.Coarse.ClearHeaders();
@@ -5658,10 +5785,6 @@ public sealed partial class World
                         CivicRoutineWheel.ArmByDay(row, Tick, Civic.RoutineAt[row], Civic.RoutineNext.Span);
                     }
                 }
-            }
-            else
-            {
-                PendingCivicRetire.Add(row, Civic.RetirePrev, Civic.RetireNext);
             }
         }
 
@@ -6584,6 +6707,8 @@ public sealed partial class World
     {
         int slot = Businesses.Rows.Resolve(business);
 
+        WorkAccrual.ClearBusinessLabour(this, slot, flushWorkersWages: false);
+
         if (Buildings.Rows.TryResolve(Businesses.Building[slot], out int buildingSlot))
         {
             // Rescanned from the front after every removal, which is UnfitOccupant's note and its
@@ -7463,6 +7588,11 @@ public sealed partial class World
             DeclaredCapacity(Buildings.Kind[premisesSlot], resource));
 
         AppendOwnerBin(Businesses.BinHead, Businesses.BinTail, slot, handle);
+
+        if (Rules.Family(resource) == ResourceFamily.Labour)
+        {
+            Bins.LabourOwner[Bins.Rows.Resolve(handle)] = slot + 1;
+        }
 
         // A seller appeared, so the market index is out of date. ⚠ Here and not in FitBusiness,
         // which is where it was first written: that runs whenever ANY Business takes premises, and
@@ -9003,6 +9133,7 @@ public sealed partial class World
         int slot = Citizens.Rows.Resolve(citizen);
         int buildingSlot = Businesses.Rows.Resolve(workplace);
 
+        WorkAccrual.DetachCitizen(this, slot, flushWages: false);
         Unlist(slot);
 
         // ⚠ Order: unroster, then rewrite, then roster. Both commute phases are computed from the
@@ -9015,7 +9146,7 @@ public sealed partial class World
         Citizens.CommuteFailedSince[slot] = Ticks.Zero;
         Citizens.EarnedWage[slot] = 0;
         Citizens.WageRemainder[slot] = 0;
-        Citizens.LabourRemainder[slot] = 0;
+        Citizens.ShiftAccruedAt[slot] = default;
         Citizens.PlannedCommute[slot] = plannedCommute;
         Citizens.Employment[slot] = (byte)EmploymentState.Employed;
 
@@ -9047,6 +9178,7 @@ public sealed partial class World
 
         Workers.InsertOrdered(buildingSlot, slot);
         Commutes.Add(Citizens, Buildings, Businesses, Rules, Key, slot);
+        WorkAccrual.OnCitizenEmployed(this, slot);
     }
 
     /// <summary>
@@ -9169,6 +9301,15 @@ public sealed partial class World
         if (outbound)
         {
             TimeOutboundCommute(citizenSlot, arrived);
+
+            if (arrived
+                && Citizens.Rows.IsLive(citizenSlot)
+                && (CitizenActivity)Citizens.Activity[citizenSlot] == CitizenActivity.AtWork
+                && Movement.ShiftSchedule.Runs(this)
+                && !Movement.ShiftSchedule.AwayTime(this, citizenSlot, Tick))
+            {
+                NoteLateWorkArrival(citizenSlot);
+            }
         }
     }
 
@@ -9246,6 +9387,7 @@ public sealed partial class World
     {
         int slot = Citizens.Rows.Resolve(citizen);
 
+        WorkAccrual.DetachCitizen(this, slot, flushWages: false);
         Unlist(slot);
 
         // Off the commute roster too, and before the handle is cleared, for DestroyBuilding's reason:
@@ -9257,7 +9399,7 @@ public sealed partial class World
         Citizens.CommuteFailedSince[slot] = Ticks.Zero;
         Citizens.EarnedWage[slot] = 0;
         Citizens.WageRemainder[slot] = 0;
-        Citizens.LabourRemainder[slot] = 0;
+        Citizens.ShiftAccruedAt[slot] = default;
 
         // Back to concluding nothing rather than to a refusal. A Citizen whose employer was demolished
         // or went bankrupt has not been turned down by anybody, and the next occasion that looks at
@@ -9613,6 +9755,15 @@ public sealed partial class World
             return 0;
         }
 
+        int labourOwner = Bins.LabourOwner[bin];
+        if (labourOwner != 0)
+        {
+            int businessSlot = labourOwner - 1;
+            Ticks horizon = CurrentAccrualHorizon;
+            WorkAccrual.FlushBusinessLabour(this, businessSlot, horizon, tick);
+            WorkAccrual.SyncLabourWake(this, businessSlot, horizon);
+        }
+
         long discarded = Expiries.Shift(row, shelfLife.Cycles, today);
 
         if (discarded > 0)
@@ -9711,6 +9862,15 @@ public sealed partial class World
         RuleInstances.Blocked[slot] = blocking;
 
         Waiters(blocking).Append(binSlot, slot);
+
+        if (blocking == Blocking.Supply)
+        {
+            int labourOwner = Bins.LabourOwner[binSlot];
+            if (labourOwner != 0)
+            {
+                WorkAccrual.SyncLabourWake(this, labourOwner - 1, CurrentAccrualHorizon);
+            }
+        }
     }
 
     /// <summary>

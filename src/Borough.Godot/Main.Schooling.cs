@@ -168,7 +168,7 @@ public partial class Main
         }
 
         BusinessKindDefinition trade = _world.Rules.BusinessKind(_world.Businesses.Kind[job]);
-        long graded = WorkSchedule.Graded(_world, citizen, trade.WagePerDay);
+        long graded = WorkAccrual.Graded(_world, citizen, trade.WagePerDay);
         string wants = trade.RequiresTier > 0 ? $", which wants Tier {trade.RequiresTier}" : string.Empty;
 
         return $"Works at Business {_world.Businesses.Rows.IdAt(job)}{wants}."

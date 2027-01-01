@@ -17,7 +17,6 @@ public sealed class ShoppingEngine
     private readonly CommuteEngine _commutes;
     private ulong[] _order = [];
     private int[] _active = [];
-    private int[] _retireScratch = new int[64];
 
     // Per good: a summed-area table of the Cells holding a Building with a tenant that stocks it,
     // keyed by World.SellerTopologyVersion so it rebuilds only when seller topology changes.
@@ -47,18 +46,9 @@ public sealed class ShoppingEngine
 
     public void Step(Ticks tick)
     {
-        _reading = default;
-
-        int retiredCount = _world.PendingShoppingRetire.DrainOrdered(
-            State.RetirePrev, State.RetireNext, ref _retireScratch);
-        for (int i = 0; i < retiredCount; i++)
-        {
-            int row = _retireScratch[i];
-            if (State.Rows.IsLive(row) && !_world.Households.Rows.TryResolve(State.Household[row], out _))
-            {
-                Retire(row);
-            }
-        }
+        long retiredLost = _world.LostShoppingCargo;
+        _world.LostShoppingCargo = 0;
+        _reading = new ShoppingReading(0, 0, 0, 0, 0, retiredLost);
 
         int activeCount = _world.ShoppingActive.Count;
         if (_active.Length < activeCount)
@@ -141,7 +131,7 @@ public sealed class ShoppingEngine
             if ((_world.Rules.DeclaresLifeStages && _world.Citizens.Age[member] == 0)
                 || CivicEngine.TooIllToWork(_world, member)
                 || (CitizenActivity)_world.Citizens.Activity[member] != CitizenActivity.AtHome) { continue; }
-            if (!severe && WorkSchedule.OnDuty(_world, member, tick)) { continue; }
+            if (!severe && ShiftSchedule.OnDuty(_world, member, tick)) { continue; }
             citizen = member; break;
         }
         if (citizen < 0) { return; }
@@ -202,7 +192,7 @@ public sealed class ShoppingEngine
         ulong phase = tick.Raw % Ticks.PerDay;
         ulong until = ((ulong)departure + Ticks.PerDay - phase) % Ticks.PerDay;
         Ticks next = tick + new Ticks(until);
-        return !WorkSchedule.DepartsToday(_world, citizen, next) || until > cost.ToTicksFloor().Raw * 2 + 2;
+        return !ShiftSchedule.DepartsToday(_world, citizen, next) || until > cost.ToTicksFloor().Raw * 2 + 2;
     }
 
     private void Discover(int row, int home, int citizen, Ticks tick)
@@ -553,13 +543,4 @@ public sealed class ShoppingEngine
 
     private int RetryTicks() => _world.Rules.Shopping.Runs ? _world.Rules.Shopping.RetryTicks : Ticks.PerDay;
     private static long Min(long a, long b) => a < b ? a : b;
-
-    private void Retire(int row)
-    {
-        _reading = _reading with { Lost = _reading.Lost + State.Cargo[row] };
-        _world.ShoppingActive.Remove(row);
-        for (int p = State.ProviderHead[row] - 1; p >= 0;)
-        { int next = Known.Next[p] - 1; Known.Rows.Free(Known.Rows.At(p)); p = next; }
-        State.Rows.Free(State.Rows.At(row));
-    }
 }

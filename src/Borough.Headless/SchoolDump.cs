@@ -612,7 +612,7 @@ internal static class SchoolDump
 
             BusinessKindDefinition trade = world.Rules.BusinessKind(businesses.Kind[job]);
 
-            wageSum[earnerTier] += WorkSchedule.Graded(world, slot, trade.WagePerDay);
+            wageSum[earnerTier] += WorkAccrual.Graded(world, slot, trade.WagePerDay);
             wageCount[earnerTier]++;
         }
 

@@ -31,7 +31,7 @@ internal static class ShoppingDump
             {
                 if (world.Citizens.Rows.IsLive(c)
                     && (CitizenActivity)world.Citizens.Activity[c] == CitizenActivity.AtWork
-                    && Borough.Core.Movement.WorkSchedule.OnDuty(world, c, new Ticks(tick))) { attended++; }
+                    && Borough.Core.Movement.ShiftSchedule.OnDuty(world, c, new Ticks(tick))) { attended++; }
             }
             if ((tick + 1) % Ticks.PerDay == 0 || tick + 1 == options.Ticks)
             {

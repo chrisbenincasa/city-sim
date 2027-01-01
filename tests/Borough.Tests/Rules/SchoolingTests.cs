@@ -17,7 +17,7 @@ namespace Borough.Tests.Rules;
 /// <remarks>
 /// <para>
 /// <b>No test of any of this existed before this file.</b> The mechanism landed across
-/// <c>SchoolingEngine</c>, <c>EmploymentEngine.Progress</c>, <c>WorkSchedule.Graded</c> and three new
+/// <c>SchoolingEngine</c>, <c>EmploymentEngine.Progress</c>, <c>WorkAccrual.Graded</c> and three new
 /// <c>Ruleset</c> records with nothing in the suite watching any of it.
 /// </para>
 /// <para>
@@ -531,7 +531,7 @@ public sealed class SchoolingTests
         """;
 
     /// <summary>
-    /// <see cref="WorkSchedule.Graded"/> applies the tier percentage first and the experience
+    /// <see cref="WorkAccrual.Graded"/> applies the tier percentage first and the experience
     /// premium second: a Tier 1 Citizen with no experience earns exactly the posted rate, and a
     /// Tier 2 Citizen at the experience ceiling earns 160% of it plus the full 40% premium on TOP of
     /// that 160%, not on top of the posted rate.
@@ -553,13 +553,13 @@ public sealed class SchoolingTests
         world.Citizens.SkillTier[slot] = 1;
         world.Citizens.Experience[slot] = 0;
 
-        Assert.Equal(posted, WorkSchedule.Graded(world, slot, posted));
+        Assert.Equal(posted, WorkAccrual.Graded(world, slot, posted));
 
         world.Citizens.SkillTier[slot] = 2;
         world.Citizens.Experience[slot] = 2048;
 
         // 10,000 * 160% = 16,000; 16,000 * 140% (the full 40% premium) = 22,400.
-        Assert.Equal(22_400, WorkSchedule.Graded(world, slot, posted));
+        Assert.Equal(22_400, WorkAccrual.Graded(world, slot, posted));
     }
 
     // =================================================================================================

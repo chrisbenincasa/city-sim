@@ -61,33 +61,9 @@ public sealed class DerivedRebuildAuditTests
     }
 
     [Fact]
-    public void External_at_work_and_civic_occupancy_indices_rebuild_after_corruption()
+    public void External_civic_occupancy_and_active_rosters_rebuild_after_corruption()
     {
-        World world = Stepped(512);
-        var expectedAtWork = new List<int>();
-        foreach (int slot in world.AtWorkCitizens.WalkOrdered())
-        {
-            expectedAtWork.Add(slot);
-        }
-
-        Assert.NotEmpty(expectedAtWork);
-        ulong hashBefore = world.HashState();
-
-        world.AtWorkCitizens.Clear();
-        Assert.Equal(0, world.AtWorkCitizens.Count);
-
-        world.RebuildDerived();
-
-        var rebuiltAtWork = new List<int>();
-        foreach (int slot in world.AtWorkCitizens.WalkOrdered())
-        {
-            rebuiltAtWork.Add(slot);
-        }
-
-        Assert.Equal(expectedAtWork, rebuiltAtWork);
-        Assert.Equal(hashBefore, world.HashState());
-
-        // Also verify CivicOccupancy counters and HealthBuildings rebuild identically after corruption.
+        // Verify CivicOccupancy counters and HealthBuildings rebuild identically after corruption.
         World care = new(16, Shipped("care.toml"));
         Handle<Lot> lot = care.Lots.Create(new Tiles(1), new Tiles(2), zone: 1);
         Handle<Building> hospital = care.Buildings.Create(care.Lots, lot, kind: 4);
@@ -111,7 +87,7 @@ public sealed class DerivedRebuildAuditTests
         Assert.Equal(1, care.CivicOccupancy.Count(hospitalSlot, VisitStage.Inpatient));
         Assert.Contains(hospitalSlot, care.CivicOccupancy.HealthBuildings(care).ToArray());
 
-        // Verify all 4 remaining DerivedSlotBitset rosters rebuild identically after Clear.
+        // Verify all 4 DerivedSlotBitset rosters rebuild identically after Clear.
         World movement = PendingMovement();
         int[] expectedTravellers = ToArray(movement.LiveTravellers);
         Assert.Equal(2, expectedTravellers.Length);
@@ -122,7 +98,10 @@ public sealed class DerivedRebuildAuditTests
 
         World shopping = PendingCivicAndShopping();
         int[] expectedShopping = ToArray(shopping.ShoppingActive);
-        Assert.Equal(3, expectedShopping.Length);
+        Assert.Equal(2, expectedShopping.Length);
+        Assert.Equal(2, shopping.Civic.Rows.LiveCount);
+        Assert.Equal(2, shopping.FamilyCare.Rows.LiveCount);
+        Assert.Equal(2, shopping.Shopping.Rows.LiveCount);
         shopping.ShoppingActive.Clear();
         Assert.Equal(0, shopping.ShoppingActive.Count);
         shopping.RebuildDerived();
@@ -210,28 +189,31 @@ public sealed class DerivedRebuildAuditTests
         Handle<Lot> lot = world.Lots.Create(new Tiles(1), new Tiles(2), zone: 1);
         Handle<Building> home = world.Buildings.Create(world.Lots, lot, kind: 1);
 
-        Handle<Household> liveHh = world.CreateHousehold(home, 0);
-        Handle<Citizen> liveC = world.CreateCitizen(liveHh);
-        int liveHhSlot = world.Households.Rows.Resolve(liveHh);
-        int liveCSlot = world.Citizens.Rows.Resolve(liveC);
+        // Two live households keep CivicRow, FamilyCareRow, ShoppingRow, and ShoppingActive populated.
+        for (int i = 0; i < 2; i++)
+        {
+            Handle<Household> liveHh = world.CreateHousehold(home, 0);
+            Handle<Citizen> liveC = world.CreateCitizen(liveHh);
+            int liveHhSlot = world.Households.Rows.Resolve(liveHh);
+            int liveCSlot = world.Citizens.Rows.Resolve(liveC);
 
-        int civicLive = world.Civic.Rows.Resolve(world.Civic.Rows.Allocate());
-        world.Civic.Citizen[civicLive] = liveC;
-        world.Civic.Household[civicLive] = liveHh;
-        world.Citizens.CivicRow[liveCSlot] = civicLive + 1;
+            int civicLive = world.Civic.Rows.Resolve(world.Civic.Rows.Allocate());
+            world.Civic.Citizen[civicLive] = liveC;
+            world.Civic.Household[civicLive] = liveHh;
+            world.Citizens.CivicRow[liveCSlot] = civicLive + 1;
 
-        int famLive = world.FamilyCare.Rows.Resolve(world.FamilyCare.Rows.Allocate());
-        world.FamilyCare.Household[famLive] = liveHh;
-        world.Households.FamilyCareRow[liveHhSlot] = famLive + 1;
+            int famLive = world.FamilyCare.Rows.Resolve(world.FamilyCare.Rows.Allocate());
+            world.FamilyCare.Household[famLive] = liveHh;
+            world.Households.FamilyCareRow[liveHhSlot] = famLive + 1;
 
-        int shopLive = world.Shopping.Rows.Resolve(world.Shopping.Rows.Allocate());
-        world.Shopping.Household[shopLive] = liveHh;
-        world.Shopping.Stage[shopLive] = 1;
-        world.Households.ShoppingRow[liveHhSlot] = shopLive + 1;
-        world.ShoppingActive.Add(shopLive);
+            int shopLive = world.Shopping.Rows.Resolve(world.Shopping.Rows.Allocate());
+            world.Shopping.Household[shopLive] = liveHh;
+            world.Shopping.Stage[shopLive] = 1;
+            world.Households.ShoppingRow[liveHhSlot] = shopLive + 1;
+            world.ShoppingActive.Add(shopLive);
+        }
 
-        // Two retired households (with 2 citizens) exercise prev/next links on all three Pending*Retire
-        // sets and on ShoppingActive.
+        // Retired households eagerly unlink and free Civic, FamilyCare, KnownClinics, Shopping, and KnownShops.
         for (int i = 0; i < 2; i++)
         {
             Handle<Household> hh = world.CreateHousehold(home, 0);
@@ -257,6 +239,62 @@ public sealed class DerivedRebuildAuditTests
             world.DestroyHousehold(hh);
         }
 
+        world.RebuildDerived();
+        return world;
+    }
+
+    private static World LabourAccrualState()
+    {
+        var loaded = Borough.Formats.RulesetLoader.Parse(
+            Borough.Tests.Rules.LabourTests.Text()
+                .Replace("work_days = 124", "work_days = 127")
+                .Replace("labour_per_day = 3000", "labour_per_day = 1000")
+                .Replace("shift_start_earliest_hour = 6", "shift_start_earliest_hour = 8")
+                .Replace("shift_start_latest_hour   = 10", "shift_start_latest_hour   = 8")
+                .Replace("shift_hours_min = 6", "shift_hours_min = 8")
+                .Replace("shift_hours_max = 10", "shift_hours_max = 8"),
+            "labour-audit.toml");
+        Assert.True(loaded.Ok, loaded.Describe());
+
+        var key = WorldKey.FromSeed(0);
+        var world = new World(16, loaded.Ruleset!, key);
+        var sim = new Simulation(world, key);
+
+        Handle<Lot> lot1 = world.Lots.Create(new Tiles(1), new Tiles(2), zone: 1);
+        Handle<Lot> lot2 = world.Lots.Create(new Tiles(4), new Tiles(2), zone: 1);
+        Handle<Building> shop1 = world.Buildings.Create(world.Lots, lot1, kind: 2);
+        Handle<Building> shop2 = world.Buildings.Create(world.Lots, lot2, kind: 2);
+        Handle<Business> b1 = world.CreateBusiness(shop1, kind: 2);
+        Handle<Business> b2 = world.CreateBusiness(shop2, kind: 2);
+        world.FitBusiness(b1);
+        world.FitBusiness(b2);
+        Handle<Household> hh = world.CreateHousehold(shop1, 0);
+        Handle<Citizen> w1 = world.CreateCitizen(hh);
+        Handle<Citizen> w2 = world.CreateCitizen(hh);
+
+        // Step 16 ticks so both shopfronts' `stock` Rules run once and sleep on their empty labour Bins.
+        for (int t = 0; t < 16; t++) { sim.Step(default); }
+        int startTick = Ticks.AtClock(8);
+        while ((int)world.Tick.Raw < startTick) { world.Advance(); }
+
+        int[] shops = [world.Businesses.Rows.Resolve(b1), world.Businesses.Rows.Resolve(b2)];
+        foreach (int b in shops)
+        {
+            Assert.False(world.LabourBinOf(b).IsNone);
+            Assert.NotEqual(0, world.Bins.SupplyHead[world.Bins.Rows.Resolve(world.LabourBinOf(b))]);
+        }
+
+        Handle<Citizen>[] workers = [w1, w2];
+        for (int i = 0; i < 2; i++)
+        {
+            int cSlot = world.Citizens.Rows.Resolve(workers[i]);
+            world.Employ(workers[i], world.Businesses.Rows.At(shops[i]), Ticks.Zero);
+            world.SetCitizenActivity(cSlot, CitizenActivity.AtWork);
+            Assert.True(world.Businesses.OnDutyLabourRate[shops[i]] > 0);
+            Assert.NotEqual(Ticks.Zero, world.Businesses.LabourWakeAt[shops[i]]);
+        }
+
+        // RebuildDerived must reproduce the exact same LabourWakeWheel and ShiftEdgeWheel chains.
         world.RebuildDerived();
         return world;
     }
@@ -404,6 +442,7 @@ public sealed class DerivedRebuildAuditTests
             Run(PendingCivicAndShopping()),
             Run(CivicState()),
             Run(OwnedMultipleLots()),
+            Run(LabourAccrualState()),
         ];
 
         string[] all = audits[0].Derived;
@@ -543,9 +582,12 @@ public sealed class DerivedRebuildAuditTests
         // civic.retire_prev/next, family_care.retire_prev/next, and shopping.retire_prev/next (Lane 1A-3).
         // 72 -> 76 adds civic.progress_next, civic.routine_next, and care_history.fifo_prev/next (Lane 1A-4).
         // 76 -> 79 adds household.owned_lot_head, household.owned_lot_tail and lot.owner_next (Lane 5A-2).
-        // Active rosters (AtWorkCitizens, LiveTravellers, ShoppingActive, CivicActive, UnregisteredCivic)
-        // live in DerivedSlotBitset instances audited explicitly below.
-        Assert.Equal(79, all.Length);
+        // 79 -> 73 removes civic/family_care/shopping retire_prev/retire_next via eager retirement (Lane 1B).
+        // 73 -> 80 adds citizen.labour_counted_rate, citizen.shift_edge_at/next, business.on_duty_labour_rate,
+        // business.labour_wake_at/next, and bin.labour_owner (Lane 1B).
+        // Active rosters (LiveTravellers, ShoppingActive, CivicActive, UnregisteredCivic)
+        // live in DerivedSlotBitset instances audited explicitly above.
+        Assert.Equal(80, all.Length);
         Assert.Single(ScratchColumns(Stepped(0)));
     }
 

@@ -271,6 +271,8 @@ public sealed class EmploymentEngine
                 continue;
             }
 
+            WorkAccrual.BeforeSkillOrExperienceChange(_world, slot);
+
             long earned = citizens.Experience[slot] + jobs.ExperienceFor(_world.IsSchooled(slot));
 
             citizens.Experience[slot] = earned;
@@ -279,6 +281,8 @@ public sealed class EmploymentEngine
             {
                 citizens.SkillTier[slot] = 2;
             }
+
+            WorkAccrual.AfterSkillOrExperienceChange(_world, slot);
         }
     }
 

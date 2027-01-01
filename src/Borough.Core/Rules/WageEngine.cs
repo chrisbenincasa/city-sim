@@ -1,6 +1,7 @@
 using Borough.Core.Arithmetic;
 using Borough.Core.Determinism;
 using Borough.Core.Entities;
+using Borough.Core.Movement;
 using Borough.Core.Quantities;
 using Borough.Core.Tables;
 
@@ -316,7 +317,7 @@ internal sealed class WageEngine(World world, WorldKey key)
 
         foreach (int worker in _world.Workers.Walk(slot))
         {
-            bill += Borough.Core.Movement.WorkSchedule.Graded(_world, worker, trade.WagePerDay);
+            bill += WorkAccrual.Graded(_world, worker, trade.WagePerDay);
         }
 
         return bill;
@@ -411,11 +412,17 @@ internal sealed class WageEngine(World world, WorldKey key)
             }
 
             // Graded on both paths, and graded HERE rather than at the trade, because what a Day is
-            // worth is a property of who worked it. WorkSchedule.Accrue applies the same grading per
-            // Tick on the scheduled path; this is the flat fallback for a world with no work calendar.
-            long rate = Borough.Core.Movement.WorkSchedule.Graded(_world, worker, trade.WagePerDay);
+            // worth is a property of who worked it. WorkAccrual applies the same grading on the
+            // scheduled path; this is the flat fallback for a world with no work calendar.
+            long rate = WorkAccrual.Graded(_world, worker, trade.WagePerDay);
 
-            long due = Borough.Core.Movement.WorkSchedule.Runs(_world)
+            bool scheduled = ShiftSchedule.Runs(_world);
+            if (scheduled)
+            {
+                WorkAccrual.FlushCitizenWage(_world, worker, _world.CurrentAccrualHorizon);
+            }
+
+            long due = scheduled
                 ? _world.Citizens.EarnedWage[worker] : days * rate;
             long available = _world.Bins.LevelAt(till);
 
@@ -553,7 +560,7 @@ internal sealed class WageEngine(World world, WorldKey key)
         // Only as far as what was paid for. Integer division is exact when the employer paid in
         // full and truncates toward the last whole Day covered otherwise, so a part payment
         // leaves the remainder owed rather than rounding it away.
-        if (Borough.Core.Movement.WorkSchedule.Runs(_world))
+        if (ShiftSchedule.Runs(_world))
         {
             _world.Citizens.EarnedWage[worker] -= due;
             _world.Citizens.LastPaidDay[worker] = (ushort)today;

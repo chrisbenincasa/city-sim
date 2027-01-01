@@ -32,8 +32,6 @@ public sealed class ShoppingTable
         Reason = Rows.Saved<byte>("reason");
         ProviderHead = Rows.Saved<int>("provider_head");
         Cursor = Rows.Saved<int>("cursor");
-        RetirePrev = Rows.Derived<int>("retire_prev");
-        RetireNext = Rows.Derived<int>("retire_next");
         Rows.Seal();
     }
     public Rows<ShoppingOuting> Rows { get; }
@@ -54,8 +52,6 @@ public sealed class ShoppingTable
     public Column<byte> Reason { get; }
     public Column<int> ProviderHead { get; }
     public Column<int> Cursor { get; }
-    public Column<int> RetirePrev { get; }
-    public Column<int> RetireNext { get; }
 }
 
 [Table]

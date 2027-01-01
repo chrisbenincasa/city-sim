@@ -14,7 +14,7 @@ internal sealed class ProfilePayroll(World world)
     internal void Read(Ticks tick)
     {
         Last = default;
-        if (!WorkSchedule.Runs(world)) { return; }
+        if (!ShiftSchedule.Runs(world)) { return; }
         if (_employers.Length < world.Businesses.Rows.SlotCount)
         { Array.Resize(ref _employers, world.Businesses.Rows.SlotCount); }
         Array.Clear(_employers);
@@ -31,7 +31,7 @@ internal sealed class ProfilePayroll(World world)
             declared++;
             if (!_employers[job]) { _employers[job] = true; employers++; }
             if (world.Citizens.CommuteBucket[c] != 0) { rostered++; }
-            if (WorkSchedule.OnDuty(world, c, tick)) { onDuty++; }
+            if (ShiftSchedule.OnDuty(world, c, tick)) { onDuty++; }
         }
         Last = new(world.Citizens.Rows.SlotCount, live, atWork, ill, declared, employers, rostered, onDuty);
     }

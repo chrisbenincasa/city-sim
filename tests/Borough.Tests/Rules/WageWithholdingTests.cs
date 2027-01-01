@@ -714,7 +714,7 @@ public sealed class WageWithholdingTests(ITestOutputHelper output)
                 continue;
             }
 
-            long graded = WorkSchedule.Graded(world, slot, trade.WagePerDay);
+            long graded = WorkAccrual.Graded(world, slot, trade.WagePerDay);
 
             if (graded <= 0)
             {
